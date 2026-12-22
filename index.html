@@ -405,6 +405,36 @@ function dense(s){
  }
  return a
 }
+// Look for a rough head with ink below it. Scan from either end so a
+// single stroke can continue straight from the head into the body.
+function looksLikeSoldier(lines){
+ const points=lines.flat()
+ const {h,bottom}=lineInfo(points)
+ if(h<12)return false
+ const minHead=Math.max(4,h*.07)
+ function startsWithHead(line){
+  const start=line[0]
+  let [left,top]=start,right=left,low=top
+  const closed=lineInfo(line).loop
+  for(const [i,p] of line.entries()){
+   left=Math.min(left,p[0]);right=Math.max(right,p[0])
+   top=Math.min(top,p[1]);low=Math.max(low,p[1])
+   const w=right-left,height=low-top
+   if(bottom-low<Math.max(h*.16,height*.28))break
+   if(closed&&i<line.length-1)continue
+   if(Math.min(w,height)<minHead||Math.min(w,height)<Math.max(w,height)*.22)continue
+   if(dist(start,p)>Math.hypot(w,height)*.68)continue
+   // A retraced diagonal has a wide bounding box but no real thickness.
+   const cap=line.slice(0,i+1)
+   const far=cap.reduce((a,b)=>dist(start,a)>dist(start,b)?a:b)
+   const dx=far[0]-start[0],dy=far[1]-start[1]
+   const threshold=Math.hypot(dx,dy)*Math.max(2,Math.max(w,height)*.15)
+   return cap.some(([x,y])=>Math.abs(dx*(y-start[1])-dy*(x-start[0]))>threshold)
+  }
+  return false
+ }
+ return lines.some(s=>startsWithHead(s)||startsWithHead(s.slice().reverse()))
+}
 // If no skeleton fits, keep the complete sketch and let the player pick a class.
 function freeform(lines){
  const points=lines.flat()
@@ -416,6 +446,7 @@ function read(raw){
  const lines=raw.filter(s=>s.length>1&&lineInfo(s).size>2).map(dense)
  const loops=lines.filter(s=>{const b=lineInfo(s);return dist(s[0],s.at(-1))<b.size*.68&&b.w>b.h*.27&&b.h>b.w*.27})
  if(!lines.length)return {error:'Draw a soldier first.'}
+ if(!looksLikeSoldier(lines))return {error:'Draw a round head and a body below it.'}
  // Pair the head with a downward torso starting near its lower edge.
  let pair,score=Infinity
  for(const head of loops){
@@ -523,7 +554,7 @@ function read(raw){
  if(shapes[1]?.size>main.size*.65||main.h>main.w*1.6&&main.w>main.h*.19)return {kind:4,choices:[4,3],rig}
  return {kind:2,choices:[2,1],rig}
 }
-if(typeof module!=='undefined')module.exports={read}
+if(typeof module!=='undefined')module.exports={read,looksLikeSoldier}
 </script><script>const stats=[
  ['Stickman',60,8,.8,.6,1.6,2,'Leave both hands empty.'],
  ['Spearman',85,18,1.2,1.8,1.1,4,'Draw a long spear through one hand.'],
