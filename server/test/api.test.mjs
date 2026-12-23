@@ -2,10 +2,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 
 const base = process.env.API || 'http://localhost:8787'
 // Every page in ALLOWED_ORIGINS. The other tests call from the first one.
-const origins = ['https://toktokfly.github.io', 'https://stickman.kapy.bar', 'https://stick-man.filda.workers.dev']
+const origins = ['https://stickman.kapy.bar', 'https://stick-man.filda.workers.dev', 'https://toktokfly.github.io', 'https://stick-man-fork.filda.workers.dev']
 const [origin] = origins
 const wrangler = (process.env.WRANGLER || 'npx wrangler@4').split(' ')
 // The rate limits count per address, so each test pretends to be a new visitor.
@@ -16,7 +17,7 @@ const visit = () => net + ++visitors
 
 function sql(command) {
   const [run, ...args] = [...wrangler, 'd1', 'execute', 'stickman', '--local', '--json', '--command', command]
-  const out = execFileSync(run, args, { cwd: new URL('..', import.meta.url), stdio: ['ignore', 'pipe', 'ignore'] })
+  const out = execFileSync(run, args, { cwd: new URL('../..', import.meta.url), stdio: ['ignore', 'pipe', 'ignore'] })
   return JSON.parse(out)[0].results
 }
 async function call(ip, method, path, { token, body, headers } = {}) {
@@ -149,8 +150,10 @@ test('only listed pages may call it from a browser', async () => {
     allowed(preflight)
     const joined = await call(from, 'POST', '/v1/players', { headers })
     allowed(joined)
-    const stored = await put(from, joined.body.token, solo, undefined, headers)
+    const id = crypto.randomUUID()
+    const stored = await put(from, joined.body.token, { ...solo, site: 'elsewhere' }, id, headers)
     assert.equal(stored.status, 201, Origin)
+    assert.equal(sql(`SELECT site FROM reports WHERE id = '${id}'`)[0].site, new URL(Origin).host)
     allowed(stored)
     // Errors need the header too, or the page cannot read why it was refused.
     allowed(await put(from, 'x', solo, undefined, headers))
@@ -184,4 +187,19 @@ test('the daily job clears only old addresses', async () => {
 
 test('unknown paths are 404', async () => {
   assert.equal((await call(visit(), 'GET', '/v1/nothing')).status, 404)
+})
+
+test('the same address serves the game, but not the files behind it', async () => {
+  const file = path => readFileSync(new URL('../..' + path, import.meta.url), 'utf8')
+  const pages = { '/': '/index.html', '/economy/': '/economy/index.html', '/recorder.js': '/recorder.js' }
+  for (const [path, source] of Object.entries(pages)) {
+    const response = await fetch(base + path)
+    assert.equal(response.status, 200, path)
+    assert.ok(await response.text() === file(source), path)
+  }
+  const hidden = [
+    '/wrangler.jsonc', '/.assetsignore', '/.gitignore', '/.git/config', '/.wrangler/', '/server/README.md',
+    '/server/src/index.js', '/server/migrations/0001_init.sql', '/server/test/api.test.mjs', '/nothing'
+  ]
+  for (const path of hidden) assert.equal((await fetch(base + path)).status, 404, path)
 })

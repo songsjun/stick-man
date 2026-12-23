@@ -1,0 +1,8 @@
+# Files that Cloudflare does not serve with the game. Same format as .gitignore.
+# New game files are served without being listed anywhere.
+.*
+/server/
+/wrangler.*
+/package*.json
+node_modules/
+*.md

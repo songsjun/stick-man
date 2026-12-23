@@ -1,4 +1,4 @@
-// JSON API between the static game page and D1. See server/README.md.
+// JSON API between the game page and D1. See server/README.md.
 
 const MAX_BODY = 300_000
 const DAILY_REPORTS = 200
@@ -17,6 +17,8 @@ class Refusal extends Error {
 
 export default {
   async fetch(request, env) {
+    // Any other path only gets here when the game has no such file.
+    if (!new URL(request.url).pathname.startsWith('/v1/')) return new Response('Not found', { status: 404 })
     const origin = request.headers.get('Origin')
     const allowed = env.ALLOWED_ORIGINS.split(',').map(s => s.trim())
     const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' }
@@ -62,7 +64,7 @@ async function route(request, env) {
 
   if (call === 'GET /v1/health') {
     // Fails until the migrations have been applied.
-    await env.DB.prepare('SELECT id FROM players LIMIT 1').all()
+    await env.DB.prepare('SELECT site FROM reports LIMIT 1').all()
     return [200, { ok: true }]
   }
   if (call === 'POST /v1/players') {
@@ -146,8 +148,11 @@ function parseReport(data) {
 // choose them. Any place field can be missing, and a VPN moves them all.
 function visitor(request) {
   const cf = request.cf ?? {}
+  const origin = request.headers.get('Origin')
   const degrees = v => v == null || Number.isNaN(Number(v)) ? null : Math.round(v * 10) / 10
   return {
+    // Already checked against ALLOWED_ORIGINS. Tells test matches from real ones.
+    site: origin && new URL(origin).host,
     ip: request.headers.get('CF-Connecting-IP'),
     country: cf.country ?? null,
     region: cf.region ?? null,

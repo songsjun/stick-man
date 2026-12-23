@@ -1,13 +1,25 @@
 {
-  // Not "stick-man": deploying under the name of an existing Worker replaces it.
-  "name": "stick-man-api",
-  "main": "src/index.js",
+  // One Worker serves the game and, under /v1/, the API in server/.
+  // Deploying replaces what the Worker named "stick-man" serves now. The test
+  // site uses this same file: wrangler deploy --name stick-man-fork
+  "name": "stick-man",
+  "main": "server/src/index.js",
   "compatibility_date": "2026-12-01",
+  "assets": {
+    // The game stays at the top of the repository because GitHub Pages serves it
+    // too. .assetsignore lists what is not part of the game.
+    "directory": ".",
+    // Everything else is served without running the Worker.
+    "run_worker_first": ["/v1/*"]
+  },
+  // stickman.kapy.bar is set in the dashboard. A deploy leaves it alone as long
+  // as no routes are listed here.
+  "workers_dev": true,
   // Per-request logs would keep a second copy of every IP address. Errors still log.
   "observability": { "logs": { "enabled": true, "invocation_logs": false } },
   "vars": {
     // Pages allowed to call this API, separated by commas. No trailing slash.
-    "ALLOWED_ORIGINS": "https://toktokfly.github.io,https://stickman.kapy.bar,https://stick-man.filda.workers.dev",
+    "ALLOWED_ORIGINS": "https://stickman.kapy.bar,https://stick-man.filda.workers.dev,https://toktokfly.github.io,https://stick-man-fork.filda.workers.dev",
     // Raw IP addresses are cleared after this many days. 0 keeps them for good.
     "IP_DAYS": 30
   },
@@ -17,7 +29,7 @@
       "database_name": "stickman",
       // An identifier, not a secret.
       "database_id": "98c10d8e-aa51-419f-a563-ce8ccdb5a42a",
-      "migrations_dir": "migrations"
+      "migrations_dir": "server/migrations"
     }
   ],
   // Once a day, clears old IP addresses.

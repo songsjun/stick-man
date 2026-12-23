@@ -1,6 +1,6 @@
 -- One row per browser. Only a hash of the token is kept, so a leaked copy of
 -- this table does not let anyone write as a player.
-CREATE TABLE players (
+CREATE TABLE IF NOT EXISTS players (
   id INTEGER PRIMARY KEY,
   token_hash TEXT NOT NULL UNIQUE,
   created_at INTEGER NOT NULL
@@ -8,7 +8,7 @@ CREATE TABLE players (
 
 -- Every distinct set of game numbers and battle code that a match was played
 -- with. hash is the SHA-256 of params, so a tuning change adds a row by itself.
-CREATE TABLE rulesets (
+CREATE TABLE IF NOT EXISTS rulesets (
   hash TEXT PRIMARY KEY,
   params TEXT NOT NULL,
   first_seen INTEGER NOT NULL
@@ -17,7 +17,7 @@ CREATE TABLE rulesets (
 -- What one browser says about one match. Playing the AI gives one report, two
 -- people give up to two with the same match_id. Reports are never merged.
 -- Seat 0 is the host, or the human against the AI. Seat 1 is the guest or the AI.
-CREATE TABLE reports (
+CREATE TABLE IF NOT EXISTS reports (
   id TEXT PRIMARY KEY,
   match_id TEXT NOT NULL,
   room TEXT,                       -- 'CODE:round' when two people play
@@ -45,6 +45,7 @@ CREATE TABLE reports (
   view_h INTEGER,
   ended_at INTEGER NOT NULL,
   received_at INTEGER NOT NULL,
+  site TEXT,                       -- host of the page, such as 'stickman.kapy.bar'
   -- Set by the Worker from the connection, never from what the page sends.
   -- ip is private: no API answer may contain it, and it is cleared after
   -- IP_DAYS. The place columns are what matching and leaderboards should read.
@@ -57,16 +58,16 @@ CREATE TABLE reports (
   UNIQUE (match_id, seat)
 ) STRICT;
 
-CREATE INDEX reports_by_room ON reports (room, ended_at) WHERE room IS NOT NULL;
-CREATE INDEX reports_by_player ON reports (player_id, received_at);
-CREATE INDEX reports_with_ip ON reports (received_at) WHERE ip IS NOT NULL;
+CREATE INDEX IF NOT EXISTS reports_by_room ON reports (room, ended_at) WHERE room IS NOT NULL;
+CREATE INDEX IF NOT EXISTS reports_by_player ON reports (player_id, received_at);
+CREATE INDEX IF NOT EXISTS reports_with_ip ON reports (received_at) WHERE ip IS NOT NULL;
 
 -- One row per match. agreement compares the two reports of a duel:
 --   single    only one report, always so against the AI
 --   agreed    both finished with the same outcome
 --   partial   at least one player left early, so there is nothing to compare
 --   conflict  both finished but differ. winner is NULL: leave these out.
-CREATE VIEW matches AS
+CREATE VIEW IF NOT EXISTS matches AS
 SELECT match_id, mode, reports, agreement,
   CASE WHEN agreement <> 'conflict' THEN winner END AS winner,
   finished, difficulty, pace, ruleset, same_rules, frames, ended_at

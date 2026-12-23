@@ -1,33 +1,70 @@
 # 比赛记录：Cloudflare Worker + D1
 
-GitHub Pages 上的网页不能直接访问 D1，所以多了这一层 Worker：
+一个 Worker 做两件事：`/v1/` 下面是接口，写入 D1；其他地址是游戏网页，直接当静态文件提供。
 
 ```
-index.html、economy/index.html ── recorder.js ──HTTPS──> Worker (src/index.js) ──> D1 (migrations/)
+stickman.kapy.bar、stick-man.filda.workers.dev ── Worker stick-man ─┬─ 游戏文件
+                                                                    └─ /v1/ ── server/src/index.js ── D1
+toktokfly.github.io ── recorder.js ── 调用 https://stickman.kapy.bar/v1/
+stick-man-fork.filda.workers.dev ── Worker stick-man-fork（测试站，代码和 D1 都一样）
 ```
 
 `recorder.js` 只旁观，不改变战斗。联机对战仍走原来的服务器，这里没有改动。
 
 ## 部署
 
-需要 Node.js 22.19 以上。命令都在 `server/` 目录里运行。D1 数据库 `stickman` 已经建好，ID 已写在 `wrangler.jsonc` 里。
+配置是仓库根目录的 `wrangler.jsonc`，命令都在根目录运行，需要 Node.js 22.19 以上。如果 Cloudflare 后台把 `stick-man` 连到了这个仓库，合并到它的生产分支就会自动部署，不用敲命令。
 
-1. 登录：`npx wrangler@4 login`，选 `stickman` 所在的账号
+1. 登录：`npx wrangler@4 login`，选 D1 数据库 `stickman` 和 Worker `stick-man` 所在的账号
 2. 建表：`npx wrangler@4 d1 migrations apply stickman --remote`
-3. 部署：`npx wrangler@4 deploy`，输出的地址应是 `https://stick-man-api.filda.workers.dev`
-4. 检查：浏览器打开 `https://stick-man-api.filda.workers.dev/v1/health`，应看到 `{"ok":true}`
-5. 如果第 3 步输出的地址不同，改仓库根目录 `recorder.js` 里的 `const api`
+3. 部署：`npx wrangler@4 deploy`
+4. 检查：打开 `https://stickman.kapy.bar/`、`/economy/` 和 `/v1/health`，最后一个应看到 `{"ok":true}`
 
-接口连不上时游戏照常能玩，没送出的记录留在玩家的浏览器里，下次再送。把 `api` 改成空的 `''` 就会关掉记录：不发请求，也不显示提示。
+### 正式站和测试站
 
-Worker 特意不叫 `stick-man`：`stick-man.filda.workers.dev` 已经在提供游戏网页，用同名部署会把它覆盖掉。
+两个 Worker 用同一份 `wrangler.jsonc`，后台 **Settings > Build** 里只有这几项不同：
+
+| | 正式站 | 测试站 |
+| --- | --- | --- |
+| Worker | `stick-man` | `stick-man-fork` |
+| 仓库 | `toktokfly/stick-man` | `songsjun/stick-man` |
+| 分支 | `gh-pages` | 要测试的分支 |
+| 根目录 | 仓库根目录 | 仓库根目录 |
+| 构建命令 | 留空 | 留空 |
+| 部署命令 | `npx wrangler deploy` | `npx wrangler deploy --name stick-man-fork` |
+
+测试站漏写 `--name` 也能部署，因为 Cloudflare 会自动换成后台里的名字，但它可能会在 fork 上开一个改名的 PR，不要合并。
+
+两边的比赛写进同一个 D1，用 `reports.site` 区分。清掉测试记录：
+
+```sql
+DELETE FROM reports WHERE site = 'stick-man-fork.filda.workers.dev';
+```
+
+### 注意
+
+**表已经在后台的 Console 里手动建过，当时还没有 `site` 这一列。** 要在 Console 里补一次，只运行一次：
+
+```sql
+ALTER TABLE reports ADD COLUMN site TEXT;
+```
+
+没补之前 `/v1/health` 会报错，比赛也存不进去，会留在玩家的浏览器里等下次。Wrangler 不知道手动建过表，仍会把 `0001_init.sql` 列为未执行。它的语句都带 `IF NOT EXISTS`，补过列之后运行第 2 步不会改动已有的表和数据，只是补上执行记录。以后加 `0002` 之前先做这一步。
+
+**部署会覆盖什么。** 部署用 `wrangler.jsonc` 替换 Worker 的代码、文件、绑定和普通变量，后台里手动加的变量和绑定会消失，加密的 secret 会保留。配置里没有写 `routes`，所以后台设的自定义域名 `stickman.kapy.bar` 不受影响。
+
+**出了问题怎么退回。** 在后台打开 `stick-man` 的 **Deployments**，在上一个版本右边的菜单里选 **Rollback**，或者运行 `npx wrangler@4 rollback`。退回不会改动 D1 里的数据。之后还要撤销仓库里的合并，否则下次自动部署又会换上新版本。
 
 `wrangler.jsonc` 里的两个设置：
 
-- `ALLOWED_ORIGINS`：允许调用接口的网页，现在是 `https://toktokfly.github.io`、`https://stickman.kapy.bar` 和 `https://stick-man.filda.workers.dev`。用逗号隔开，要带 `https://`，结尾不带斜杠。游戏换域名时要改。
+- `ALLOWED_ORIGINS`：允许调用接口的网页。用逗号隔开，要带 `https://`，结尾不带斜杠。游戏换域名时，这里和 `recorder.js` 开头的 `homes` 都要改。
 - `IP_DAYS`：原始 IP 保留几天，默认 30。填 0 就一直保留。地理位置和比赛记录不受影响。
 
 改完要重新部署。
+
+`.assetsignore` 列出不对外提供的文件，比如 `server/`。新加的游戏文件不用登记。
+
+接口连不上时游戏照常能玩，没送出的记录留在玩家的浏览器里，下次再送。把 `recorder.js` 里的 `homes` 改成空的 `[]` 就会关掉记录：不发请求，也不显示提示。在其他地址打开游戏，比如预览版或 fork，也不会记录。
 
 ## 记录了什么
 
@@ -41,6 +78,7 @@ Worker 特意不叫 `stick-man`：`stick-man.filda.workers.dev` 已经在提供�
 | 当时的参数 | `ruleset`，指向 `rulesets.params` |
 | 玩家 | `player_id`，浏览器里存的随机编号 |
 | 设备 | `browser`、`os`、`device`、`pen`（手指、鼠标、触控笔或键盘）、`view_w/h` |
+| 网站 | `site`，在哪个地址玩的 |
 | 连接 | `ip`、`country`、`region`、`city`、`latitude`、`longitude` |
 
 0 号位是房主，或人机对战里的人。1 号位是客人，或 AI。
@@ -125,7 +163,7 @@ UPDATE reports SET drawings = '[]' WHERE received_at < (unixepoch() - 90 * 86400
 - **按位置匹配玩家：** 读 `country`、`latitude`、`longitude`，不要读 `ip`。
 - **地区榜单：** 按 `country`、`region` 汇总，到时加索引。
 
-加功能时新增 `migrations/0002_*.sql`，不要改已经执行过的迁移文件。
+加功能时新增 `server/migrations/0002_*.sql`，不要改已经执行过的迁移文件。
 
 ## 本地测试
 
@@ -133,5 +171,5 @@ UPDATE reports SET drawings = '[]' WHERE received_at < (unixepoch() - 90 * 86400
 npx wrangler@4 d1 migrations apply stickman --local
 npx wrangler@4 dev --test-scheduled
 # 另开一个终端
-node --test test/api.test.mjs
+node --test server/test/api.test.mjs
 ```

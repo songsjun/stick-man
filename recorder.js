@@ -6,10 +6,12 @@
 // browser type it sees on the connection.
 // Never sent: names, a browser fingerprint, Teach examples or the notebook.
 ;(()=>{
- // Address printed by `wrangler deploy`, without a trailing slash. It is public.
- // While this is empty the game runs exactly as before and sends nothing.
- const api='https://stick-man-api.filda.workers.dev'
- if(!api||location.protocol==='file:'||new URLSearchParams(location.search).has('samples'))return
+ // Addresses where one Worker serves both the game and the API. GitHub Pages
+ // cannot run the API, so the game there calls the first of them. Anywhere else,
+ // such as a preview or a fork, nothing is sent and the game runs as before.
+ const homes=['https://stickman.kapy.bar','https://stick-man.filda.workers.dev','https://stick-man-fork.filda.workers.dev']
+ const api=homes.includes(location.origin)?location.origin:location.origin==='https://toktokfly.github.io'?homes[0]:null
+ if(!api||new URLSearchParams(location.search).has('samples'))return
  const key='ink-siege-recorder-v1'
  // Leave room in localStorage for the player's own drawing examples.
  const queueBytes=1_000_000,drawingBytes=150_000,eventLimit=4000,sampleFrames=120
