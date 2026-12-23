@@ -351,6 +351,30 @@ body.playing{--strip:60px;--stage:calc(100dvh - 94px - var(--strip))}
  #formationTip{gap:2px}
  #formationTip::after{width:13px;line-height:13px;font-size:11px}
 }
+#formations{width:min(760px,var(--map) - 12px)}
+@media(max-width:1000px){
+ #formations svg{display:none}
+ #formations button{font-size:clamp(11px,2.8vw,16px);padding:2px 0}
+}
+@media(max-width:670px) and (orientation:landscape){
+ #formations{gap:2px;width:calc(var(--map) - 6px)}
+ #formations button{font-size:clamp(9px,1.9vw,12px);letter-spacing:-.2px}
+}
+#guide{grid-template-columns:repeat(4,minmax(0,1fr))}
+#guide button{overflow-wrap:anywhere}
+#guide canvas{max-height:78px;max-width:100%;width:auto}
+#formations #tacticsMenu{flex-direction:column;gap:0;line-height:1.05}
+#tacticsMenu small{font:bold 11px Text}
+#tacticList{display:grid;gap:10px}
+#tacticList button{display:flex;align-items:center;text-align:left;padding:10px;gap:12px;margin:0;width:100%;font:14px/1.25 Text;background:#edfff1}
+#tacticList button:disabled{opacity:1;background:#edf0f6;color:#526079;border-color:#8d99ae;box-shadow:none}
+#tacticList button[aria-pressed=true]{background:#205adb;color:white}
+#tacticList b{font:19px Show}
+#tacticList small{display:block;font:bold 13px Text;margin:3px 0}
+#tacticList svg{flex:0 0 40px;width:40px;height:40px;fill:currentColor;stroke:none}
+
+#check.sending{background-image:linear-gradient(#143997,#143997);background-repeat:no-repeat;animation:inkDeploy 1s linear forwards}
+@keyframes inkDeploy{from{background-size:0% 100%}to{background-size:100% 100%}}
 #lounge,.lobby #studio,.lobby #menu,.playing #menu,.preparing #menu,.duel #opponent{display:none}
 #menu{min-height:38px;font-size:18px;padding:5px 10px;position:absolute;right:7%;top:10px}
 header{position:relative}
@@ -433,12 +457,12 @@ header{position:relative}
 <div class="row"><h2><i data-i="flag"></i>Your army</h2><b id="count"></b></div>
 <div class="grid" id="slots"></div>
 <p id="note"></p>
-<label id="level">AI drawing speed<select id="difficulty" aria-label="Difficulty"></select></label>
+<label id="level">AI strategy<select id="difficulty" aria-label="Difficulty"></select></label>
 <button id="start" class="gold" disabled><i data-i="swords"></i>Start 30s prep</button>
 </section>
 <section id="reserves" hidden>
 <h2><i data-i="flag"></i>Ready to fight</h2>
-<p>Draw one soldier at a time. Tap Recruit to send each to your castle. Keep drawing during battle!</p>
+<p>Draw one soldier at a time. Pause for one second and each soldier deploys automatically. Keep drawing during battle!</p>
 <div id="troops"></div>
 </section>
 </aside>
@@ -450,7 +474,7 @@ header{position:relative}
 <canvas id="field"></canvas>
 <div id="battleInfo"><div id="next"></div><button id="formationTip" aria-label="Formation guide"></button></div>
 <div id="formations" role="group" aria-label="Army formation"></div>
-<div id="orders"><div id="opponent"><canvas id="enemyInk"></canvas><div>Enemy drawing<b id="enemyNext"></b></div></div><div class="row">
+<div id="orders"><div id="opponent"><canvas id="enemyInk"></canvas><div><span id="enemyPosture">Enemy drawing</span><b id="enemyNext"></b></div></div><div class="row">
 <button id="charge" class="gold"><i data-i="swords"></i>Charge</button>
 <button id="retreat"><i data-i="back"></i>Retreat</button>
 </div></div>
@@ -518,6 +542,7 @@ function recognize(strokes) {
   return { type: p[i] < .65 ? 4 : i, conf: p[i] };
 }
 
+ recognize.rasterize=rasterize
  return recognize
 })()
 if(typeof module!=='undefined')module.exports=soldierModel
@@ -612,7 +637,7 @@ function checkFigure(lines){
  return lines.some(s=>startsWithHead(s)||startsWithHead(s.slice().reverse()))?null:hint
 }
 // Preserve continuous sketches for the model even when joints cannot pivot.
-function freeform(lines){
+function freeform(lines,hasTorso=false){
  const points=lines.flat()
  const xs=points.map(p=>p[0])
  const {w,h,bottom}=lineInfo(points)
@@ -625,14 +650,18 @@ function freeform(lines){
   rows.set(row,[Math.min(x,span[0]),Math.max(x,span[1])])
  }
  const wide=[...rows].filter(([,span])=>span[1]-span[0]>h*.16)
- if(!wide.some(([i])=>i<7)||!wide.some(([i])=>i>=10))
-  return {error:'Draw a stick body with arms and legs.'}
+ if(!hasTorso&&!wide.some(([i,[left,right]])=>i>=8&&(right-left>h*.39||wide.some(([j])=>j<7))))
+  return {error:'Draw a head and a stick body.'}
  return {rig:{lines,height:Math.max(w,h),center:(Math.min(...xs)+Math.max(...xs))/2,bottom}}
 }
 function fitDrawing(raw){
  const lines=drawingLines(raw)
  const loops=lines.filter(s=>{const b=lineInfo(s);return dist(s[0],s.at(-1))<b.size*.68&&b.w>b.h*.27&&b.h>b.w*.27})
  if(!lines.length)return {error:'Draw a soldier first.'}
+ // Filter dense tangles without requiring a particular limb layout.
+ const bounds=lineInfo(lines.flat())
+ const travel=lines.reduce((n,s)=>n+s.reduce((d,p,i)=>i?d+dist(s[i-1],p):d,0),0)
+ if(travel>bounds.size*12)return {error:'Try fewer overlapping lines.'}
  const error=checkFigure(lines)
  if(error)return {error}
  // Pair the head with a downward torso starting near its lower edge.
@@ -654,16 +683,48 @@ function fitDrawing(raw){
  const {head,stroke}=pair
  let {body,hip,len}=pair
  const arms=[],legs=[],gear=[]
+ // A continuous torso can run down one leg, back to the hip and down
+ // the other. Locate the return before using the final endpoint as hip.
+ const low=body.findIndex((p,i)=>i>0&&p[1]>body[i-1][1]&&
+  p[1]>body[0][1]+len*.72&&body[i+1]?.[1]<p[1])
+ if(low>0){
+  const joint=body.slice(low+1).reduce((a,b)=>a[1]<b[1]?a:b)
+  const j=body.indexOf(joint)
+  if(body[low][1]-joint[1]>len*.15&&hip[1]-joint[1]>len*.15&&
+     joint[1]>body[0][1]+len*.35&&dist(body[low],hip)>len*.2){
+   const i=body.slice(0,low).reduce((a,p,k)=>dist(p,joint)<dist(body[a],joint)?k:a,0)
+   if(dist(body[i],joint)<len*.12){
+    legs.push(body.slice(i,low+1),body.slice(j))
+    body=body.slice(0,i+1)
+    hip=body.at(-1)
+    len=hip[1]-body[0][1]
+   }
+  }
+ }
  // A single downstroke often continues through the hip to the first foot.
  // Use the start of the other leg as the joint if both feet end well below it.
  for(const s of lines){
-  if(s===head||s===stroke||lineInfo(s).loop)continue
-  const [top,foot]=s[0][1]<s.at(-1)[1]?[s[0],s.at(-1)]:[s.at(-1),s[0]]
+  if(legs.length||s===head||s===stroke||lineInfo(s).loop)continue
+  // The top of a two-leg stroke is between its endpoints. A torso
+  // overshooting this fork should not animate as a third leg.
+  const top=s.reduce((a,b)=>a[1]<b[1]?a:b)
+  const foot=s[0][1]>s.at(-1)[1]?s[0]:s.at(-1)
+  const fork=Math.min(s[0][1],s.at(-1)[1])-top[1]>len*.14
+  if(!fork&&Math.min(s[0][1],s.at(-1)[1])-top[1]>len*.06)continue
   const fraction=(top[1]-body[0][1])/len
-  if(len<lineInfo(head).h*1.55||fraction<.38||fraction>.79||foot[1]<hip[1]-.17*len)continue
+  if(len<lineInfo(head).h*1.55||fraction<.30||fraction>.86)continue
   const i=body.reduce((j,p,k)=>dist(p,top)<dist(body[j],top)?k:j,0)
-  if(dist(body[i],top)>len*.13||dist(hip,foot)<len*.18)continue
-  legs.push(body.slice(i))
+  // Measure the branch against the proposed hip, not the bottom of
+  // the spine. A straight supporting leg may end above the other foot.
+  const joint=body[i],drop=foot[1]-joint[1]
+  if(dist(joint,top)>len*.17||drop<len*.06||dist(joint,foot)<len*.15)continue
+  if(dist(hip,foot)<len*.09)continue
+  // A shoulder stroke must remain above the proposed joint.
+  const shoulder=lines.some(other=>other!==stroke&&other!==head&&other!==s&&
+   other.some(p=>p[1]<joint[1]-len*.10&&p[1]>=body[0][1]-len*.08&&
+    Math.abs(p[0]-body[0][0])<len*.22)&&lineInfo(other).size>len*.16)
+  if(!shoulder)continue
+  if(!fork)legs.push(body.slice(i))
   body=body.slice(0,i+1)
   hip=body.at(-1)
   len=hip[1]-body[0][1]
@@ -677,6 +738,17 @@ function fitDrawing(raw){
   if(b.size<len*.13||b.bottom<=headBottom&&b.size<len*.43)continue
   // Marks below the hips belong to the drawing, never to the weapon.
   if(b.top>=hip[1]-.04*len&&b.bottom>hip[1]){
+   if(b.loop&&dist(s[0],hip)<len*.25){
+    // Split retraced legs at the return to the hip between the feet.
+    let start=0
+    for(let i=1;i<s.length;i++){
+     if(dist(s[i],hip)>len*.12)continue
+     const branch=s.slice(start,i+1)
+     if(lineInfo(branch).h>len*.15)legs.push([hip,...branch])
+     start=i
+    }
+    continue
+   }
    if(b.loop||b.top>hip[1]+len*.36){
     legs.push([hip,...(s[0][1]<s.at(-1)[1]?s:s.slice().reverse())])
     continue
@@ -705,9 +777,9 @@ function fitDrawing(raw){
      [other.s[0],other.s.at(-1)].some(p=>dist(p,root)>len*.45&&(p[0]-root[0])*(tip[0]-root[0])>0))
     if(overlaps)continue
    }
-   if(parts===legs&&(tip[1]<root[1]+len*.07||tip[1]<s[split][1]))continue
+   if(parts===legs&&lineInfo(branch).bottom<root[1]+len*.1)continue
    if(dist(branch[0],tip)<len*.14||dist(root,tip)<len*.15)continue
-   if(parts.some(old=>dist(old.at(-1),tip)<len*.22))continue
+   if(parts.some(old=>dist(old.at(-1),tip)<len*(parts===legs ? .12 : .22)))continue
    parts.push([root,...branch])
   }
  }
@@ -721,13 +793,13 @@ function fitDrawing(raw){
   const d=dist(p,arms[i].at(-1))
   if(d<best){best=d;hand=i}
  }
- if(!arms.length)return {error:'Add arms near the shoulders.'}
- if(!legs.some(s=>dist(s[0],hip)<len*.65&&s.at(-1)[1]>hip[1]+len*.16))
-  return {error:'Add legs below the body.'}
- if(arms.length+legs.length<3)return {error:'Add another arm or leg.'}
+ // A usable animation joint is optional. Keep every original stroke
+ // together if the hip cannot be separated from the spine.
+ if(arms.length+legs.length<2)return {error:'Draw a clearer stick figure.'}
+ if(!arms.length||!legs.length)return freeform(lines,true)
  const rig={head,body,arms,legs,gear,hip,hand,height:Math.max(hip[1],...legs.flat().map(p=>p[1]))-lineInfo(head).top}
  if(!gear.length)return {rig}
- if(best>len*.85)return {error:'Draw the equipment closer to a hand.'}
+ if(best>len*.85)return freeform(lines,true)
  const shapes=gear.map(lineInfo).sort((a,b)=>b.size-a.size)
  const main=shapes[0]
  // Measure blade thickness across its own axis, even for tilted outlines.
@@ -745,30 +817,63 @@ function read(raw){
  const fit=fitDrawing(raw)
  if(fit.error)return fit
  const {rig,spear}=fit
+ // Recognize paired equipment before the single-weapon classifier.
+ if(rig.gear?.length>=2&&rig.arms.length>=2){
+  const length=dist(rig.body[0],rig.hip)
+  const hands=rig.gear.map(s=>{
+   const distances=rig.arms.map(a=>Math.min(...s.map(p=>dist(p,a.at(-1)))))
+   return distances.indexOf(Math.min(...distances))
+  })
+  const shapes=rig.gear.map(lineInfo)
+  // The spearhead may also be closed. Take the larger shield outline.
+  let shield=-1
+  shapes.forEach((b,i)=>{
+   if(b.loop&&Math.min(b.w,b.h)>length*.32&&b.w>b.h*.45&&
+      (shield<0||b.size>shapes[shield].size))shield=i
+  })
+  if(shield>=0){
+   const weapon=shapes.findIndex((b,i)=>hands[i]!==hands[shield]&&b.h>length*.48&&b.h>b.w*1.5)
+   if(weapon>=0){
+    rig.hands=hands
+    rig.hand=hands[weapon]
+    return {kind:spear?6:5,rig}
+   }
+  }
+ }
  const ink=spear?[rig.head,rig.body,...rig.arms,...rig.legs]:raw
  const result=predictSoldier(ink)
  const mirrored=predictSoldier(ink.map(s=>s.map(([x,y])=>[-x,y])))
  const best=result.conf>=mirrored.conf?result:mirrored
- if(best.type===4||spear&&best.type!==0)return {error:'Not recognized. Try drawing again.'}
+ // Once the figure has a head, trunk and branches, uncertainty about
+ // equipment should cost the weapon, not the whole soldier.
+ if(best.type===4||spear&&best.type!==0)return {kind:0,rig,uncertain:true}
  return {kind:spear?1:[0,2,3,4][best.type],rig}
 }
 if(typeof module!=='undefined')module.exports={read}
 </script><script>const stats=[
- ['Stickman',80,12,.65,.7,1.9,2,'Leave both hands empty.'],
- ['Spearman',90,18,1,2.2,1.1,4,'Draw a long spear through one hand.'],
- ['Swordsman',100,20,1,.9,1.2,5,'Add a short blade and a small crossguard.'],
- ['Shieldmaid',180,8,1.2,.7,.8,5,'Draw a round or square shield at a hand. Blocks half of arrow damage.'],
- ['Archer',60,15,.85,5,1,5,'Draw a curved bow with an arrow across it.']
-].map(([name,hp,hit,interval,range,speed,time,hint])=>({name,hp,hit,interval,range,speed,time,hint}))
+ ['Stickman',80,12,.65,.7,1.9,'Leave both hands empty.'],
+ ['Spearman',90,17,1,1.9,1.1,'Draw a long spear through one hand.'],
+ ['Swordsman',100,20,1,.9,1.2,'Add a short blade and a small crossguard.'],
+ ['Shieldmaid',150,8,1.05,.7,.8,'Draw a round or square shield at a hand. Blocks half of arrow damage.'],
+ ['Archer',55,15,.9,4.9,1,'Draw a curved bow with an arrow across it.'],
+ ['Legionary',120,15,1,.85,1,'Draw a short sword in one hand and a round or boxy shield in the other.'],
+ ['Hoplite',110,15,1.1,1.65,.95,'Draw a long spear in one hand and a round or boxy shield in the other.']
+].map(([name,hp,hit,interval,range,speed,hint])=>({name,hp,hit,interval,range,speed,hint}))
 // Matchup bonuses apply to troops only, never to castle damage.
-const counters=[[1,4],[2,3],[0,3],[0,4],[1,2]]
+const counters=[[1,4],[2,3],[0,3],[0,4],[1,2],[0,4],[2,5]]
 const damage=(a,d)=>{
+ if(a===4&&d===5)return 10
+ if(a===6&&(d===2||d===5))return 21
+ if(a===1&&d===5)return 22
+ if(a===0&&d===6)return 23
+ if(a===4&&d===6)return 19
  if(a===4&&d===3)return Math.ceil(stats[a].hit/2)
- if(a===0&&d===1)return 30
- if(a===0&&d===3)return 6
- if(a===4&&d===0)return 10
- if(a===0&&d===4)return 20
- if(a===1&&d===2)return 25
+ if(a===0&&d===1)return 24
+ if(a===0&&d===3)return 8
+ if(a===4&&d===2)return 18
+ if(a===4&&d===0)return 7
+ if(a===0&&d===4)return 28
+ if(a===1&&d===2)return 21
  return stats[a].hit
 }
 // Multipliers are applied at impact, including to newly recruited troops.
@@ -776,12 +881,32 @@ const formations=[
  {name:'Line',description:'Start here when you’re unsure. Your soldiers move, hit and defend at normal strength.',attack:1,taken:1,speed:1,tip:'Balanced · Normal stats'},
  {name:'Wall',description:'Use this to defend your castle or survive arrows. Soldiers take less damage but move more slowly.',attack:1,taken:.7,speed:.75,tip:'−30% damage taken · −25% speed'},
  {name:'Wedge',description:'Use this to break through defenders and smash a castle. Your soldiers hit harder but also take more damage.',attack:1.3,taken:1.2,speed:1,tip:'+30% damage dealt · +20% taken'},
- {name:'Column',description:'Use this to rush across the field or retreat quickly. Your soldiers move faster but hit less hard.',attack:.8,taken:1,speed:1.35,tip:'+35% speed · −20% damage dealt'}
+ {name:'Column',description:'Use this to rush across the field or retreat quickly. Your soldiers move faster but hit less hard.',attack:.8,taken:1,speed:1.35,tip:'+35% speed · −20% damage dealt'},
+ {name:'Phalanx',title:'Greek Phalanx',requires:[[1,3],[3,2]],description:'Spearmen reach 0.6 farther against troops. The army takes 20% less damage and moves 25% slower.',attack:1,taken:.8,speed:.75,tip:'Phalanx · +0.6 spear reach'},
+ {name:'Square',title:'Roman Infantry Square',requires:[[2,2],[3,2]],description:'Close ranks to take 40% less damage. The army deals 10% less damage and moves 40% slower.',attack:.9,taken:.6,speed:.6,tip:'Square · −40% damage taken'},
+ {name:'Maniple',requires:[[5,2],[2,1]],description:'Staggered groups move 15% faster and deal 12% more damage, but take 8% more damage.',attack:1.12,taken:1.08,speed:1.15,tip:'Maniple · +15% speed'},
+ {name:'Triplex',title:'Triplex Acies',requires:[[2,2],[5,2],[1,1]],description:'Three lines deal 18% more damage and take 15% less, at the cost of 15% movement speed.',attack:1.18,taken:.85,speed:.85,tip:'Triplex · +18% damage'},
+ {name:'Tortoise',title:'Tortoise (Testudo)',requires:[[5,3],[3,2]],description:'Overlapping shields reduce archer and tower hits by 75%. Move 55% slower and deal 20% less damage.',attack:.8,taken:1,missile:.25,speed:.45,tip:'Tortoise · −75% arrows'},
+ {name:'ShieldWall',title:'Shield Wall',requires:[[3,2],[6,2]],description:'A shield front with supporting spears takes 45% less melee damage. Deal 10% less damage and move 30% slower.',attack:.9,taken:.55,missile:1,speed:.7,tip:'Shield Wall · −45% melee'},
+ {name:'Hollow',title:'Hollow Square',requires:[[6,2],[5,2],[4,1]],description:'Protect archers in the center. Archers take half damage and gain 0.6 range against troops. The army moves 30% slower.',attack:1,taken:1,speed:.7,tip:'Hollow · Guard archers'}
 ]
-const repairRate=200
+function protection(formation,kind,missile){
+ if(formation===10&&kind===4)return .5
+ const f=formations[formation]
+ return missile?(f.missile??f.taken):f.taken
+}
+function formationNeeds(units,side,index){
+ return (formations[index].requires||[]).map(([kind,need])=>{
+  const have=units.filter(u=>u.side===side&&u.kind===kind&&u.hp>0).length
+  return {kind,need,have}
+ })
+}
+function canForm(units,side,index){
+ return formationNeeds(units,side,index).every(r=>r.have>=r.need)
+}
+const repairRate=50
 const tower={range:5,interval:90,flight:30,hit:12}
-const drawSpeed=Object.freeze({Easy:.75,Normal:1,Hard:1.5,Expert:2})
-const trainingFrames=(kind,level)=>Math.round(60*stats[kind].time/drawSpeed[level])
+const difficulties={Easy:'Fixed lineup',Normal:'Counters',Hard:'Formations',Expert:'Adaptive tactics'}
 class Battle {
  constructor(team,drawEnemy=kind=>({kind}),difficulty='Normal'){
   this.difficulty=difficulty
@@ -796,24 +921,59 @@ class Battle {
   this.otherMode=drawEnemy?'charge':'hold'
   this.count=[0,0]
   this.formation=[0,0]
-  for(const drawing of team)this.recruit(drawing)
-  if(drawEnemy)this.planEnemy()
+  // Match the saved roster once. Later, only successful recruits advance
+  // the opponent's queue, regardless of difficulty or elapsed frames.
+  for(const drawing of team)this.spawn(0,drawing)
+  if(drawEnemy){
+   for(let i=0;i<team.length;i++){
+    this.planEnemy()
+    this.spawn(1,this.enemyDrawing)
+   }
+   this.planEnemy()
+  }
  }
  recruit(drawing,side=0){
   if(this.winner!==undefined)return false
   this.spawn(side,drawing)
+  if(!side&&this.drawEnemy){
+   this.spawn(1,this.enemyDrawing)
+   this.planEnemy()
+  }
   return true
  }
  planEnemy(){
   // Choose the next recruit from visible troops, never an unfinished sketch.
-  const ours=[0,0,0,0,0],theirs=ours.slice()
+  const ours=stats.map(()=>0),theirs=ours.slice()
   for(const u of this.units)(u.side?theirs:ours)[u.kind]++
   const n=theirs.reduce((a,b)=>a+b,0)
   const players=Math.max(1,this.units.length-n)
   const ranged=ours[4]*3>=players
   const armor=ours[3]*3>=players
   let kind
-  if(ranged&&theirs[3]<Math.ceil((n+1)/3))kind=3
+  if(this.difficulty==='Easy')kind=[2,0,1,3,4][this.count[1]%5]
+  else if((this.difficulty==='Hard'||this.difficulty==='Expert')&&n>=2&&ranged){
+   kind=[5,5,5,3,3][this.count[1]%5]
+  }
+  else if((this.difficulty==='Hard'||this.difficulty==='Expert')&&ours[2]*2>=players){
+   kind=[1,2,5,5,2][this.count[1]%5]
+  }
+  else if(ours[5]+ours[6]>0&&this.difficulty!=='Normal'){
+   // Build shield ranks against spears and use reach against heavy infantry.
+   const plan=ours[6]>ours[5]?[5,5,4,6,6]:[6,3,6,3,1]
+   kind=plan[this.count[1]%plan.length]
+  }
+  else if(ours[5]*2>=players)kind=1
+  else if(ours[6]*2>=players)kind=4
+  else if(this.difficulty==='Expert'){
+   if(ours[3]*2>=players)kind=theirs[2]>theirs[1]?1:2
+   else if(ours[0]*2>=players)kind=theirs[3]>theirs[2]?2:3
+   else if(ours[4]*2>=players)kind=theirs[3]>theirs[0]?0:3
+   else if(!theirs[3]&&ours[4]+ours[0])kind=3
+   else if(theirs[4]*2<n)kind=4
+   else if(ours[2]+ours[3]>ours[0]+ours[4])kind=1
+   else kind=3
+  }
+  else if(ranged&&theirs[3]<Math.ceil((n+1)/3))kind=3
   else if(armor&&theirs[2]<Math.ceil((n+1)/2))kind=2
   else if(!n)kind=2
   else if(ours[2]*2>=players&&theirs[1]*3<n)kind=1
@@ -823,15 +983,42 @@ class Battle {
   else kind=2
   this.enemyKind=kind
   this.enemyDrawing=this.drawEnemy(kind)
-  this.enemyStart=this.frame
-  this.enemyDue=this.frame+trainingFrames(kind,this.difficulty)
+ }
+ commandEnemy(){
+  const expert=this.difficulty==='Expert'
+  if(!expert&&this.difficulty!=='Hard')return
+  const army=this.units.filter(u=>u.side),opponents=this.units.filter(u=>!u.side)
+  if(!army.length)return
+  const front=Math.min(...army.map(u=>u.x))
+  const gap=opponents.length?front-Math.max(...opponents.map(u=>u.x)):Infinity
+  const attacking=army.some(u=>u.x<=stats[u.kind].range)
+  // Use Wall in contact and Wedge on an exposed castle. Expert can
+  // close open ground in Column and regroup under its own tower.
+  const regroup=expert&&army.length<=opponents.length&&front>10&&gap>3&&
+   this.hp[1]>=this.hp[0]&&this.frame<1800+2*60
+  this.order(regroup?'retreat':'charge',1)
+  let formation=0
+  if(regroup)formation=1
+  else if(attacking&&gap>2)formation=2
+  else if(gap<=5.5)formation=1
+  else if(expert&&front>5&&gap>7)formation=3
+  if(formation===1){
+   if(canForm(army,1,5)&&(regroup||opponents.some(u=>u.kind===4)))formation=5
+   else if(canForm(army,1,4))formation=4
+  }
+  if(formation===1||formation===5){
+   const arrows=opponents.some(u=>u.kind===4)||front<=tower.range
+   const choices=arrows?[8,10,7,5,4]:[9,7,10,4,6]
+   formation=choices.find(i=>canForm(army,1,i))??formation
+  }else if(formation===3&&canForm(army,1,6))formation=6
+  this.form(formation,1)
  }
  order(value,side=0){
   if(this.frame>=1800&&this.winner===undefined)this[side?'otherMode':'mode']=value
  }
  form(index,side=0){
   if(this.frame<1800||this.winner!==undefined||!Number.isInteger(index)||!formations[index])return
-  this.formation[side]=index
+  if(canForm(this.units,side,index))this.formation[side]=index
  }
  spawn(side,{kind,rig,color}){
   const i=this.count[side]++
@@ -856,14 +1043,11 @@ class Battle {
  step(){
   if(this.winner!==undefined)return
   this.frame++
-  if(this.drawEnemy&&this.frame>=this.enemyDue){
-   this.spawn(1,this.enemyDrawing)
-   this.planEnemy()
-  }
   if(this.frame<=1800)return
+  if(this.drawEnemy&&(this.frame-1801)%60===0)this.commandEnemy()
   this.defend()
   const tactics=this.formation.map(i=>formations[i])
-  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*tactics[u.side].attack*tactics[v.side].taken)
+  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*tactics[u.side].attack*protection(this.formation[v.side],v.kind,u.kind===4))
   // Resolve strikes together so neither castle wins by array order.
   const strikes=[],moves=[],planned=new Map()
   for(const u of this.units){
@@ -872,30 +1056,28 @@ class Battle {
    u.cool=Math.max(0,u.cool-1)
    u.direction=(u.side?-1:1)*(back?-1:1)
    u.moving=false
+   const reach=s.range+((u.kind===1&&this.formation[u.side]===4)||(u.kind===4&&this.formation[u.side]===10) ? .6 : 0)
    let target,gap=Infinity,best=-Infinity
    for(const v of this.units){
     if(v.side===u.side)continue
     const d=Math.abs(v.x-u.x)
-    if(d>s.range)continue
-    if(!u.side||!this.drawEnemy){
-     if(d<gap){gap=d;target=v}
-     continue
-    }
+    if(d>reach)continue
     // Focus vulnerable threats. Reserve damage already due this frame.
     const hp=v.hp-(planned.get(v)||0)
     const priority=(hp<=0?-1000:hp<=hit(u,v)?100:0)
      +stats[v.kind].hit/stats[v.kind].interval-hp*.12-d
      -(u.kind===4&&v.kind===3?20:0)
-    if(priority>best){best=priority;gap=d;target=v}
+    const score=priority+(counters[u.kind].includes(v.kind)?7:0)
+    if(score>best){best=score;gap=d;target=v}
    }
    const castle=u.side?0:16
-   if(!back&&(gap<=s.range||(advance&&Math.abs(castle-u.x)<=s.range))){
-    if(gap>s.range)target=null
+   if(!back&&(gap<=reach||(advance&&Math.abs(castle-u.x)<=s.range))){
+    if(gap>reach)target=null
     if(!u.cool){
      u.cool=Math.round(s.interval*60)
      u.strike=this.frame
      u.aim=target?{x:target.x,lane:target.lane}:{x:castle,lane:2}
-     if(target&&u.side)planned.set(target,(planned.get(target)||0)+hit(u,target))
+     if(target)planned.set(target,(planned.get(target)||0)+hit(u,target))
      strikes.push([u,target])
     }
    }else if(back||advance){
@@ -916,11 +1098,17 @@ class Battle {
   this.arrows=this.arrows.filter(({target,start})=>{
    if(target.hp<=0)return false
    if(this.frame-start<tower.flight)return true
-   target.hp-=Math.round((target.kind===3?tower.hit/2:tower.hit)*tactics[target.side].taken)
+   target.hp-=Math.round((target.kind===3?tower.hit/2:tower.hit)*protection(this.formation[target.side],target.kind,true))
    target.hurt=this.frame
    return false
   })
   this.units=this.units.filter(u=>u.hp>0)
+  // Losses resolve simultaneously. A broken formation loses its bonuses
+  // before the next frame, even when reinforcements are due then.
+  for(const side of [0,1]){
+   const index=this.formation[side]
+   if(formations[index].requires&&!canForm(this.units,side,index))this.formation[side]=0
+  }
   // Score the final hits before a full repair can erase them.
   if(this.frame>=12600||this.hp.includes(0)){
    this.winner=this.hp[0]===this.hp[1]?2:Number(this.hp[1]>this.hp[0])
@@ -929,7 +1117,7 @@ class Battle {
   }
  }
 }
-if(typeof module!=='undefined')module.exports={Battle,stats,damage,counters}
+if(typeof module!=='undefined')module.exports={Battle,stats,damage,counters,formations}
 </script><script>const ink='#1d273b',blue='#2466df',red='#ed5045'
 function surface(canvas,w,h){
  const r=Math.min(2,devicePixelRatio||1)
@@ -1075,7 +1263,9 @@ function circle(x,y,r){
 function sample(k){
  const gear=[[],[[[80,96],[80,0]],[[75,11],[80,-1],[85,11],[75,11]]],
  [[[78,48],[91,9],[94,3],[95,11],[82,49],[78,48]],[[72,37],[91,43]]],
- [circle(80,46,17)],[[[80,15],[95,26],[101,42],[95,58],[80,69]],[[68,42],[117,42]],[[109,36],[117,42],[109,48]]]][k]
+ [circle(80,46,17)],[[[80,15],[95,26],[101,42],[95,58],[80,69]],[[68,42],[117,42]],[[109,36],[117,42],[109,48]]]][k===5?2:k===6?1:k]
+ if(k===5)gear.push([[11,39],[38,39],[38,72],[11,72],[11,39]])
+ if(k===6)gear.push(circle(25,56,15))
  return [circle(50,15,14),[[50,29],[50,64]],[[50,35],[33,43],[25,56]],[[50,35],[66,45],[80,42]],[[50,64],[32,99]],[[50,64],[69,99]],...gear]
 }
 const models=stats.map((_,k)=>read(sample(k)).rig)
@@ -1107,7 +1297,7 @@ function puppet(c,rig,x,y,height,color,walk=0,hit=0,flip=1,team=null){
  rig.arms.forEach((l,i)=>{
   c.save();pivot(l[0],(i?1:-1)*walk*.24+(i===rig.hand?-1:1)*hit*.65)
   draw(l)
-  if(i===rig.hand)for(let g of rig.gear)draw(g,team||color)
+  rig.gear.forEach((g,j)=>{if(i===(rig.hands?.[j]??rig.hand))draw(g,team||color)})
   c.restore()
  })
  if(team){
@@ -1307,8 +1497,8 @@ const soundtrack=(()=>{
 })()
 </script><script>const $=id=>document.getElementById(id)
 const dialog=document.querySelector('dialog')
-for(const [level,speed] of Object.entries(drawSpeed)){
- $('difficulty').add(new Option(level+' · '+speed+'×',level))
+for(const [level,strategy] of Object.entries(difficulties)){
+ $('difficulty').add(new Option(level+' · '+strategy,level))
 }
 $('difficulty').value='Normal'
 for(const badge of document.querySelectorAll('.hp small'))badge.textContent='+'+repairRate+' HP/sec'
@@ -1334,8 +1524,11 @@ $('sound').onclick=()=>{
  $('sound').setAttribute('aria-pressed',on)
  beep()
 }
+function requiredTroops(f){
+ return f.requires.map(([k,n])=>n+' '+(n===1?stats[k].name:['Stickmen','Spearmen','Swordsmen','Shieldmaids','Archers','Legionaries','Hoplites'][k])).join(' + ')
+}
 function formationGuide(){
- return '<div class="formationGuide">'+formations.map(f=>'<p><b>'+f.name+'</b> · '+f.tip+'<br>'+f.description+'</p>').join('')+'</div>'
+ return '<div class="formationGuide">'+formations.map(f=>'<p><b>'+(f.title||f.name)+'</b> · '+(f.requires?requiredTroops(f):f.tip)+'<br>'+f.description+'</p>').join('')+'</div><p>Special formations return to Line if too few required soldiers survive.</p>'
 }
 $('formationTip').onclick=()=>modal('<h2>Army formations</h2>'+formationGuide(),[['Resume',()=>{},'blue']])
 function modal(html,actions,locked=false){
@@ -1352,10 +1545,30 @@ function modal(html,actions,locked=false){
  if(!dialog.open)dialog.showModal()
 }
 $('close').onclick=()=>dialog.close()
-$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body, two arms and two legs. Rough lines are fine. Equipment tells us the class. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>Difficulty changes how fast the enemy draws. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
+$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body, two arms and two legs. Rough lines are fine. For a Legionary or Hoplite, add a shield opposite a sword or spear. Open Tactics in battle for special formations. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers. Pause for a second after each sketch to deploy it automatically. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>The AI matches your starting army size and recruits one soldier each time you do. Easy repeats a lineup. Normal counters your troops. Hard also switches formations. Expert adapts its recruits and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
+// Wait for pen-up and a quiet interval so separate limbs and gear stay together.
+let autoTimer
+function stopAuto(){
+ clearTimeout(autoTimer)
+ autoTimer=null
+ $('check').classList.remove('sending')
+}
+function scheduleAuto(){
+ stopAuto()
+ if(!battle||battle.winner!==undefined||pointer!=null||penDown||!strokes.length)return
+ const match=battle,sketch=strokes
+ $('check').classList.add('sending')
+ function deploy(){
+  if(battle!==match||strokes!==sketch||match.winner!==undefined||pointer!=null||penDown)return stopAuto()
+  if(dialog.open||document.hidden){autoTimer=setTimeout(deploy,350);return}
+  stopAuto()
+  if(!$('paper').inert)submitSketch(true)
+ }
+ autoTimer=setTimeout(deploy,1000)
+}
 pad.onkeydown=e=>{
  if(pointer!=null||e.altKey||e.metaKey||e.ctrlKey)return
  const step=e.shiftKey?24:8
@@ -1374,12 +1587,13 @@ pad.onkeydown=e=>{
   if(!penDown)strokes.push([pencil])
   else if(strokes.at(-1).length<2)strokes.pop()
   penDown=!penDown
+  scheduleAuto()
  }
  problem=null;paint()
 }
 pad.onblur=()=>{
  if(penDown&&strokes.at(-1)?.length<2)strokes.pop()
- pencil=null;penDown=false;paint()
+ pencil=null;penDown=false;scheduleAuto();paint()
 }
 function miniature(canvas,rig,col=ink){
  const c=surface(canvas,120,144)
@@ -1388,7 +1602,7 @@ function miniature(canvas,rig,col=ink){
 function details(k,title){
  const s=stats[k]
  return '<h2>'+title+'</h2><canvas id="preview"></canvas><p>'+s.hint+'</p><p>Strong against '+counters[k].map(i=>stats[i].name).join(' and ')+'.</p><div class="details">'+
- [['Health',s.hp],['Damage',s.hit],['Attack',s.interval+'s'],['Range',s.range],['Speed',s.speed],['AI training',Number((trainingFrames(k,$('difficulty').value)/60).toFixed(2))+'s']].map(([l,v])=>'<span><b>'+v+'</b>'+l+'</span>').join('')+'</div>'
+ [['Health',s.hp],['Damage',s.hit],['Attack',s.interval+'s'],['Range',s.range],['Speed',s.speed],['AI pace','1 for 1']].map(([l,v])=>'<span><b>'+v+'</b>'+l+'</span>').join('')+'</div>'
 }
 stats.forEach((s,k)=>{
  const btn=document.createElement('button')
@@ -1441,6 +1655,7 @@ function addPoint(e){
 }
 pad.onpointerdown=e=>{
  if(pointer!=null||e.button!==0)return
+ stopAuto()
  pencil=null;penDown=false
  pointer=e.pointerId;pad.setPointerCapture(pointer);problem=null;strokes.push([]);addPoint(e)
 }
@@ -1451,9 +1666,10 @@ pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
  pointer=null
  if(strokes.at(-1).length<2)strokes.pop()
  paint()
+ if(e.type==='pointerup')scheduleAuto()
 }
-$('undo').onclick=()=>{strokes.pop();problem=null;paint()}
-$('clear').onclick=()=>{strokes=[];problem=null;paint()}
+$('undo').onclick=()=>{stopAuto();strokes.pop();problem=null;paint()}
+$('clear').onclick=()=>{stopAuto();strokes=[];problem=null;paint()}
 function reset(){
  strokes=[];editing=-1;problem=null;color=ink
  roster();paint()
@@ -1483,10 +1699,15 @@ function roster(){
  $('note').textContent=editing>=0?'Editing soldier '+(editing+1)+' · Check to save changes.':team.length?'Start now or draw another soldier.':'Draw one soldier, then check it.'
  $('start').disabled=!team.length
 }
-$('check').onclick=()=>{
- const result=read(strokes)
+$('check').onclick=()=>submitSketch(false)
+function submitSketch(automatic){
+ stopAuto()
+ if(pointer!=null||$('paper').inert||battle?.winner!==undefined)return
+ const result=window.sketchBook?.check(strokes)??read(strokes)
  if(result.error){
-  strokes=[];pencil=null;penDown=false
+  // Never erase an unfinished drawing when its author pauses.
+  if(automatic){problem=result;paint();return}
+  if(!window.sketchBook){strokes=[];pencil=null;penDown=false}
   problem=result;paint();beep(190);return
  }
  const {rig,kind}=result
@@ -1506,6 +1727,7 @@ $('check').onclick=()=>{
  }
  function confirm(k){
   const save=i=>{
+   window.sketchBook?.teach(strokes,k)
    team[i]={kind:k,rig,strokes,color}
    beep(740);reset();$('army').scrollIntoView({block:'nearest'})
   }
@@ -1537,12 +1759,14 @@ function endPrep(){
  if(pointer!=null){
   if(strokes.at(-1)?.length<2)strokes.pop()
   pointer=null
+  scheduleAuto()
  }
  preparing=false
  document.body.classList.remove('preparing')
  $('prepBar').hidden=$('reserves').hidden=true
 }
 function restoreDraft(){
+ stopAuto()
  $('help').disabled=false
  $('arena').inert=$('studio').inert=false
  if(!draft)return
@@ -1564,8 +1788,11 @@ function enemySketch(kind){
 const enemyPen=surface($('enemyInk'),120,120)
 function previewEnemy(b){
  const lines=b.enemyDrawing.lines
- const fraction=(b.frame-b.enemyStart)/(b.enemyDue-b.enemyStart)
- let left=Math.ceil(Math.min(1,fraction*1.06)*lines.reduce((n,l)=>n+l.length,0))
+ // Reveal the next sketch as the player's pen moves. Pen lifts, undo
+ // and clearing the pad never advance recruitment.
+ const travel=strokes.reduce((sum,s)=>sum+s.reduce((d,p,i)=>i?d+dist(s[i-1],p):d,0),0)
+ const fraction=Math.min(.98,travel/740)
+ let left=Math.ceil(fraction*lines.reduce((n,l)=>n+l.length,0))
  enemyPen.clearRect(0,0,120,120)
  enemyPen.save()
  enemyPen.translate(7,10)
@@ -1575,7 +1802,10 @@ function previewEnemy(b){
   left-=l.length
  }
  enemyPen.restore()
- $('enemyNext').textContent=stats[b.enemyKind].name+' · '+Math.ceil((b.enemyDue-b.frame)/60)+'s'
+ const posture=formations[b.formation[1]]
+ $('enemyPosture').textContent='AI · '+(posture.name==='ShieldWall'?'Shield Wall':posture.name)
+ $('enemyPosture').title=posture.description
+ $('enemyNext').textContent='Next · '+stats[b.enemyKind].name
 }
 function start(){beginGame(new Battle(team,enemySketch,$('difficulty').value))}
 function beginGame(game){
@@ -1590,8 +1820,8 @@ function beginGame(game){
  document.body.classList.add('preparing')
  $('prepBar').hidden=$('reserves').hidden=false
  $('army').hidden=true
- $('checkLabel').textContent='Recruit'
- $('event').textContent=battle.difficulty+' · Draw more soldiers!'
+ $('checkLabel').textContent='Deploy now'
+ $('event').textContent='Pause 1 second to deploy automatically.'
  showTroops()
  window.scrollTo(0,0);resize();previous=performance.now();carry=0;beep(660)
  if(!window.duel?.active)requestAnimationFrame(tick)
@@ -1605,22 +1835,53 @@ const ranksByForm=[
  [[10,3],[10,9],[10,15],[10,21]],
  [[8,4],[8,12],[8,20],[16,4],[16,12],[16,20]],
  [[5,3],[12,7],[19,12],[12,17],[5,21]],
- [[3,12],[9,12],[15,12],[21,12]]
+ [[3,12],[9,12],[15,12],[21,12]],
 ]
-const formButtons=formations.map(({name,tip,description},i)=>{
+// Each slot stores troop type, lane and depth behind the front rank.
+// The tactical diagrams use the same positions as the battlefield.
+const layouts={
+ Phalanx:[[3,1,0],[3,3,0],[1,.5,.85],[1,2,.85],[1,3.5,.85]],
+ Square:[[3,1,0],[3,3,0],[2,1,1.65],[2,3,1.65]],
+ Maniple:[[5,.75,0],[5,3.25,0],[2,2,1]],
+ Triplex:[[2,1,0],[2,3,0],[5,1,.9],[5,3,.9],[1,2,1.8]],
+ Tortoise:[[3,1,0],[3,3,0],[5,1,1],[5,3,1],[5,2,.5]],
+ ShieldWall:[[3,1,0],[3,3,0],[6,1,1],[6,3,1]],
+ Hollow:[[6,2,0],[6,2,2],[5,.35,1],[5,3.65,1],[4,2,1]]
+}
+function chooseForm(i){
+ if(!canForm(battle.units,0,i))return
+ if(dialog.open)dialog.close()
+ if(window.duel?.active)window.duel.form(i)
+ else battle.form(i)
+ beep(420+i*60);hud()
+}
+function rankIcon(points){
+ return '<svg viewBox="0 0 24 24" aria-hidden="true">'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="2.2"/>').join('')+'</svg>'
+}
+const formButtons=formations.map((f,i)=>{
  const btn=document.createElement('button')
- btn.id='form'+name
- btn.title=description+' '+tip
- btn.setAttribute('aria-description',btn.title)
- btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ranksByForm[i].map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="2.4"/>').join('')+'</svg>'+name
- btn.onclick=()=>{
-  if(window.duel?.active)window.duel.form(i)
-  else battle.form(i)
-  beep(420+i*85);hud()
+ btn.id='form'+f.name
+ btn.title=f.description
+ btn.onclick=()=>chooseForm(i)
+ if(!f.requires){
+  btn.innerHTML=rankIcon(ranksByForm[i])+f.name
+  $('formations').append(btn)
+ }else{
+  const dots=layouts[f.name].map(([,lane,depth])=>[20-depth*8,3+lane*4.5])
+  btn.innerHTML=rankIcon(dots)+'<span><b>'+(f.title||f.name)+'</b><small></small><span>'+f.description+'</span></span>'
  }
- $('formations').append(btn)
  return btn
 })
+const tacticsButton=document.createElement('button')
+tacticsButton.id='tacticsMenu'
+tacticsButton.innerHTML='Tactics <small></small>'
+tacticsButton.onclick=()=>{
+ modal('<h2>Special formations</h2><div id="tacticList"></div><p>Lose a required soldier and your army returns to Line.</p>',[['Resume',()=>{},'blue']])
+ const list=$('tacticList')
+ formButtons.slice(4).sort((a,b)=>Number(a.disabled)-Number(b.disabled)).forEach(btn=>list.append(btn))
+ dialog.scrollTop=0
+}
+$('formations').append(tacticsButton)
 for(const id of ['charge','retreat'])$(id).onclick=()=>{if(window.duel?.active)window.duel.order(id);else battle.order(id);if(id==='charge')soundtrack.rally();else beep(330);hud()}
 function hud(){
  const b=battle,prep=b.frame<1800
@@ -1642,6 +1903,7 @@ function hud(){
   return
  }
  if(!window.duel?.active)previewEnemy(b)
+ b.updateShop?.()
  const timer=b.difficulty+'<br>'+clock
  if($('time').innerHTML!==timer)$('time').innerHTML=timer
  document.querySelectorAll('.hp').forEach((el,i)=>{
@@ -1654,8 +1916,27 @@ function hud(){
   $(id).setAttribute('aria-pressed',b.mode===id)
  }
  const current=b.formation[0]
- if(formButtons[current].getAttribute('aria-pressed')!=='true'){
-  formButtons.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===current))
+ let available=0
+ for(const [i,f] of formations.entries()){
+  const btn=formButtons[i]
+  if(btn.getAttribute('aria-pressed')!==String(i===current))btn.setAttribute('aria-pressed',i===current)
+  if(!f.requires)continue
+  const needs=formationNeeds(b.units,0,i)
+  const ready=needs.every(r=>r.have>=r.need)
+  if(ready)available++
+  const progress=needs.map(r=>stats[r.kind].name+' '+Math.min(r.have,r.need)+'/'+r.need).join(' · ')
+  if(btn.dataset.progress===progress)continue
+  btn.dataset.progress=progress
+  btn.disabled=!ready
+  btn.querySelector('small').textContent=(ready?'Ready · ':'')+progress
+ }
+ if(tacticsButton.dataset.count!==String(available)){
+  tacticsButton.dataset.count=available
+  tacticsButton.querySelector('small').textContent=available+'/'+(formations.length-4)
+ }
+ if(tacticsButton.dataset.current!==String(current)){
+  tacticsButton.dataset.current=current
+  tacticsButton.setAttribute('aria-pressed',current>=4)
   $('formationTip').textContent=formations[current].tip
   $('formationTip').title=formations[current].description
  }
@@ -1674,21 +1955,31 @@ function drawBattle(){
  const size=Math.min(w/11,h*.089)
  const X=x=>w*(.132+.736*x/16)
  const spacing=Math.min(h*.087,size*1.32)
- const Y=(l,side)=>h*(w<h?.552:.61)+(l-2)*spacing*[1,.78,1,.54][b.formation[side]]
+ const Y=(l,side)=>h*(w<h?.552:.61)+(l-2)*spacing*([1,.78,1,.54][b.formation[side]]??.94)
  const now=performance.now(),effects=[]
  const positions=new Map()
+ const slots=new Map()
+ for(const side of [0,1]){
+  const layout=layouts[formations[b.formation[side]].name]
+  if(!layout)continue
+  for(const [kind,lane,depth] of layout){
+   const soldier=b.units.find(u=>u.side===side&&u.kind===kind&&!slots.has(u))
+   if(soldier)slots.set(soldier,{lane,depth})
+  }
+ }
  const ranks=[new Map(),new Map()]
  for(let u of b.units.slice().sort((a,b)=>a.lane-b.lane||a.side-b.side||(a.side?1:-1)*(a.x-b.x))){
   // Stagger soldiers sharing a lane without changing their combat distance.
   const elapsed=u.seenAt==null?0:Math.max(0,now-u.seenAt)
   u.displayX=u.seenAt==null?u.x:u.fromX+(u.x-u.fromX)*Math.min(1,elapsed/u.blendMs)
   const form=b.formation[u.side]
-  const offset=form===2?Math.abs(u.lane-2)*.47:form===3?u.lane*.48:0
-  const row=ranks[u.side],last=row.get(u.lane),base=X(u.displayX)+(u.side?1:-1)*offset*size
+  const slot=slots.get(u),lane=slot?.lane??u.lane
+  const offset=slot?slot.depth:form===2?Math.abs(u.lane-2)*.47:form===3?u.lane*.48:form===4?(u.kind===3?0:.72):form===5?(u.lane===0||u.lane===4?0:1.05):0
+  const row=ranks[u.side],last=row.get(lane),base=X(u.displayX)+(u.side?1:-1)*offset*size
   let x=base
   if(last!==undefined&&Math.abs(last-base)<size*.76)x=last+(u.side?1:-1)*size*.76
   x=Math.max(size*.4,Math.min(w-size*.4,x))
-  row.set(u.lane,x)
+  row.set(lane,x)
   const age=key=>u[key]==null?Infinity:u.seenAt==null?(b.frame-u[key])/60:(now-u[key+'At'])/1000
   const attack=age('strike'),hurt=age('hurt')
   const {thrust,recoil}=combatPose(attack,hurt)
@@ -1700,7 +1991,7 @@ function drawBattle(){
   const motion=reducedMotion.matches?0:1
   // The lunge and knockback are visual only. Never move a unit's hitbox.
   x+=face*size*((ranged?.04:.18)*thrust-.21*recoil)*motion
-  const y=Y(u.lane,u.side)-size*.055*recoil*motion
+  const y=Y(lane,u.side)-size*.055*recoil*motion
   positions.set(u,[x,y-size*.52])
   oval(c,x,y,size*.4,size*.08,'#24333330')
   puppet(c,u.rig||models[u.kind],x,y,size,impact?'#ff7537':u.color||ink,gait*motion,swing,face,col)
@@ -1729,6 +2020,7 @@ function drawBattle(){
  }
 }
 function finishBattle(actions){
+ stopAuto()
  const match=battle
  if(match.ending)return
  match.ending=true
@@ -1755,7 +2047,7 @@ function tick(now){
  while(carry>=1){battle.step();carry--;if(battle.frame===1800)beep(900)}
  hud();if(!preparing)drawBattle()
  if(battle.winner!==undefined){
-  finishBattle([['Rematch',start,'gold'],['Edit army',editArmy]])
+  finishBattle(battle.rematch?[['Rematch',battle.rematch,'gold']]:[['Rematch',start,'gold'],['Edit army',editArmy]])
  }else if(!window.duel?.active)requestAnimationFrame(tick)
 }
 let scene,animation
@@ -1788,6 +2080,211 @@ function resize(){
 window.addEventListener('resize',resize)
 new ResizeObserver(()=>paint()).observe(pad)
 roster();resize()
+</script><script>// Sample each pen-down path at equal distances. A point keeps its local
+// direction even when the player draws an arm across the spine.
+const strokeMatch=(()=>{
+ function describe(raw){
+  const points=raw.flat()
+  if(!points.length)return []
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys)
+  const h=Math.max(...ys)-top,w=right-left
+  if(!h||!w)return []
+  const sx=Math.min(2,Math.max(.65,.62*h/w))/h
+  const out=[]
+  for(const stroke of raw){
+   const path=stroke.map(([x,y])=>[(x-(left+right)/2)*sx,(y-top)/h])
+   const lengths=[0]
+   for(let i=1;i<path.length;i++)lengths.push(lengths[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]))
+   const size=lengths.at(-1)
+   if(size<.025)continue
+   const n=Math.ceil(size/.024),samples=[]
+   let j=1
+   for(let i=0;i<=n;i++){
+    const d=size*i/n
+    while(j<path.length-1&&lengths[j]<d)j++
+    const t=(d-lengths[j-1])/(lengths[j]-lengths[j-1]||1)
+    samples.push(path[j-1].map((v,k)=>v+(path[j][k]-v)*t))
+   }
+   samples.forEach(([x,y],i)=>{
+    const a=samples[Math.max(0,i-2)],b=samples[Math.min(n,i+2)]
+    const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1
+    out.push({x,y,u:dx/len,v:dy/len})
+   })
+  }
+  return out
+ }
+ // Nearest path segments tolerate changes of speed, pen lifts and stroke
+ // order. Compare both ways so a single matching limb cannot pass.
+ function cost(a,b,side){
+  let sum=0
+  const bands=[0,0,0],hits=[0,0,0]
+  let missing=0
+  for(const p of a){
+   let best=.05
+   for(const q of b){
+    const dx=p.x-side*q.x,dy=p.y-q.y
+    const d=dx*dx+dy*dy
+    if(d>=best)continue
+    const angle=1-Math.abs(side*p.u*q.u+p.v*q.v)
+    best=Math.min(best,d+.012*angle*angle)
+   }
+   const band=Math.max(0,Math.min(2,Math.floor(p.y*3)))
+   bands[band]++
+   if(best<.0144)hits[band]++
+   if(best>.013)missing++
+   sum+=Math.sqrt(best)
+  }
+  if(missing>.085*a.length||bands.some((n,i)=>!n||hits[i]<.57*n))return Infinity
+  return sum/a.length
+ }
+ function distance(a,b){
+  if(!a.length||!b.length||Math.min(a.length,b.length)<.63*Math.max(a.length,b.length))return Infinity
+  let score=Infinity
+  for(const side of [1,-1]){
+   const forward=cost(a,b,side)
+   if(forward<score)score=Math.min(score,Math.max(forward,cost(b,a,side)))
+  }
+  return score
+ }
+ return {describe,distance}
+})()
+if(typeof module!=='undefined')module.exports=strokeMatch
+</script><script>// Personal examples stay in the local game, outside public matches.
+;(()=>{
+ if(location.protocol!=='file:'||new URLSearchParams(location.search).has('samples'))return
+ const key='ink-siege-personal-v1'
+ let entries=[],stored=true
+ try{entries=JSON.parse(localStorage.getItem(key)||'[]')}catch{stored=false}
+ const batchKey='ink-siege-regular-ten-v1'
+ let regular=[]
+ try{regular=JSON.parse(localStorage.getItem(batchKey)||'[]')}catch{stored=false}
+ const bar=document.createElement('div')
+ bar.style.cssText='display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:12px;margin-top:5px'
+ bar.innerHTML='<button id="teachInk">Teach</button><span role="status" id="inkCount"></span><button id="exportInk">Export</button>'
+ for(const button of bar.querySelectorAll('button'))button.style.cssText='font:inherit;font-weight:bold;padding:3px 9px;min-height:26px;box-shadow:1px 2px'
+ $('paper').append(bar)
+ function status(){
+  $('inkCount').textContent=(entries.length+regular.length)+(stored?' local':' in memory · export now')+' · '+(regular.length+entries.filter(e=>e.kind!=null).length)+' taught'
+ }
+ function record(raw,action,kind,result){
+  if(!raw.some(s=>s.length>1))return
+  let e=entries.at(-1)
+  if(!e||JSON.stringify(e.strokes)!==JSON.stringify(raw)||action==='check'){
+   e={time:new Date().toISOString(),strokes:structuredClone(raw),color,action}
+   entries.push(e)
+  }
+  if(kind!=null)e.kind=kind
+  if(result)e.original=result.error??stats[result.kind].name
+  try{localStorage.setItem(key,JSON.stringify(entries));stored=true}catch{stored=false}
+  status()
+ }
+ // Compare ink in both directions. Requiring overlap in each vertical
+ // third prevents a matching head from hiding missing arms or legs.
+ const cache=new WeakMap()
+ function mask(raw){
+  const pixels=soldierModel.rasterize(raw),points=[]
+  pixels.forEach((v,i)=>{if(v>.35)points.push(i)})
+  return points
+ }
+ function coverage(a,b,flip){
+  const n=[0,0,0],hits=[0,0,0]
+  for(const i of a){
+   const band=Math.floor(i/768)
+   n[band]++
+   if(b[flip?i+47-2*(i%48):i]>.04)hits[band]++
+  }
+  return n.every((v,i)=>v&&hits[i]>=v*.44)&&hits.reduce((x,y)=>x+y,0)>=a.length*.68
+ }
+ function match(raw){
+  const path=strokeMatch.describe(raw)
+  const examples=entries.concat(regular)
+  let best={score:Infinity}
+  for(let i=examples.length-1;i>=0;i--){
+   const e=examples[i]
+   if(e.kind==null)continue
+   if(!cache.has(e))cache.set(e,{path:strokeMatch.describe(e.strokes),points:mask(e.strokes),pixels:soldierModel.rasterize(e.strokes)})
+   const ref=cache.get(e)
+   const score=strokeMatch.distance(path,ref.path)
+   if(score<best.score)best={score,kind:e.kind}
+   if(score<.001)break
+  }
+  if(best.score<=.065)return best
+  const query=mask(raw),pixels=soldierModel.rasterize(raw)
+  for(const e of examples.slice().reverse()){
+   if(e.kind==null)continue
+   const ref=cache.get(e)
+   for(const flip of [false,true]){
+    if(coverage(query,ref.pixels,flip)&&coverage(ref.points,pixels,flip))return {kind:e.kind,score:Infinity}
+   }
+  }
+  return {}
+ }
+ function check(raw){
+  const result=read(raw)
+  record(raw,'check',null,result)
+  if(!raw.length||window.duel?.active)return result
+  const lines=drawingLines(raw)
+  if(!lines.length)return result
+  const {kind,score}=match(raw)
+  if(kind==null)return result
+  // Only very close paths may change an already recognized troop.
+  if(!result.error)return result.uncertain||score<.025?{...result,kind}:result
+  const rig=fitDrawing(raw).rig
+  if(rig)return {kind,rig}
+  const points=lines.flat(),{w,h,bottom}=lineInfo(points)
+  const left=Math.min(...points.map(p=>p[0]))
+  return {kind,rig:{lines,height:Math.max(w,h),bottom,center:left+w/2}}
+ }
+ function teach(raw,k){record(raw,'teach',k)}
+ window.sketchBook={check,teach}
+ $('teachInk').onclick=()=>{
+  if(!strokes.some(s=>s.length>1)){problem={error:'Draw a soldier first.'};paint();return}
+  modal('<h2>Teach this drawing</h2><p>Choose its type. Similar sketches can pass even if the game misses a limb. Saved in this browser only.</p>',
+   stats.map(({name},k)=>[name,()=>{teach(strokes,k);problem=null;paint();beep(660)},'blue']))
+ }
+ $('clear').addEventListener('click',()=>record(strokes,'clear'),true)
+ window.addEventListener('pagehide',()=>record(strokes,'unfinished'))
+ $('exportInk').onclick=()=>{
+  record(strokes,'draft')
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,classes:stats.map(s=>s.name),entries:entries.concat(regular)})],{type:'application/json'}))
+  a.download='my-ink-siege-drawings.json'
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ }
+ status()
+ if(window.regularTen && regular.length<10)window.addEventListener('load',()=>{
+  document.body.classList.remove('lobby')
+  document.body.classList.add('samples')
+  document.title='10 regular Stickmen · Ink Siege'
+  const intro=document.createElement('div')
+  intro.id='sampleIntro'
+  intro.innerHTML='<div><h2>Regular Stickmen</h2>Draw one without weapons. Each save counts as valid.</div><a href="#play">Play game</a>'
+  $('paper').before(intro)
+  $('teachInk').hidden=true
+  const play=()=>{location.hash='play';location.reload()}
+  intro.querySelector('a').onclick=e=>{e.preventDefault();play()}
+  function update(){
+   const n=regular.length
+   $('paper').querySelector('h2 span').textContent=n+' / 10 saved'
+   $('checkLabel').textContent=n===10?'Play with my drawings':'Save Stickman '+(n+1)
+   status()
+   paint()
+  }
+  $('check').onclick=()=>{
+   if(regular.length===10){play();return}
+   if(pointer!=null)return
+   if(!strokes.some(s=>s.length>1)){problem={error:'Draw your Stickman first.'};paint();return}
+   regular.push({time:new Date().toISOString(),strokes:structuredClone(strokes),color,kind:0,action:'regular-ten'})
+   try{localStorage.setItem(batchKey,JSON.stringify(regular))}
+   catch{regular.pop();problem={error:'Storage full. Export your drawings before closing.'};paint();return}
+   strokes=[];pencil=null;penDown=false;problem=null
+   update();beep(660)
+   if(regular.length===10)modal('<h2>10 / 10 saved</h2><p>All ten are valid regular Stickmen in this browser.</p>',[['Play with my drawings',play,'gold'],['Export drawings',()=>$('exportInk').click()]])
+  }
+  update();resize()
+ })
+})()
 </script>
 <script>if(new URLSearchParams(location.search).get("samples")==="1"){// Opt-in drawing notebook. No room connection, account or automatic upload.
 ;(()=>{
@@ -1912,7 +2409,12 @@ roster();resize()
   leave()
   screen('home','<h2>Choose your battle</h2>')
   button('Single player',()=>{view='solo';enter()},'gold')
-  button('Multiplayer',multiplayer,'blue')
+  if(location.protocol==='file:'){
+   button('Multiplayer',()=>location.assign('https://stick-man.filda.workers.dev/'),'blue')
+   const note=document.createElement('p')
+   note.textContent='Multiplayer opens the online game. Choose Multiplayer there to create or join a room.'
+   panel.insertBefore(note,$('notice'))
+  }else button('Multiplayer',multiplayer,'blue')
  }
  menu.onclick=home
  function multiplayer(){
@@ -1941,6 +2443,10 @@ roster();resize()
    clearInvite()
    home()
    error('Invalid invite. Ask your friend for a new link.')
+   return
+  }
+  if(location.protocol==='file:'){
+   location.replace('https://stick-man.filda.workers.dev/?join='+code)
    return
   }
   screen('joining','<h2>Joining room…</h2>')
@@ -2109,7 +2615,7 @@ roster();resize()
     $('paper').inert=true
    }
   },
-  help:()=>modal('<h2>Room '+room+'</h2><p>Battle continues while you’re here. Draw soldiers, tap Recruit and charge together to overpower castle repairs.</p>'+formationGuide(),[['Resume',()=>{},'blue'],['Leave room',home]],true)
+  help:()=>modal('<h2>Room '+room+'</h2><p>Battle continues while you’re here. Draw a soldier and pause for one second to deploy. Charge together to overpower castle repairs.</p>'+formationGuide(),[['Resume',()=>{},'blue'],['Leave room',home]],true)
  }
  home();joinInvite()
 })()
