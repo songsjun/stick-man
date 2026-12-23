@@ -215,7 +215,7 @@
   return [
    {seconds:6.5,still:6.5,text:'Draw a soldier in one line: arm, head, body, legs. Straight lines are enough.',show:sketch([0],6.5,{labels:false,hold:1})},
    {seconds:4.5,still:2,text:'Pause, and it joins your army as a soldier.',show:fight([0],[],{from:.5,orders:9})},
-   {seconds:9,still:9,text:'Other soldiers start with their weapon or shield. A second shield loop goes behind the shoulder.',show:sketch([1,2,3,4,5,6],9,{stagger:.45,hold:1})},
+   {seconds:9,still:9,text:'Other soldiers start with their weapon or shield. Legionary and Hoplite add a round shield behind the shoulder.',show:sketch([1,2,3,4,5,6],9,{stagger:.45,hold:1})},
    {seconds:8,still:2.5,text:'Your army marches and fights by itself. You keep drawing.',show:fight([2,1,4,0],[0,2,0],{orders:99})},
    ...combo(phalanx,'Some soldiers fight better together. Draw ',3.5,7),
    ...combo(maniple,'Or draw ',3.5,6),
