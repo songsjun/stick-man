@@ -379,6 +379,25 @@ header{position:relative}
 }
 @media(min-width:811px) and (max-width:1050px){#menu{right:10%}}
 @media(max-height:550px){.lobby #lounge{margin-top:10px;padding:14px}}
+.samples #land,.samples header,.samples aside,.samples #skirmish,.samples #colors{display:none}
+.samples #studio{display:block;max-width:560px;width:96%;margin:12px auto}
+#sampleIntro,#samplePrompt{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+#sampleIntro{justify-content:space-between}
+#sampleIntro a{color:#13459e;white-space:nowrap}
+#samplePrompt{padding:6px 14px;background:var(--paper);border:3px solid;border-radius:16px;margin-bottom:20px}
+#samplePrompt canvas{width:56px;height:66px}
+#samplePrompt b{font-size:22px;color:#205adb}
+.samples #paper{height:clamp(290px,55dvh,540px);padding:12px}
+.samples #area{min-height:0}
+.samples #actions{justify-content:center}
+.samples #check{width:100%}
+#sampleFooter{margin:14px auto;text-align:center}
+#sampleFooter button{font-size:17px;padding:6px 10px}
+#sampleNote,#sampleHint,#sampleCount{font-size:14px}
+
+.samples{background:linear-gradient(#b9e6fa,#eef9ee)}
+.samples #paper h2{font-size:clamp(17px,5vw,24px)}
+@media(max-width:420px){.samples #paper h2 i{display:none}.samples #studio{width:100%}}
 </style>
 <link rel="icon" href="data:,">
 <body class="lobby">
@@ -458,9 +477,6 @@ function dense(s){
 function drawingLines(raw){
  return raw.filter(s=>s.length>1&&lineInfo(s).size>2).map(dense)
 }
-function looksLikeSoldier(raw){
- return checkFigure(drawingLines(raw))===null
-}
 function checkFigure(lines){
  const points=lines.flat()
  const {h,bottom}=lineInfo(points)
@@ -530,12 +546,24 @@ function checkFigure(lines){
  }
  return lines.some(s=>startsWithHead(s)||startsWithHead(s.slice().reverse()))?null:hint
 }
-// If no skeleton fits, keep the complete sketch and let the player pick a class.
+// Continuous sketches need separate upper and lower branches too. Without a
+// recognizable hand and weapon, keep them as ordinary stickmen.
 function freeform(lines){
  const points=lines.flat()
  const xs=points.map(p=>p[0])
  const {w,h,bottom}=lineInfo(points)
- return {choose:true,rig:{lines,height:Math.max(w,h),center:(Math.min(...xs)+Math.max(...xs))/2,bottom}}
+ const rows=new Map()
+ for(const [x,y] of points){
+  const depth=(bottom-y)/h
+  if(depth>.7)continue
+  const row=Math.floor(depth*25)
+  const span=rows.get(row)||[x,x]
+  rows.set(row,[Math.min(x,span[0]),Math.max(x,span[1])])
+ }
+ const wide=[...rows].filter(([,span])=>span[1]-span[0]>h*.16)
+ if(!wide.some(([i])=>i<7)||!wide.some(([i])=>i>=10))
+  return {error:'Draw a stick body with arms and legs.'}
+ return {kind:0,rig:{lines,height:Math.max(w,h),center:(Math.min(...xs)+Math.max(...xs))/2,bottom}}
 }
 function read(raw){
  const lines=drawingLines(raw)
@@ -629,9 +657,13 @@ function read(raw){
   const d=dist(p,arms[i].at(-1))
   if(d<best){best=d;hand=i}
  }
+ if(!arms.length)return {error:'Add arms near the shoulders.'}
+ if(!legs.some(s=>dist(s[0],hip)<len*.65&&s.at(-1)[1]>hip[1]+len*.16))
+  return {error:'Add legs below the body.'}
+ if(arms.length+legs.length<3)return {error:'Add another arm or leg.'}
  const rig={head,body,arms,legs,gear,hip,hand,height:Math.max(hip[1],...legs.flat().map(p=>p[1]))-lineInfo(head).top}
  if(!gear.length)return {kind:0,rig}
- if(best>len*.85)return freeform(lines)
+ if(best>len*.85)return {error:'Draw the equipment closer to a hand.'}
  const shapes=gear.map(lineInfo).sort((a,b)=>b.size-a.size)
  const main=shapes[0]
  // Measure blade thickness across its own axis, even for tilted outlines.
@@ -650,15 +682,25 @@ function read(raw){
  if(shapes[1]?.size>main.size*.65||main.h>main.w*1.6&&main.w>main.h*.19)return {kind:4,choices:[4,3],rig}
  return {kind:2,choices:[2,1],rig}
 }
-if(typeof module!=='undefined')module.exports={read,looksLikeSoldier}
+if(typeof module!=='undefined')module.exports={read}
 </script><script>const stats=[
- ['Stickman',60,8,.8,.6,1.6,2,'Leave both hands empty.'],
- ['Spearman',85,18,1.2,1.8,1.1,4,'Draw a long spear through one hand.'],
- ['Swordsman',110,20,.8,.9,1.2,5,'Add a short blade and a small crossguard.'],
+ ['Stickman',80,12,.65,.7,1.9,2,'Leave both hands empty.'],
+ ['Spearman',90,18,1,2.2,1.1,4,'Draw a long spear through one hand.'],
+ ['Swordsman',100,20,1,.9,1.2,5,'Add a short blade and a small crossguard.'],
  ['Shieldmaid',180,8,1.2,.7,.8,5,'Draw a round or square shield at a hand. Blocks half of arrow damage.'],
- ['Archer',50,15,1.5,4.5,1,5,'Draw a curved bow and a straight string.']
+ ['Archer',60,15,.85,5,1,5,'Draw a curved bow and a straight string.']
 ].map(([name,hp,hit,interval,range,speed,time,hint])=>({name,hp,hit,interval,range,speed,time,hint}))
-const damage=(a,d)=>Math.ceil(stats[a].hit/(a===4&&d===3?2:1))
+// Matchup bonuses apply to troops only, never to castle damage.
+const counters=[[1,4],[2,3],[0,3],[0,4],[1,2]]
+const damage=(a,d)=>{
+ if(a===4&&d===3)return Math.ceil(stats[a].hit/2)
+ if(a===0&&d===1)return 30
+ if(a===0&&d===3)return 6
+ if(a===4&&d===0)return 10
+ if(a===0&&d===4)return 20
+ if(a===1&&d===2)return 25
+ return stats[a].hit
+}
 // Multipliers are applied at impact, including to newly recruited troops.
 const formations=[
  {name:'Line',description:'Start here when you’re unsure. Your soldiers move, hit and defend at normal strength.',attack:1,taken:1,speed:1,tip:'Balanced · Normal stats'},
@@ -704,6 +746,7 @@ class Battle {
   if(ranged&&theirs[3]<Math.ceil((n+1)/3))kind=3
   else if(armor&&theirs[2]<Math.ceil((n+1)/2))kind=2
   else if(!n)kind=2
+  else if(ours[2]*2>=players&&theirs[1]*3<n)kind=1
   else if(!theirs[4]||!armor&&theirs[4]*3<n)kind=4
   else if(!theirs[1]&&ours[0]+ours[2]>0)kind=1
   else if(!theirs[3]&&!armor)kind=3
@@ -752,7 +795,7 @@ class Battle {
   const tactics=this.formation.map(i=>formations[i])
   const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*tactics[u.side].attack*tactics[v.side].taken)
   // Resolve strikes together so neither castle wins by array order.
-  const strikes=[],planned=new Map()
+  const strikes=[],moves=[],planned=new Map()
   for(const u of this.units){
    const s=stats[u.kind],advance=(u.side?this.otherMode:this.mode)==='charge'
    const back=!advance&&(u.side?u.x<u.home:u.x>u.home)
@@ -786,11 +829,15 @@ class Battle {
      strikes.push([u,target])
     }
    }else if(back||advance){
-    u.x+=u.direction*s.speed*tactics[u.side].speed/60
-    if(back)u.x=u.side?Math.min(u.home,u.x):Math.max(u.home,u.x)
+    moves.push(u)
     u.moving=true
     u.walk+=.19
    }
+  }
+  // Everyone checks range from the same position snapshot.
+  for(const u of moves){
+   u.x+=u.direction*stats[u.kind].speed*tactics[u.side].speed/60
+   if(u.direction===(u.side?1:-1))u.x=u.side?Math.min(u.home,u.x):Math.max(u.home,u.x)
   }
   for(const [u,v] of strikes){
    if(v){v.hp-=hit(u,v);v.hurt=this.frame}
@@ -812,7 +859,7 @@ class Battle {
   }
  }
 }
-if(typeof module!=='undefined')module.exports={Battle,stats,damage}
+if(typeof module!=='undefined')module.exports={Battle,stats,damage,counters}
 </script><script>const ink='#1d273b',blue='#2466df',red='#ed5045'
 function surface(canvas,w,h){
  const r=Math.min(2,devicePixelRatio||1)
@@ -1235,7 +1282,7 @@ function modal(html,actions,locked=false){
  if(!dialog.open)dialog.showModal()
 }
 $('close').onclick=()=>dialog.close()
-$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body and at least one arm or leg. Rough lines are fine. Equipment tells us the class. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>Difficulty changes how fast the enemy draws. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
+$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body, two arms and two legs. Rough lines are fine. Equipment tells us the class. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>Difficulty changes how fast the enemy draws. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
@@ -1270,7 +1317,7 @@ function miniature(canvas,rig,col=ink){
 }
 function details(k,title){
  const s=stats[k]
- return '<h2>'+title+'</h2><canvas id="preview"></canvas><p>'+s.hint+'</p><div class="details">'+
+ return '<h2>'+title+'</h2><canvas id="preview"></canvas><p>'+s.hint+'</p><p>Strong against '+counters[k].map(i=>stats[i].name).join(' and ')+'.</p><div class="details">'+
  [['Health',s.hp],['Damage',s.hit],['Attack',s.interval+'s'],['Range',s.range],['Speed',s.speed],['AI training',Number((trainingFrames(k,$('difficulty').value)/60).toFixed(2))+'s']].map(([l,v])=>'<span><b>'+v+'</b>'+l+'</span>').join('')+'</div>'
 }
 stats.forEach((s,k)=>{
@@ -1384,16 +1431,6 @@ $('check').onclick=()=>{
   if(window.duel?.active)window.duel.recruit(kind,strokes,color,joined)
   else if(battle.recruit({kind,rig,color}))joined()
  }
- function choose(){
-  modal('<h2>Which soldier?</h2><p>Keep your drawing and pick its class.</p>',
-   stats.map((s,k)=>[s.name,()=>battle?recruit(k):confirm(k)]))
-  document.querySelectorAll('#dialogBody button').forEach((btn,k)=>{
-   const image=document.createElement('canvas')
-   image.className='classIcon'
-   miniature(image,models[k])
-   btn.prepend(image)
-  })
- }
  function confirm(k){
   const save=i=>{
    team[i]={kind:k,rig,strokes,color}
@@ -1404,12 +1441,11 @@ $('check').onclick=()=>{
    else modal('<h2>Replace a soldier</h2>',team.map((u,i)=>[(i+1)+' · '+stats[u.kind].name,()=>save(i)]))
   },'gold']]
   for(const alt of choices||[])if(alt!==k)actions.push(['Use '+stats[alt].name+' instead',()=>confirm(alt)])
-  actions.push(['Choose another class',choose])
+  actions.push(['Edit drawing',()=>{}])
   modal(details(k,stats[k].name),actions)
   miniature($('preview'),rig,color)
  }
- if(result.choose)choose()
- else if(battle)recruit(kind)
+ if(battle)recruit(kind)
  else confirm(kind)
  beep()
 }
@@ -1643,7 +1679,7 @@ function finishBattle(actions){
 }
 function tick(now){
  if(!battle)return
- if((!dialog.open||dialog.querySelector('.classIcon')&&!preparing)&&!document.hidden)carry+=Math.min(250,now-previous)*.06
+ if(!dialog.open&&!document.hidden)carry+=Math.min(250,now-previous)*.06
  previous=now
  while(carry>=1){battle.step();carry--;if(battle.frame===1800)beep(900)}
  hud();if(!preparing)drawBattle()
@@ -1682,7 +1718,70 @@ window.addEventListener('resize',resize)
 new ResizeObserver(()=>paint()).observe(pad)
 roster();resize()
 </script>
-<script>'use strict'
+<script>if(new URLSearchParams(location.search).get("samples")==="1"){// Opt-in drawing notebook. No room connection, account or automatic upload.
+;(()=>{
+ const key='ink-siege-examples-v1'
+ let entries=[],persistent=true
+ try{
+  const saved=JSON.parse(localStorage.getItem(key)||'[]')
+  if(Array.isArray(saved)&&saved.length<=50)entries=saved
+ }catch{persistent=false}
+ document.body.classList.remove('lobby')
+ document.body.classList.add('samples')
+ document.title='Ink Siege · Drawing notebook'
+ const intro=document.createElement('div')
+ intro.id='sampleIntro'
+ intro.innerHTML='<div><h2>Drawing notebook</h2><div id="sampleCount"></div></div><a href="./">Play game</a>'
+ $('paper').before(intro)
+ const prompt=document.createElement('div')
+ prompt.id='samplePrompt'
+ prompt.innerHTML='<canvas aria-hidden="true"></canvas><div><b></b><div id="sampleHint"></div></div>'
+ $('paper').before(prompt)
+ const footer=document.createElement('div')
+ footer.id='sampleFooter'
+ footer.innerHTML='<div class="row"><button id="redoSample">Redo last</button><button id="exportSamples">Download JSON</button></div><p id="sampleNote" role="status"></p>'
+ $('paper').after(footer)
+ const title=$('paper').querySelector('h2 span')
+ function update(){
+  const n=entries.length,k=Math.min(4,Math.floor(n/10)),done=n===50
+  $('sampleCount').textContent=n+' of 50 saved · 10 per class'
+  prompt.querySelector('b').textContent=done?'All 50 saved!':stats[k].name+' · '+(n%10+1)+' of 10'
+  $('sampleHint').textContent=done?'Download the file and attach it in chat.':stats[k].hint
+  miniature(prompt.querySelector('canvas'),models[k])
+  title.textContent=done?'Complete':'Draw '+stats[k].name
+  $('checkLabel').textContent='Save drawing'
+  $('check').disabled=done
+  $('paper').hidden=done
+  $('redoSample').disabled=$('exportSamples').disabled=!n
+  $('sampleNote').textContent=persistent?'Saved only in this browser. Your sketches stay private until you share the file.':'Storage unavailable. Download before closing this tab.'
+  paint()
+ }
+ function save(){
+  try{localStorage.setItem(key,JSON.stringify(entries));persistent=true}catch{persistent=false}
+  problem=null;update()
+ }
+ $('check').onclick=()=>{
+  if(entries.length>=50||pointer!=null)return
+  if(!strokes.some(s=>s.length>1)){problem={error:'Draw your example first.'};paint();return}
+  // Keep examples even if the current recognizer would reject them.
+  const label=stats[Math.floor(entries.length/10)].name
+  entries.push({label,strokes:strokes.map(s=>s.map(p=>p.map(Math.round)))})
+  strokes=[];save();beep(660)
+ }
+ $('redoSample').onclick=()=>{
+  if(strokes.length){problem={error:'Clear the current drawing before going back.'};paint();return}
+  strokes=entries.pop().strokes
+  save()
+ }
+ $('exportSamples').onclick=()=>{
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,examples:entries})],{type:'application/json'}))
+  a.download='ink-siege-'+entries.length+'-drawings.json'
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ }
+ update();resize()
+})()
+}else{'use strict'
 ;(()=>{
  const panel=document.createElement('section')
  panel.id='lounge'
@@ -1943,7 +2042,7 @@ roster();resize()
  }
  home();joinInvite()
 })()
-</script></body></html>
+}</script></body></html>
 <!--Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com) Kalam-Regular.ttf: Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com) Kalam-Bold.ttf: Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
