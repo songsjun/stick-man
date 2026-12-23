@@ -17,7 +17,7 @@ const ranking = {
 // A city needs this many players for a board of its own.
 const LOCAL = 3
 const PREPARATION = 1800, LONGEST = 12_600
-// Seconds between recruits of the AI: aiPaces in index.html. Not taken from the
+// Seconds between recruits of the AI: aiPaces in battle.js. Not taken from the
 // report, where anyone could write another number.
 export const paces = { Relaxed: 7, Steady: 5, Quick: 3, Blitz: 2 }
 // Nobody draws more than one soldier a second for long.
