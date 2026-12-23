@@ -1086,6 +1086,8 @@ function cutLine(line){
     if(best&&cost>best[0])break
     // The bow curves away from the soldier.
     if(tip>k-4||side(k)*out>0)continue
+    // So does its arrow. A long spear and then a shield behind go both ways.
+    if(b&&side(0)*out<0)continue
     for(let hand=tip+2;hand<k-1;hand++){
      const string=gap(tip,hand)
      if(string<.08||gap(hand,k)<.1)continue
@@ -1326,6 +1328,13 @@ function readWithRest(lines){
  }
  return {...one,kind,rig,armed:one.kind>0}
 }
+// One line may also end with the shield, after the legs.
+function shieldLast(line){
+ const low=Math.max(...line.map(p=>p[1]))-lineInfo(line).h*.02,foot=line.findLastIndex(p=>p[1]>=low)
+ const ring=foot<line.length-12&&findRing(line.slice(foot))
+ const found=ring&&readWithRest([line.slice(0,foot+1),line.slice(foot+ring[0])])
+ return found&&[3,5,6].includes(found.kind)&&!found.uncertain?found:null
+}
 // uncertain means that the player may still be drawing.
 function read(raw){
  const lines=drawingLines(raw)
@@ -1378,6 +1387,8 @@ function read(raw){
  // For a long spear, check the figure without its shaft and tip.
  if(spear&&look([rig.head,rig.body,...rig.arms,...rig.legs]).type===0)return {kind:1,rig}
  if(mixed?.kind>3&&!mixed.uncertain)return mixed
+ const last=main.length===1&&shieldLast(main[0])
+ if(last)return last
  const {type,conf}=look(raw)
  if(type===4&&main.length>1&&rig?.arms&&!rig.gear.length&&more.blade){
   more.take()
