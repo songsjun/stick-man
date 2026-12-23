@@ -823,14 +823,52 @@ function fitDrawing(raw){
  return {rig,spear:thickness<.18&&main.size>len*1.52&&main.size>rig.height*.63}
 }
 
-// The network recognizes four troop types plus a rejection class. For a
-// long spear, check the underlying figure without its shaft and tip.
+// The network recognizes four troop types plus a rejection class. It saw
+// scribbles and unfinished figures in training, so it decides what is a
+// soldier. The geometry above adds the troops it doesn't know.
+function look(ink){
+ const result=predictSoldier(ink)
+ const mirrored=predictSoldier(ink.map(s=>s.map(([x,y])=>[-x,y])))
+ return result.conf>=mirrored.conf?result:mirrored
+}
+// Children often leave out the arms, which the network takes for an
+// unfinished figure. Accept a head, a straight body under it and a limb, with
+// nothing else on the page. One stroke may draw both the head and the body.
+function plainFigure(lines){
+ const length=s=>s.reduce((n,p,i)=>i?n+dist(s[i-1],p):0,0)
+ const straight=s=>dist(s[0],s.at(-1))/Math.max(1,length(s))
+ const near=(p,s)=>Math.min(...s.map(q=>dist(p,q)))
+ const round=s=>{
+  const {w,h,size}=lineInfo(s)
+  return s.length>5&&dist(s[0],s.at(-1))<size*.5&&w>h*.45&&h>w*.45&&length(s)<size*3.2
+ }
+ function stands(head,body,limbs){
+  if(!round(head)||straight(body)<.88)return false
+  const {bottom,h,size}=lineInfo(head)
+  const [neck,hip]=body[0][1]<body.at(-1)[1]?[body[0],body.at(-1)]:[body.at(-1),body[0]]
+  const drop=hip[1]-neck[1]
+  if(drop<h*.8||Math.abs(hip[0]-neck[0])>drop||near(neck,head)>size*.4||Math.abs(neck[1]-bottom)>h*.45)return false
+  return limbs.length>0&&limbs.every(s=>straight(s)>.8&&lineInfo(s).size>drop*.2&&
+   Math.min(near(s[0],body),near(s.at(-1),body))<drop*.3)
+ }
+ return lines.some(head=>{
+  const rest=lines.filter(s=>s!==head)
+  if(rest.some(body=>stands(head,body,rest.filter(s=>s!==body))))return true
+  // Try every point where a stroke that began as a head could leave it.
+  for(const s of [head,head.slice().reverse()]){
+   for(let i=6;i<s.length-6;i+=3)if(stands(s.slice(0,i+1),s.slice(i),rest))return true
+  }
+  return false
+ })
+}
+// uncertain means that the player may still be drawing.
 function read(raw){
+ const lines=drawingLines(raw)
+ if(!lines.length)return {error:'Draw a soldier first.'}
  const fit=fitDrawing(raw)
- if(fit.error)return fit
  const {rig,spear}=fit
  // Recognize paired equipment before the single-weapon classifier.
- if(rig.gear?.length>=2&&rig.arms.length>=2){
+ if(rig?.gear?.length>=2&&rig.arms.length>=2){
   const length=dist(rig.body[0],rig.hip)
   const hands=rig.gear.map(s=>{
    const distances=rig.arms.map(a=>Math.min(...s.map(p=>dist(p,a.at(-1)))))
@@ -852,14 +890,12 @@ function read(raw){
    }
   }
  }
- const ink=spear?[rig.head,rig.body,...rig.arms,...rig.legs]:raw
- const result=predictSoldier(ink)
- const mirrored=predictSoldier(ink.map(s=>s.map(([x,y])=>[-x,y])))
- const best=result.conf>=mirrored.conf?result:mirrored
- // Once the figure has a head, trunk and branches, uncertainty about
- // equipment should cost the weapon, not the whole soldier.
- if(best.type===4||spear&&best.type!==0)return {kind:0,rig,uncertain:true}
- return {kind:spear?1:[0,2,3,4][best.type],rig}
+ // For a long spear, check the figure without its shaft and tip.
+ if(spear&&look([rig.head,rig.body,...rig.arms,...rig.legs]).type===0)return {kind:1,rig}
+ const {type,conf}=look(raw)
+ if(type<4)return {kind:[0,2,3,4][type],rig:rig||freeform(lines,true).rig,uncertain:conf<.9}
+ if(plainFigure(lines))return {kind:0,rig:rig||freeform(lines,true).rig,uncertain:true}
+ return {error:checkFigure(lines)||'Not clear yet. Add to it, or clear it and draw again.'}
 }
 if(typeof module!=='undefined')module.exports={read}
 </script><script>const stats=[

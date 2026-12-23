@@ -380,7 +380,7 @@ body:not(.samples) #check,.samples #autoLabel,.samples #types{display:none}
 #types button{font:14px Show;padding:3px 0;min-height:28px;border-radius:8px;border-width:2px;box-shadow:0 1px var(--ink)}
 #types button[aria-pressed=true]{background:#205adb;color:white}
 #autoLabel{font:15px Show;color:#164cb8;border-radius:8px;padding:4px 7px}
-#autoLabel.sending{background-image:linear-gradient(#ffda54,#ffda54);background-repeat:no-repeat;animation:inkDeploy .5s linear forwards}
+#autoLabel.sending{background-image:linear-gradient(#ffda54,#ffda54);background-repeat:no-repeat;animation:inkDeploy .9s linear forwards}
 body.playing{--strip:91px}
 #formations{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;top:calc(var(--stage) + 4px)}
 #formations button{flex-direction:column;font-size:clamp(12px,1.35vw,17px);min-height:37px;gap:0;padding:1px 0;border-width:2px;border-radius:9px;line-height:1.05}
@@ -530,7 +530,7 @@ header{position:relative}
 <div id="hint" role="status" hidden></div>
 </div>
 <div id="actions" class="row"><div id="colors" class="row" aria-label="Ink color"></div>
-<span id="autoLabel" role="status">Auto · 0.5s</span><button id="check" class="blue"><i data-i="check"></i><span id="checkLabel">Check drawing</span></button></div>
+<span id="autoLabel" role="status">Auto</span><button id="check" class="blue"><i data-i="check"></i><span id="checkLabel">Check drawing</span></button></div>
 </section>
 <aside>
 <section id="book">
@@ -548,7 +548,7 @@ header{position:relative}
 </section>
 <section id="reserves" hidden>
 <h2><i data-i="flag"></i>Ready to fight</h2>
-<p>Draw one soldier at a time. Pause for half a second and each soldier deploys automatically. Keep drawing during battle!</p>
+<p>Draw one soldier at a time. Pause when it is finished and it deploys automatically. Keep drawing during battle!</p>
 <div id="troops"></div>
 </section>
 </aside>
@@ -897,31 +897,52 @@ function fitDrawing(raw){
  return {rig,spear:thickness<.18&&main.size>len*1.52&&main.size>rig.height*.63}
 }
 
-// The network recognizes four troop types plus a rejection class. For a
-// long spear, check the underlying figure without its shaft and tip.
-// Preserve unconventional sketches as drawn, including incomplete limbs,
-// open heads and single continuous paths. Ignore dots and straight slashes.
-function looseSketch(raw,error){
- const lines=drawingLines(raw)
- if(!lines.length)return error
- const points=lines.flat(),{w,h,size}=lineInfo(points)
- if(size<12||Math.min(w,h)<size*.08)return error
- let travel=0
- for(const s of lines)for(let j=1;j<s.length;j++)travel+=dist(s[j-1],s[j])
- if(travel>size*12||travel<size*1.12)return error
- const marks=lines.filter(s=>lineInfo(s).size>=size*.09)
- if(marks.length===1&&(lineInfo(marks[0]).loop||travel<size*1.6))return error
- if(marks.length===2&&marks.every(s=>lineInfo(s).loop))return error
- const a=points[0],b=points.reduce((best,q)=>dist(a,q)>dist(a,best)?q:best)
- if(!points.some(q=>Math.abs((b[0]-a[0])*(q[1]-a[1])-(b[1]-a[1])*(q[0]-a[0]))>size*dist(a,b)*.08))return error
- return {kind:0,uncertain:true,...freeform(lines,true)}
+// The network recognizes four troop types plus a rejection class. It saw
+// scribbles and unfinished figures in training, so it decides what is a
+// soldier. The geometry above adds the troops it doesn't know.
+function look(ink){
+ const result=predictSoldier(ink)
+ const mirrored=predictSoldier(ink.map(s=>s.map(([x,y])=>[-x,y])))
+ return result.conf>=mirrored.conf?result:mirrored
 }
+// Children often leave out the arms, which the network takes for an
+// unfinished figure. Accept a head, a straight body under it and a limb, with
+// nothing else on the page. One stroke may draw both the head and the body.
+function plainFigure(lines){
+ const length=s=>s.reduce((n,p,i)=>i?n+dist(s[i-1],p):0,0)
+ const straight=s=>dist(s[0],s.at(-1))/Math.max(1,length(s))
+ const near=(p,s)=>Math.min(...s.map(q=>dist(p,q)))
+ const round=s=>{
+  const {w,h,size}=lineInfo(s)
+  return s.length>5&&dist(s[0],s.at(-1))<size*.5&&w>h*.45&&h>w*.45&&length(s)<size*3.2
+ }
+ function stands(head,body,limbs){
+  if(!round(head)||straight(body)<.88)return false
+  const {bottom,h,size}=lineInfo(head)
+  const [neck,hip]=body[0][1]<body.at(-1)[1]?[body[0],body.at(-1)]:[body.at(-1),body[0]]
+  const drop=hip[1]-neck[1]
+  if(drop<h*.8||Math.abs(hip[0]-neck[0])>drop||near(neck,head)>size*.4||Math.abs(neck[1]-bottom)>h*.45)return false
+  return limbs.length>0&&limbs.every(s=>straight(s)>.8&&lineInfo(s).size>drop*.2&&
+   Math.min(near(s[0],body),near(s.at(-1),body))<drop*.3)
+ }
+ return lines.some(head=>{
+  const rest=lines.filter(s=>s!==head)
+  if(rest.some(body=>stands(head,body,rest.filter(s=>s!==body))))return true
+  // Try every point where a stroke that began as a head could leave it.
+  for(const s of [head,head.slice().reverse()]){
+   for(let i=6;i<s.length-6;i+=3)if(stands(s.slice(0,i+1),s.slice(i),rest))return true
+  }
+  return false
+ })
+}
+// uncertain means that the player may still be drawing.
 function read(raw){
+ const lines=drawingLines(raw)
+ if(!lines.length)return {error:'Draw a soldier first.'}
  const fit=fitDrawing(raw)
- if(fit.error)return looseSketch(raw,fit)
  const {rig,spear}=fit
  // Recognize paired equipment before the single-weapon classifier.
- if(rig.gear?.length>=2&&rig.arms.length>=2){
+ if(rig?.gear?.length>=2&&rig.arms.length>=2){
   const length=dist(rig.body[0],rig.hip)
   const hands=rig.gear.map(s=>{
    const distances=rig.arms.map(a=>Math.min(...s.map(p=>dist(p,a.at(-1)))))
@@ -943,14 +964,12 @@ function read(raw){
    }
   }
  }
- const ink=spear?[rig.head,rig.body,...rig.arms,...rig.legs]:raw
- const result=predictSoldier(ink)
- const mirrored=predictSoldier(ink.map(s=>s.map(([x,y])=>[-x,y])))
- const best=result.conf>=mirrored.conf?result:mirrored
- // Once the figure has a head, trunk and branches, uncertainty about
- // equipment should cost the weapon, not the whole soldier.
- if(best.type===4||spear&&best.type!==0)return {kind:0,rig,uncertain:true}
- return {kind:spear?1:[0,2,3,4][best.type],rig}
+ // For a long spear, check the figure without its shaft and tip.
+ if(spear&&look([rig.head,rig.body,...rig.arms,...rig.legs]).type===0)return {kind:1,rig}
+ const {type,conf}=look(raw)
+ if(type<4)return {kind:[0,2,3,4][type],rig:rig||freeform(lines,true).rig,uncertain:conf<.9}
+ if(plainFigure(lines))return {kind:0,rig:rig||freeform(lines,true).rig,uncertain:true}
+ return {error:checkFigure(lines)||'Not clear yet. Add to it, or clear it and draw again.'}
 }
 if(typeof module!=='undefined')module.exports={read}
 </script><script>const stats=[
@@ -1762,7 +1781,7 @@ function instructions(page='Basics',leave){
  const actions=[[battle?'Resume':'Got it',()=>{},'blue']]
  if(duel&&leave)actions.push(['Leave room',leave])
  else if(battle&&!duel)actions.push(['End battle & edit army',editArmy])
- const basics='<h3>Draw and deploy</h3><p>Draw a head, body, two arms and two legs. Add gear before pausing for half a second. A valid drawing deploys automatically. Open Soldiers for sample drawings. Teach saves examples without deploying them.</p>'+
+ const basics='<h3>Draw and deploy</h3><p>Draw a head, body, two arms and two legs. Add gear before you pause. A finished soldier deploys automatically. Anything else waits for you to go on. Open Soldiers for sample drawings. Teach saves examples without deploying them.</p>'+
  '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies.</p>'+
  '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. Both castles recover '+repairRate+' HP each second up to 500 and fire at nearby enemies. Attack together to overcome repairs.</p>'+
  '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. Easy repeats a lineup. Normal responds to your troops and alternates Wall and Wedge every six seconds after opening in Line. It uses Wedge at your castle. Hard chooses special formations based on the fight. Expert also responds to your formation after two seconds in close combat.</p>'+
@@ -1782,8 +1801,10 @@ $('help').onclick=()=>window.duel?.active?window.duel.help():instructions()
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
-// Wait for pen-up and a quiet interval so separate limbs and gear stay together.
-let autoTimer
+// How long a pause ends a drawing, in ms: a clear soldier, then anything else.
+// Moving a mouse to the next line takes longer than lifting a finger.
+const pauses={mouse:[900,1900],other:[500,1200]}
+let autoTimer,pause=pauses.mouse
 function stopAuto(){
  clearTimeout(autoTimer)
  autoTimer=null
@@ -1794,14 +1815,25 @@ function scheduleAuto(){
  if(window.sketchBook?.teaching){window.sketchBook.guess();return}
  if(document.body.classList.contains('samples')||battle?.winner!==undefined||pointer!=null||penDown||!strokes.length)return
  const match=battle,sketch=strokes
- $('autoLabel').classList.add('sending')
- function deploy(){
+ const label=$('autoLabel')
+ label.style.animationDuration=pause[0]+'ms'
+ label.classList.add('sending')
+ function deploy(last=false){
   if(battle!==match||strokes!==sketch||match?.winner!==undefined||pointer!=null||penDown)return stopAuto()
-  if(dialog.open||document.hidden){autoTimer=setTimeout(deploy,350);return}
+  if(dialog.open||document.hidden){autoTimer=setTimeout(deploy,350,last);return}
+  if(!last){
+   const result=window.sketchBook?.check(strokes)??read(strokes)
+   // Probably unfinished, so give the player time without an error.
+   if(result.error||result.uncertain){
+    label.classList.remove('sending')
+    autoTimer=setTimeout(deploy,pause[1]-pause[0],true)
+    return
+   }
+  }
   stopAuto()
   if(!$('paper').inert)submitSketch(true)
  }
- autoTimer=setTimeout(deploy,500)
+ autoTimer=setTimeout(deploy,pause[0])
 }
 pad.onkeydown=e=>{
  if(pointer!=null||e.altKey||e.metaKey||e.ctrlKey)return
@@ -1817,6 +1849,7 @@ pad.onkeydown=e=>{
    return Math.max(-limit,Math.min(limit,x+delta[i]))
   })
   if(penDown)strokes.at(-1).push(pencil)
+  else{pause=pauses.mouse;scheduleAuto()}
  }else if(!e.repeat){
   if(!penDown)strokes.push([pencil])
   else if(strokes.at(-1).length<2)strokes.pop()
@@ -1907,6 +1940,7 @@ pad.onpointerdown=e=>{
  if(pointer!=null||e.button!==0)return
  stopAuto()
  pencil=null;penDown=false
+ pause=pauses[e.pointerType]||pauses.other
  pointer=e.pointerId;pad.setPointerCapture(pointer);problem=null;strokes.push([]);addPoint(e)
 }
 pad.onpointermove=e=>{if(pointer===e.pointerId)addPoint(e)}
@@ -1946,7 +1980,7 @@ function roster(){
   $('slots').append(btn)
  }
  $('count').textContent=team.length+' / 5'
- $('note').textContent=editing>=0?'Editing soldier '+(editing+1)+' · Pause to save.':team.length===5?'Army ready. Start to draw reinforcements.':'Draw and pause for half a second to add a soldier.'
+ $('note').textContent=editing>=0?'Editing soldier '+(editing+1)+' · Pause to save.':team.length===5?'Army ready. Start to draw reinforcements.':'Draw a soldier, then pause to add it.'
  $('start').disabled=!team.length
 }
 $('check').onclick=()=>submitSketch(false)
@@ -2067,8 +2101,8 @@ function beginGame(game){
  document.body.classList.add('preparing')
  $('prepBar').hidden=$('reserves').hidden=false
  $('army').hidden=true
- $('autoLabel').textContent='Auto · 0.5s'
- $('event').textContent='Pause 0.5 seconds to deploy automatically.'
+ $('autoLabel').textContent='Auto'
+ $('event').textContent='Pause when your soldier is finished to deploy it.'
  showTroops()
  window.scrollTo(0,0);resize();previous=performance.now();carry=0;beep(660)
  if(!window.duel?.active)requestAnimationFrame(tick)
@@ -2540,7 +2574,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   document.body.classList.remove('teaching')
   toggle.textContent='Teach'
   toggle.setAttribute('aria-pressed','false')
-  $('autoLabel').textContent='Auto · 0.5s'
+  $('autoLabel').textContent='Auto'
   strokes=held.strokes;problem=held.problem;held=null
   pointer=null;pencil=null;penDown=false
   paint()
