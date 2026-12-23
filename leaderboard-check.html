@@ -21,7 +21,7 @@ async function run(size){
   ev('team=[];roster()');for(const k of [2,3,5,2,3])draw(k)
   click('Start 30s prep');g.__draw=()=>draw(kinds[n++%5])
   // The page's clock jumps ahead with the match, so that the times stay true.
-  ev("if(!window.__clock){window.__clock=performance.now.bind(performance);window.__skip=0;performance.now=()=>__clock()+__skip}")
+  ev("if(!window.__clock){window.__clock=performance.now.bind(performance);window.__skip=0;performance.now=()=>__clock()+__skip;const raf=requestAnimationFrame.bind(window);window.requestAnimationFrame=f=>raf(()=>f(performance.now()))}")
   ev("cancelAnimationFrame(0);{let due=0,b=battle;while(b.winner===undefined&&battle===b){if(b.frame&&b.frame>=due){__draw();due=b.frame+"+every*60+"}b.step();__skip+=1000/60;recorder?.watch(b);film.watch(b)}}")
   for(let i=0;i<60&&!ev('dialog.open');i++)await sleep(100)
   if(job==='lose'||ev('battle.winner===0&&battle.hp[1]===0'))break
