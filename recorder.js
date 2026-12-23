@@ -4,12 +4,16 @@
 // Sent: drawings made for the match, a timeline of both armies, the rules in
 // force and the outcome. The Worker adds the IP address, rough location and
 // browser type it sees on the connection.
+// Drawings from the practice page go to a table of their own, with the soldier
+// the player meant to draw. The Worker adds no address or location to those.
 // Never sent: names, a browser fingerprint, Teach examples or the notebook.
 ;(()=>{
- // Address printed by `wrangler deploy`, without a trailing slash. It is public.
- // While this is empty the game runs exactly as before and sends nothing.
- const api=''
- if(!api||location.protocol==='file:'||new URLSearchParams(location.search).has('samples'))return
+ // Addresses where one Worker serves both the game and the API. GitHub Pages
+ // cannot run the API, so the game there calls the first of them. Anywhere else,
+ // such as a preview or a fork, nothing is sent and the game runs as before.
+ const homes=['https://stickman.kapy.bar','https://stick-man.filda.workers.dev','https://stick-man-fork.filda.workers.dev']
+ const api=homes.includes(location.origin)?location.origin:location.origin==='https://toktokfly.github.io'?homes[0]:null
+ if(!api||new URLSearchParams(location.search).has('samples'))return
  const key='ink-siege-recorder-v1'
  // Leave room in localStorage for the player's own drawing examples.
  const queueBytes=1_000_000,drawingBytes=150_000,eventLimit=4000,sampleFrames=120
@@ -48,10 +52,10 @@
   return created
  }
  const body=({endedAt,...report})=>JSON.stringify({...report,endedAgo:Math.max(0,Date.now()-endedAt)})
- async function put(report){
+ async function signed(send){
   for(let retry=false;;retry=true){
    const token=await signIn()
-   try{return await request('PUT','/v1/reports/'+report.id,token,body(report))}
+   try{return await send(token)}
    catch(error){
     // The database no longer knows this token, for example after a reset.
     if(error.status!==401||retry)throw error
@@ -59,6 +63,7 @@
    }
   }
  }
+ const put=report=>signed(token=>request('PUT','/v1/reports/'+report.id,token,body(report)))
  // One tab at a time, so two tabs cannot create two players.
  let last=Promise.resolve()
  function alone(task){
@@ -81,6 +86,53 @@
   try{change(data=>{data.queue=[...data.queue.filter(r=>r.id!==report.id),report]})}catch{}
  }
 
+ // ---- Practice ----
+ // Drawings wait in a list of their own, so that they never push out a match.
+ const practiceKey='ink-siege-practice-queue-v1',practiceBytes=300_000,lineBytes=20_000,batchBytes=50_000
+ function waiting(){
+  try{
+   const saved=JSON.parse(localStorage.getItem(practiceKey))
+   return Array.isArray(saved)?saved:[]
+  }catch{return []}
+ }
+ function keepWaiting(list){
+  while(list.length&&JSON.stringify(list).length>practiceBytes)list.shift()
+  try{localStorage.setItem(practiceKey,JSON.stringify(list))}catch{}
+ }
+ // The oldest ones first, as many as fit in a request that may outlive the page.
+ function batch(){
+  const some=[]
+  let bytes=0
+  for(const d of waiting()){
+   bytes+=JSON.stringify(d).length
+   if(some.length&&bytes>batchBytes||some.length===20)break
+   some.push(d)
+  }
+  return some
+ }
+ const practiceBody=some=>JSON.stringify({drawings:some.map(({at,...d})=>({...d,ago:Math.max(0,Date.now()-at)}))})
+ const flushPractice=()=>alone(async()=>{
+  for(let some;(some=batch()).length;){
+   try{await signed(token=>request('POST','/v1/practice',token,practiceBody(some)))}
+   catch(error){if(error.status!==400&&error.status!==413)throw error}
+   const sent=new Set(some.map(d=>d.id))
+   keepWaiting(waiting().filter(d=>!sent.has(d.id)))
+  }
+ }).catch(()=>{})
+ // done is one finished attempt from practice.js.
+ function practice(done){
+  if(JSON.stringify(done.lines).length>lineBytes)return
+  keepWaiting([...waiting(),{...done,id:crypto.randomUUID(),view:[innerWidth,innerHeight],reader:rules.readerCode,at:Date.now()}])
+  if(waiting().length>=10)flushPractice()
+ }
+ // A page that is going away cannot wait for an answer. Whatever is not known to
+ // have arrived is sent again later, and the Worker keeps one copy.
+ function sendPractice(leaving=false){
+  if(!leaving)return flushPractice()
+  const {token}=load(),some=batch()
+  if(token&&some.length)request('POST','/v1/practice',token,practiceBody(some),true).catch(()=>{})
+ }
+
  // ---- Rules in force ----
  // Read from the running game, so a tuning change starts a new ruleset by itself.
  function digest(text){
@@ -99,10 +151,15 @@
   stats:stats.map(({hint,...s})=>s),
   damage:stats.map((_,a)=>stats.map((_,d)=>damage(a,d))),
   counters,
-  formations:formations.map(({description,tip,title,...f})=>f),
+  formations:formations.map(({description,title,...f})=>f),
+  // Who gets a formation's attack and armor. Absent in matches from when it was the
+  // whole army, as it still is on the server of two-player matches.
+  bonus:typeof inFormation==='undefined'?null:'members',
   strongAgainst:typeof strongAgainst==='undefined'?null:strongAgainst,
   aiPaces:typeof aiPaces==='undefined'?null:aiPaces,
   repairRate,tower,
+  // Who orders the player's army. Absent in matches from when there were buttons.
+  autoOrders:typeof wedgeReach==='undefined'?null:{order:'charge',wedgeReach,formation:'most troops'},
   hammer:typeof hammerCooldown==='undefined'?null:{duration:hammerDuration,cooldown:hammerCooldown,anvilKinds,hammerKinds},
   economy:economy?{prices,upgrades}:null,
   // Changes in code that the numbers above cannot show, such as a multiplier
@@ -114,13 +171,17 @@
  // ---- Drawings ----
  // One entry per sketch. Pausing mid-drawing submits it early, so refused
  // attempts at the same sketch are counted instead of stored again.
- let sketches=new WeakMap(),loose=[],firstTouch=null,pen=null
+ let sketches=new WeakMap(),loose=[],firstTouch=null,pen=null,touches=[]
  const pad=document.getElementById('pad')
  pad.addEventListener('pointerdown',e=>{
   pen=e.pointerType||pen
   // The game's own handler has already added this line.
   if(strokes.length<=1)firstTouch=performance.now()
+  touches.length=Math.max(0,strokes.length-1)
+  touches.push(performance.now())
  })
+ // A new soldier was drawn over one that was not read, from line number n on.
+ function restart(n){firstTouch=touches[n]??null}
  pad.addEventListener('keydown',()=>{
   if(!strokes.length){pen='keyboard';firstTouch=performance.now()}
  })
@@ -248,6 +309,7 @@
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stash(false)})
  window.addEventListener('pagehide',e=>stash(!e.persisted))
 
- window.recorder={watch,sketch,notice:'Matches, drawings, your IP address and rough location are saved to improve the game, stop cheating and match nearby players.'}
+ window.recorder={watch,sketch,restart,practice,sendPractice,notice:'Matches, drawings, practice, your IP address and rough location are saved to improve the game, stop cheating and match nearby players.'}
  flush()
+ if(waiting().length)flushPractice()
 })()

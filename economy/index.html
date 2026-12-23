@@ -66,6 +66,15 @@ dialog h2{justify-content:center;margin:10px 18px}
 dialog button{width:100%;margin-top:12px}
 #close{position:absolute;right:10px;top:10px;margin:0;width:36px;height:36px;font:24px Text;box-shadow:none;border:0}
 dialog canvas{width:132px;height:150px}
+/* How to draw a soldier in one line. */
+.lineFigure{fill:none;stroke-linecap:round;stroke-linejoin:round;background:#ebf6fc;border-radius:12px;display:block;width:min(340px,78vw);height:190px;margin:4px auto 10px}
+.lineFigure .route{stroke:#a9c0d6;stroke-width:3}
+.lineFigure .trace,.lineFigure.still .route{stroke:#283044;stroke-width:4}
+.lineFigure .way{stroke:#e0682f;stroke-width:2}
+.lineFigure .pen{fill:#ffb400;stroke:#283044;stroke-width:1.5}
+.lineFigure .start{fill:#2c9e67;stroke:#fff;stroke-width:1.5}
+.lineFigure .finished{stroke:#283044;stroke-width:3.4}
+.lineFigure text{fill:#53617a;stroke:none;font:11px Show,sans-serif;text-anchor:middle}
 .details{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .details span{background:#e9f2fb;padding:6px 2px;border-radius:8px;font-size:13px}
 .details b{display:block;font-size:20px}
@@ -79,10 +88,6 @@ meter{display:block;width:100%;height:24px;accent-color:#2867ec}
 meter::-webkit-meter-optimum-value{background:#2867ec}
 .hp:last-child meter::-webkit-meter-optimum-value{background:#ee5943}
 #time{text-align:center;font-size:23px;flex:1}
-#orders{position:fixed;width:min(440px,94vw);bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
-#orders button{width:48%;font-size:24px}
-#orders button:disabled{opacity:1;background:#e0e4de;color:#657183}
-#orders button[aria-pressed=true]{color:white;background:var(--blue);outline:3px solid white}
 #next{text-align:center;font-size:14px;padding:7px 10px;margin:0 auto 14px;width:fit-content;box-shadow:none;border-width:2px}
 @media(max-width:1050px){main{width:min(950px,96vw);gap:16px}section{padding:18px}#colors{gap:8px}#colors button{width:24px;height:24px}button{font-size:18px;padding:6px 12px}}
 @media(max-width:810px),(max-aspect-ratio:4/5){
@@ -127,9 +132,6 @@ meter::-webkit-meter-optimum-value{background:#2867ec}
  .playing h1{display:none}
  #hud{width:78%;padding-top:4px}
  #hud section{padding:4px 8px;font-size:14px}
- #orders{bottom:8px;display:flex;gap:10px;align-items:center;width:80vw;justify-content:center}
- #orders .row{width:320px}
- #orders button{font-size:18px;min-height:42px}
  #next{margin:0;font-size:12px}
 }
 .preparing h1{display:none}
@@ -161,7 +163,7 @@ meter::-webkit-meter-optimum-value{background:#2867ec}
 .hp small{position:absolute;top:100%;left:50%;transform:translateX(-50%);white-space:nowrap;background:#ddffcb;color:#175f36;border:2px solid #1d273b;border-radius:11px;padding:2px 8px;font-size:13px}
 /* Live drawing sits beside the field or below it on portrait screens. */
 #join{position:absolute;opacity:0;pointer-events:none;top:2%;width:100%;text-align:center;color:#164cb8;font:19px Show}
-body.playing{--map:64vw;--stage:calc(100dvh - 94px);padding:0;overflow:hidden;background:#bfe6fc}
+body.playing{--map:64vw;--stage:100dvh;padding:0;overflow:hidden;background:#bfe6fc}
 .playing #land,.playing #field{width:var(--map);height:var(--stage)}
 .playing header{width:var(--map);position:fixed;top:0;left:0;right:auto;margin:0;height:72px;padding:0 12px;max-width:none;pointer-events:none}
 .playing header button{pointer-events:auto}
@@ -172,13 +174,9 @@ body.playing{--map:64vw;--stage:calc(100dvh - 94px);padding:0;overflow:hidden;ba
 .playing h2{font-size:clamp(18px,1.7vw,26px)}
 .playing #hud{width:calc(var(--map) - 142px);margin:10px 0 0 71px;max-width:none}
 .playing #hud section{font-size:clamp(14px,1.2vw,20px);padding:7px 10px}
-.playing #orders{transform:none;left:0;top:var(--stage);bottom:auto;width:var(--map);height:82px;display:flex;align-items:center;justify-content:space-evenly;gap:8px;padding:0 12px}
-.playing #orders .row{flex:1;max-width:440px;gap:8px}
-.playing #orders button{flex:1;padding:4px 7px;font-size:clamp(17px,1.7vw,24px)}
 #opponent{display:flex;align-items:center;background:var(--paper);border:2px solid;border-radius:13px;padding:2px 10px 2px 2px;font-size:13px}
 #enemyNext{display:block;font-size:17px;color:#b93228}
 #enemyInk{width:56px;height:56px}
-.playing #next{position:absolute;bottom:100%;margin:0;font-size:13px;padding:4px 10px;white-space:nowrap}
 @media(max-width:1100px){
  .playing #paper{padding:10px}
  .playing #actions{gap:6px}
@@ -189,35 +187,29 @@ body.playing{--map:64vw;--stage:calc(100dvh - 94px);padding:0;overflow:hidden;ba
  .playing .tools button,.playing header button{width:36px;height:36px;font-size:19px}
  .playing #hud{width:calc(var(--map) - 112px);margin:6px 0 0 56px;gap:5px}
  .playing #hud section{font-size:13px;border-radius:12px;padding:4px 6px}
- .playing #orders{padding:0 7px}
  #enemyInk{width:41px;height:41px}
  #enemyNext{font-size:14px}
  #opponent{font-size:11px;padding-right:5px}
 }
 @media(orientation:portrait),(max-width:670px) and (min-height:520px){
  body.playing{--map:100vw;--stage:44dvh}
- .playing main{width:min(94vw,580px);top:calc(var(--stage) + 83px);height:calc(100dvh - var(--stage) - 100px - env(safe-area-inset-bottom));right:50%;transform:translateX(50%)}
- .playing #orders{height:72px}
- .playing #orders button{min-height:45px}
+ .playing main{width:min(94vw,580px);top:calc(var(--stage) + 8px);height:calc(100dvh - var(--stage) - 18px - env(safe-area-inset-bottom));right:50%;transform:translateX(50%)}
  .playing #hud strong{float:none;display:block}
  .playing #hud meter{height:12px}
 }
 @media(max-height:560px) and (orientation:landscape){
- body.playing{--map:min(63vw,100vw - 274px);--stage:calc(100dvh - 62px)}
+ body.playing{--map:min(63vw,100vw - 274px)}
  .playing main{height:calc(100dvh - 30px);right:7px;width:calc(100vw - var(--map) - 14px)}
  .playing #hud meter{height:10px}
  .playing #hud strong{float:none;display:block}
- .playing #orders{height:57px}
- .playing #orders button{min-height:41px}
  .playing #ghost,.playing #paper h2 i{display:none}
  .playing #next{font-size:11px;padding:2px 7px}
 }
 @media(max-width:780px){
- .playing #orders i,.playing #check i{display:none}
+ .playing #check i{display:none}
  .playing #hud section{font-size:12px}
  .playing header{height:54px;padding:0 5px}
  .playing #hud{width:calc(var(--map) - 98px);margin-left:49px}
- .playing #orders .row{width:auto;min-width:0}
 }
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #brand{text-align:center}
@@ -305,73 +297,20 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
  body:not(.playing):not(.preparing) #level{margin-top:5px}
 }
 
-/* Keep the formation strip clear of the drawing pad and command buttons. */
-body.playing{--strip:60px;--stage:calc(100dvh - 94px - var(--strip))}
-.playing #orders{top:calc(var(--stage) + var(--strip))}
-#formations,#battleInfo{position:fixed;left:calc(var(--map) / 2);transform:translateX(-50%)}
-#formations{top:calc(var(--stage) + 10px);display:flex;width:min(600px,var(--map) - 16px);gap:7px}
-#formations button{min-width:0;flex:1;min-height:46px;padding:3px;gap:6px;font-size:clamp(15px,1.5vw,20px)}
-#formations svg{fill:currentColor;stroke:none;width:21px;height:21px}
-#formations button[aria-pressed=true]{background:#205adb;color:white;outline:2px solid white}
-#battleInfo{top:var(--stage);transform:translate(-50%,-100%);display:flex;align-items:center;gap:6px;white-space:nowrap}
-#formationTip{background:var(--paper);border:2px solid;border-radius:15px;padding:3px 10px;font-size:14px}
+/* What the enemy draws next and the army counts, on the grass below the ranks. */
+#battleInfo{position:fixed;left:calc(var(--map) / 2);top:calc(var(--stage) - 10px);transform:translate(-50%,-100%);display:flex;align-items:center;gap:6px;white-space:nowrap}
 .playing #next{position:static;font-size:12px;padding:3px 9px}
-@media(orientation:portrait),(max-width:670px) and (min-height:520px){
- body.playing{--stage:calc(44dvh - 30px)}
- .playing main{top:calc(var(--stage) + var(--strip) + 83px);height:calc(100dvh - var(--stage) - var(--strip) - 100px - env(safe-area-inset-bottom))}
-}
-@media(max-height:560px) and (orientation:landscape){
- body.playing{--strip:47px;--stage:calc(100dvh - 62px - var(--strip))}
- #formations{top:calc(var(--stage) + 3px)}
- #formations button{min-height:40px}
-}
 @media(max-width:780px),(max-height:560px){
- #formations{gap:4px}
- #formations button{font-size:14px;gap:3px;border-width:2px;border-radius:10px}
- #formations svg{width:16px;height:16px}
- #formationTip{font-size:12px;padding:2px 7px}
  .playing #next{font-size:11px;padding:2px 6px}
 }
-@media(max-width:360px),(max-width:640px) and (orientation:landscape){
- #formations svg{display:none}
-}
 
-@media(max-width:1100px){
- #next span{display:none}
-}
 @media(max-width:360px),(max-width:680px) and (orientation:landscape){
  #battleInfo{gap:3px}
- #formationTip,.playing #next{font-size:10px;padding:2px 5px}
-}
-#formationTip{min-height:26px;gap:5px;box-shadow:none;transform:none;font-family:Text,sans-serif}
-#formationTip::after{content:'?';border-radius:50%;background:var(--blue);color:white;font:14px Show;width:17px;line-height:17px}
-.formationGuide p{text-align:left;font-size:14px;line-height:1.35;margin:10px 0;padding:8px 0;border-bottom:1px dashed #1d273b55}
-.formationGuide b{color:#205adb;font-size:18px}
-@media(max-width:360px),(max-width:680px) and (orientation:landscape){
- #formationTip{gap:2px}
- #formationTip::after{width:13px;line-height:13px;font-size:11px}
-}
-#formations{width:min(760px,var(--map) - 12px)}
-@media(max-width:1000px){
- #formations svg{display:none}
- #formations button{font-size:clamp(11px,2.8vw,16px);padding:2px 0}
-}
-@media(max-width:670px) and (orientation:landscape){
- #formations{gap:2px;width:calc(var(--map) - 6px)}
- #formations button{font-size:clamp(9px,1.9vw,12px);letter-spacing:-.2px}
+ .playing #next{font-size:10px;padding:2px 5px}
 }
 #guide{grid-template-columns:repeat(4,minmax(0,1fr))}
 #guide button{overflow-wrap:anywhere}
 #guide canvas{max-height:78px;max-width:100%;width:auto}
-#formations #tacticsMenu{flex-direction:column;gap:0;line-height:1.05}
-#tacticsMenu small{font:bold 11px Text}
-#tacticList{display:grid;gap:10px}
-#tacticList button{display:flex;align-items:center;text-align:left;padding:10px;gap:12px;margin:0;width:100%;font:14px/1.25 Text;background:#edfff1}
-#tacticList button:disabled{opacity:1;background:#edf0f6;color:#526079;border-color:#8d99ae;box-shadow:none}
-#tacticList button[aria-pressed=true]{background:#205adb;color:white}
-#tacticList b{font:19px Show}
-#tacticList small{display:block;font:bold 13px Text;margin:3px 0}
-#tacticList svg{flex:0 0 40px;width:40px;height:40px;fill:currentColor;stroke:none}
 body.economy{background:#96d1fb}
 .economy #studio{height:min(94dvh,790px);width:calc(100vw - var(--map) - 24px)}
 #shop{height:100%;padding:clamp(9px,1.2vw,20px);display:flex;flex-direction:column;gap:12px;background:#fffaf0}
@@ -395,7 +334,7 @@ body.economy{background:#96d1fb}
 #market button:enabled:hover{background:#c9e5ff}
 #receipt{text-align:center;font-size:14px;color:#174db1}
 @media(orientation:portrait),(max-width:670px) and (min-height:520px){
- .economy #studio{height:calc(100dvh - var(--stage) - var(--strip) - 89px - env(safe-area-inset-bottom));width:96vw;max-width:700px}
+ .economy #studio{height:calc(100dvh - var(--stage) - 18px - env(safe-area-inset-bottom));width:96vw;max-width:700px}
  #market{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:6px}
  #shop{padding:8px;gap:6px}
  #market button{font-size:clamp(11px,3vw,17px);padding:2px;border-width:2px}
@@ -432,6 +371,60 @@ body.economy{background:#96d1fb}
  .economy.playing #hud section{font-size:10px;padding:4px 3px}
  .economy.playing #time{font-size:14px}
  .economy.playing #enemyNext{font-size:11px}
+}
+/* The formation in force. It is only there to be read. */
+#tactic{display:none;border-radius:9px;padding:1px 6px;line-height:1.15;min-width:0;flex:1;flex-wrap:wrap;align-items:center;gap:3px 5px}
+.playing #tactic{display:flex}
+#tactic b{font-size:clamp(17px,1.6vw,24px);white-space:nowrap;margin-right:3px}
+#tacticEffect{display:contents}
+#tacticEffect span{font:clamp(11px,1vw,14px)/1.25 Text;white-space:nowrap;border-radius:6px;padding:0 5px;background:#dfe8f1;color:var(--ink)}
+#tacticEffect .member{background:#ffcf40;box-shadow:inset 0 0 0 1px #7a4b00}
+#tacticEffect .worse{color:#9c2415}
+
+/* While drawing or fighting on a phone or tablet the page is exactly the visible
+   screen. Nothing scrolls, zooms or reloads under the pen, and nothing sits
+   under a notch or the home bar. */
+:root{--top:env(safe-area-inset-top,0px);--right:env(safe-area-inset-right,0px);--bottom:env(safe-area-inset-bottom,0px);--left:env(safe-area-inset-left,0px)}
+html:has(.playing){overflow:hidden;overscroll-behavior:none}
+.playing{position:fixed;inset:0;touch-action:none}
+.playing header{top:var(--top);left:var(--left);width:calc(var(--map) - var(--left))}
+.playing #hud{padding-top:var(--top);padding-left:var(--left)}
+.playing #field{left:var(--left);width:calc(var(--map) - var(--left))}
+.playing #battleInfo{left:calc((var(--map) + var(--left)) / 2);max-width:calc(var(--map) - var(--left) - 12px)}
+@media(orientation:portrait),(max-width:670px) and (min-height:520px){
+ body.playing{--stage:calc(42dvh + var(--top))}
+ .playing main{height:calc(100dvh - var(--stage) - 16px - var(--bottom))}
+}
+@media(max-width:380px),(max-width:700px) and (orientation:landscape){
+ .playing #hud .hp{font-size:11px!important;white-space:nowrap}
+}
+@media(max-width:680px) and (max-height:520px) and (orientation:landscape){
+ .playing #hud{width:calc(var(--map) - 88px);margin-left:44px;gap:3px}
+ .playing #hud section{padding:4px 3px}
+ .playing #hud .hp{font-size:10px!important;flex:1;width:auto;min-width:0}
+ .economy.playing #time{flex:none;font-size:13px!important}
+}
+@media(max-width:600px) and (max-height:520px) and (orientation:landscape){
+ .playing #hud .hp{font-size:9px!important}
+}
+@media(max-height:560px) and (orientation:landscape){
+ body.playing{--map:max(50vw,100vw - 420px)}
+ .playing main{top:6px;transform:none;height:calc(100dvh - 14px - var(--bottom));right:calc(8px + var(--right));width:calc(100vw - var(--map) - 16px - var(--right))}
+ .playing #battleInfo{top:calc(var(--stage) - 4px - var(--bottom))}
+}
+.economy #tactic{background:var(--paper);border:2px solid;padding:3px 10px}
+@media(max-width:900px){
+ .economy #next,.economy #enemyInk{display:none}
+ .economy #opponent{padding:3px 8px}
+ .economy #tactic b{font-size:15px}
+ .economy #tacticEffect span{font-size:10px}
+ .economy #tactic{flex:0 1 auto;width:232px;padding:3px 7px;gap:2px 4px}
+}
+@media(orientation:portrait),(max-width:670px) and (min-height:520px){
+ .economy #studio{height:calc(100dvh - var(--stage) - 16px - var(--bottom))}
+}
+@media(max-height:560px) and (orientation:landscape){
+ .economy #studio{height:calc(100dvh - 14px - var(--bottom));right:calc(8px + var(--right));width:calc(100vw - var(--map) - 16px - var(--right))}
 }
 </style>
 <link rel="icon" href="data:,">
@@ -484,12 +477,7 @@ body.economy{background:#96d1fb}
 <section id="time"></section>
 <section class="hp">Enemy castle <strong></strong><meter max="500"></meter><small hidden></small></section></div>
 <canvas id="field"></canvas>
-<div id="battleInfo"><div id="next"></div><button id="formationTip" aria-label="Formation guide"></button></div>
-<div id="formations" role="group" aria-label="Army formation"></div>
-<div id="orders"><div id="opponent"><canvas id="enemyInk"></canvas><div><span id="enemyPosture">Enemy drawing</span><b id="enemyNext"></b></div></div><div class="row">
-<button id="charge" class="gold"><i data-i="swords"></i>Charge</button>
-<button id="retreat"><i data-i="back"></i>Retreat</button>
-</div></div>
+<div id="battleInfo"><div id="opponent"><canvas id="enemyInk"></canvas><div><span id="enemyPosture">Enemy drawing</span><b id="enemyNext"></b></div></div><div id="tactic" role="status"><b id="tacticName"></b><span id="tacticEffect"></span></div><div id="next"></div></div>
 </div>
 <dialog><div id="dialogBody"></div><button id="close" aria-label="Close" class="icon">×</button></dialog>
 <script>// Model weights and recognition code by songsjun, wrapped for Ink Siege.
@@ -668,8 +656,10 @@ function freeform(lines,hasTorso=false){
 }
 function fitDrawing(raw){
  const lines=drawingLines(raw)
- const loops=lines.filter(s=>{const b=lineInfo(s);return dist(s[0],s.at(-1))<b.size*.68&&b.w>b.h*.27&&b.h>b.w*.27})
  if(!lines.length)return {error:'Draw a soldier first.'}
+ const tall=lineInfo(lines.flat()).h*.7
+ // A body with both legs ends near its start too, but is too tall for a head.
+ const loops=lines.filter(s=>{const b=lineInfo(s);return dist(s[0],s.at(-1))<b.size*.68&&b.w>b.h*.27&&b.h>b.w*.27&&(b.h<tall||lines.length<3)})
  // Filter dense tangles without requiring a particular limb layout.
  const bounds=lineInfo(lines.flat())
  const travel=lines.reduce((n,s)=>n+s.reduce((d,p,i)=>i?d+dist(s[i-1],p):d,0),0)
@@ -724,16 +714,16 @@ function fitDrawing(raw){
   const fork=Math.min(s[0][1],s.at(-1)[1])-top[1]>len*.14
   if(!fork&&Math.min(s[0][1],s.at(-1)[1])-top[1]>len*.06)continue
   const fraction=(top[1]-body[0][1])/len
-  if(len<lineInfo(head).h*1.55||fraction<.30||fraction>.86)continue
+  if(len<lineInfo(head).h*1.3||fraction<.20||fraction>.86)continue
   const i=body.reduce((j,p,k)=>dist(p,top)<dist(body[j],top)?k:j,0)
   // Measure the branch against the proposed hip, not the bottom of
   // the spine. A straight supporting leg may end above the other foot.
   const joint=body[i],drop=foot[1]-joint[1]
-  if(dist(joint,top)>len*.17||drop<len*.06||dist(joint,foot)<len*.15)continue
+  if(dist(joint,top)>len*.24||drop<len*.06||dist(joint,foot)<len*.15)continue
   if(dist(hip,foot)<len*.09)continue
   // A shoulder stroke must remain above the proposed joint.
   const shoulder=lines.some(other=>other!==stroke&&other!==head&&other!==s&&
-   other.some(p=>p[1]<joint[1]-len*.10&&p[1]>=body[0][1]-len*.08&&
+   other.some(p=>p[1]<joint[1]-len*.04&&p[1]>=body[0][1]-len*.15&&
     Math.abs(p[0]-body[0][0])<len*.22)&&lineInfo(other).size>len*.16)
   if(!shoulder)continue
   if(!fork)legs.push(body.slice(i))
@@ -811,7 +801,7 @@ function fitDrawing(raw){
  if(!arms.length||!legs.length)return freeform(lines,true)
  const rig={head,body,arms,legs,gear,hip,hand,height:Math.max(hip[1],...legs.flat().map(p=>p[1]))-lineInfo(head).top}
  if(!gear.length)return {rig}
- if(best>len*.85)return freeform(lines,true)
+ if(best>Math.max(len*.85,rig.height*.3))return freeform(lines,true)
  const shapes=gear.map(lineInfo).sort((a,b)=>b.size-a.size)
  const main=shapes[0]
  // Measure blade thickness across its own axis, even for tilted outlines.
@@ -823,14 +813,554 @@ function fitDrawing(raw){
  return {rig,spear:thickness<.18&&main.size>len*1.52&&main.size>rig.height*.63}
 }
 
-// The network recognizes four troop types plus a rejection class. For a
-// long spear, check the underlying figure without its shaft and tip.
+// The network recognizes four troop types plus a rejection class. It saw
+// scribbles and unfinished figures in training, so it decides what is a
+// soldier. The geometry above adds the troops it doesn't know.
+function look(ink){
+ const result=predictSoldier(ink)
+ const mirrored=predictSoldier(ink.map(s=>s.map(([x,y])=>[-x,y])))
+ return result.conf>=mirrored.conf?result:mirrored
+}
+// Children often leave out the arms, which the network takes for an
+// unfinished figure. Accept a head, a straight body under it and a limb, with
+// nothing else on the page. One stroke may draw both the head and the body.
+function plainFigure(lines){
+ const length=s=>s.reduce((n,p,i)=>i?n+dist(s[i-1],p):0,0)
+ const straight=s=>dist(s[0],s.at(-1))/Math.max(1,length(s))
+ const near=(p,s)=>Math.min(...s.map(q=>dist(p,q)))
+ const round=s=>{
+  const {w,h,size}=lineInfo(s)
+  return s.length>5&&dist(s[0],s.at(-1))<size*.5&&w>h*.45&&h>w*.45&&length(s)<size*3.2
+ }
+ function stands(head,body,limbs){
+  if(!round(head)||straight(body)<.88)return false
+  const {bottom,h,size}=lineInfo(head)
+  const [neck,hip]=body[0][1]<body.at(-1)[1]?[body[0],body.at(-1)]:[body.at(-1),body[0]]
+  const drop=hip[1]-neck[1]
+  if(drop<h*.8||Math.abs(hip[0]-neck[0])>drop||near(neck,head)>size*.4||Math.abs(neck[1]-bottom)>h*.45)return false
+  return limbs.length>0&&limbs.every(s=>straight(s)>.8&&lineInfo(s).size>drop*.2&&
+   Math.min(near(s[0],body),near(s.at(-1),body))<drop*.3)
+ }
+ return lines.some(head=>{
+  const rest=lines.filter(s=>s!==head)
+  if(rest.some(body=>stands(head,body,rest.filter(s=>s!==body))))return true
+  // Try every point where a stroke that began as a head could leave it.
+  for(const s of [head,head.slice().reverse()]){
+   for(let i=6;i<s.length-6;i+=3)if(stands(s.slice(0,i+1),s.slice(i),rest))return true
+  }
+  return false
+ })
+}
+// ---- Soldiers drawn in one line ----
+// Every troop is drawn along one route: what the front hand holds, the front arm,
+// a shield behind, around the head, down the body, down one leg, back up, down the
+// other. More detail passes too: a rear arm, an upright spear with its tip, a
+// crossguard, an arrow, arms lower on the body, or a shield as a loop on the way down.
+// By what the front of the line drew: the troop without and with a shield behind.
+const lineKinds={none:[0,3],arm:[0,3],spear:[1,6],pole:[1,6],sword:[2,5],bow:[4],disc:[3]}
+function curve(x,y,rx,ry,from,to,n=24){
+ return Array.from({length:n+1},(_,i)=>{const t=(from+(to-from)*i/n)*Math.PI/180;return [x+rx*Math.cos(t),y+ry*Math.sin(t)]})
+}
+// The path to draw, with straight arms and legs. The finished picture may bend them.
+function lineSample(k){
+ const spear=[[126,34]],sword=[[86,0],[79,40]],bow=curve(68,37,24,32,-90,90)
+ const front=[[[79,39]],spear,sword,curve(79,44,15,15,150,510),bow,sword,spear][k]
+ const shield=k>4?[[48.5,37],...curve(35.5,45,15,15,-32,-392).slice(1)]:[]
+ return [...front,...shield,...curve(50,16,13.5,13.5,90,450),[50,64],[33,98],[50,64],[67,98]]
+}
+// Cut the line into those parts in every possible way and keep the cut with the
+// lowest cost. A cost near 1 means that one part is about one step off its usual
+// size, direction or shape. Lengths are fractions of the drawing's height.
+function cutLine(line){
+ const M=88,along=[0]
+ for(let i=1;i<line.length;i++)along.push(along[i-1]+dist(line[i-1],line[i]))
+ const {h}=lineInfo(line),spots=[]
+ for(let i=0,j=0;i<M;i++){
+  while(j<line.length-1&&along[j]<along.at(-1)*i/(M-1)-1e-6)j++
+  spots.push(j)
+ }
+ const step=along.at(-1)/(M-1)/h,x=spots.map(j=>line[j][0]/h),y=spots.map(j=>line[j][1]/h)
+ // Running sums make every fit below independent of the length of a part.
+ const running=f=>{const s=[0];for(let i=0;i<M;i++)s.push(s[i]+f(i));return s}
+ const sx=running(i=>x[i]),sy=running(i=>y[i]),sxx=running(i=>x[i]*x[i]),syy=running(i=>y[i]*y[i]),sxy=running(i=>x[i]*y[i])
+ const turns=running(i=>i?x[i-1]*y[i]-x[i]*y[i-1]:0)
+ const sq=v=>v*v,off=(v,min,max,unit)=>v<min?sq((min-v)/unit):v>max?sq((v-max)/unit):0
+ const gap=(i,j)=>Math.hypot(x[j]-x[i],y[j]-y[i])
+ const area=(i,j)=>Math.abs(turns[j+1]-turns[i+1]+x[j]*y[i]-x[i]*y[j])/2
+ // 0 points down, 90 to the right.
+ const way=(i,j)=>Math.atan2(x[j]-x[i],y[j]-y[i])*180/Math.PI
+ const corner=(a,b,c)=>{const t=Math.abs(way(b,a)-way(b,c));return t>180?360-t:t}
+ const known=new Float64Array(M*M).fill(-1)
+ function straight(i,j){
+  if(i===j)return 0
+  if(known[i*M+j]>=0)return known[i*M+j]
+  const c=gap(i,j),n=j-i+1
+  let cost=Infinity
+  if(c>.02){
+   const u=(y[i]-y[j])/c,v=(x[j]-x[i])/c,k=u*x[i]+v*y[i]
+   const sum=(sxx[j+1]-sxx[i])*u*u+(syy[j+1]-syy[i])*v*v+2*u*v*(sxy[j+1]-sxy[i])-2*k*(u*(sx[j+1]-sx[i])+v*(sy[j+1]-sy[i]))+n*k*k
+   cost=Math.max(0,sum)*step*2900+30*c*sq(Math.max(0,(j-i)*step/c-1.04))
+  }
+  return known[i*M+j]=cost
+ }
+ function round(i,j,size){
+  const length=(j-i)*step+gap(i,j),d=length/Math.PI
+  if(d<.1||d>.75||gap(i,j)>d*.95)return Infinity
+  const fill=4*Math.PI*area(i,j)/length/length
+  return fill<.45?Infinity:sq(gap(i,j)/d/.38)+off(fill,.74,1,.1)+sq(Math.log(d/size)/.42)
+ }
+ const middle=(i,j)=>[(sx[j+1]-sx[i])/(j-i+1),(sy[j+1]-sy[i])/(j-i+1)]
+ const table=()=>({cost:new Float64Array(M).fill(Infinity),cut:[]})
+ const keep=(t,i,cost,cut)=>{if(cost<t.cost[i]){t.cost[i]=cost;t.cut[i]=cut}}
+ const end=M-1
+ // Work backwards. legs.cost[n] is the best pair of legs from a hip at n.
+ const legs=table()
+ for(let n=20;n<M-6;n++)for(let foot=n+3;foot<M-4;foot++){
+  const l1=gap(n,foot),a1=way(n,foot)
+  if(l1<.12||l1>.65||Math.abs(a1)>75)continue
+  const first=straight(n,foot)+off(Math.abs(a1),0,45,12)
+  if(first>30)continue
+  for(let hip=foot+2;hip<M-2;hip++){
+   const back=gap(n,hip)/l1,l2=gap(hip,end),a2=way(hip,end),spread=Math.abs(x[foot]-x[end])
+   if(back>.8||l2<.1||Math.abs(a2)>95||spread<.08||(a2-a1)*(x[end]-x[foot])<0)continue
+   // Going back up the same leg leaves no room inside it. A curl does.
+   keep(legs,n,first+straight(foot,hip)+straight(hip,end)+off(Math.abs(a2),0,45,12)+sq(back/.25)+off(area(n,hip)/l1/l1,0,.1,.05)+
+    off(spread,.2,.8,.06)+sq(Math.log(l2/l1)/.4)+sq((y[foot]-y[end])/.12),[foot,hip])
+  }
+ }
+ const spine=(i,j)=>i===j?0:straight(i,j)+off(Math.abs(way(i,j)),0,12,14)
+ const below=table()
+ for(let q=10;q<M-8;q++)for(let n=q;n<M-6;n++)if(legs.cost[n]<Infinity)keep(below,q,spine(q,n)+legs.cost[n]+off(gap(q,n),0,.4,.08),n)
+ const shield=table()
+ for(let a=8;a<M-14;a++)for(let q=a+8;q<M-8;q++)if(below.cost[q]<Infinity){
+  const cost=round(a,q,.36)
+  if(cost<Infinity)keep(shield,a,cost+below.cost[q]+off(Math.abs(middle(a,q)[0]-(x[a]+x[q])/2),.08,1,.05),q)
+ }
+ const tall=(m,n)=>sq(Math.log(gap(m,n)/.38)/.45)
+ const bodies=[table(),table()]
+ for(let m=6;m<M-12;m++){
+  for(let n=m+2;n<M-6;n++)if(legs.cost[n]<Infinity)keep(bodies[0],m,spine(m,n)+legs.cost[n]+tall(m,n),{n})
+  for(let a=m;a<M-14;a++)if(shield.cost[a]<Infinity){
+   const q=shield.cut[a],n=below.cut[q]
+   if(y[n]-y[m]<.1)continue
+   keep(bodies[1],m,3+spine(m,a)+shield.cost[a]+off(gap(m,a),0,.3,.08)+off(Math.abs(way(m,n)),0,12,12)+tall(m,n),{n,on:[a,q]})
+  }
+ }
+ // An arm that leaves the line at k and comes back to s, where the line goes on for
+ // target.cost[s]. sweeps[1] has a shield, a loop at the far end.
+ const sweepTo=(target,limit)=>{
+  const home=Array.from({length:M},table),sweeps=[table(),table()]
+  for(let k=2;k<limit-6;k++)for(let q=k+2;q<limit-2;q++)for(let s=q+1;s<limit;s++){
+   if(target.cost[s]===Infinity||gap(k,s)>.2)continue
+   keep(home[k],q,.45*straight(q,s)+sq(gap(k,s)/.09)+target.cost[s],s)
+  }
+  for(let k=2;k<limit-6;k++)for(let r=k+2;r<limit-2;r++){
+   const side=Math.sign(x[r]-x[k]),l=gap(k,r)
+   if(l<.06||l>.5)continue
+   const out=.45*straight(k,r)
+   if(l>.12&&home[k].cost[r]<Infinity){
+    const s=home[k].cut[r]
+    keep(sweeps[0],k,2+out+off(l,.15,.42,.05)+off(Math.abs(way(k,r)),20,110,12)+home[k].cost[r]+off(area(k,s)/l/l,0,.15,.06),[r,r,s])
+   }
+   for(let q=r+8;q<limit-2;q++){
+    if(home[k].cost[q]===Infinity)continue
+    const cost=round(r,q,.34)
+    if(cost===Infinity)continue
+    const [cx,cy]=middle(r,q)
+    keep(sweeps[1],k,4+out+cost+home[k].cost[q]+off((cx-x[k])*side,.12,.6,.05)+off(cy-y[k],0,.4,.06),[r,q,home[k].cut[q]])
+   }
+  }
+  return sweeps
+ }
+ // The rear arm may also come after the head.
+ sweepTo(below,M-8).forEach((late,i)=>{
+  for(let m=6;m<M-12;m++)for(let k=m;k<M-14;k++){
+   if(late.cost[k]===Infinity||gap(m,k)>.3)continue
+   const rear=late.cut[k],n=below.cut[rear[2]]
+   if(y[n]-y[m]<.1)continue
+   keep(bodies[i],m,1+spine(m,k)+late.cost[k]+off(Math.abs(way(m,n)),0,12,12)+tall(m,n),{n,late:[k,...rear]})
+  }
+ })
+ const heads=[table(),table()]
+ for(let k=0;k<M-20;k++)for(let m=k+6;m<M-12;m++){
+  if(bodies.every(b=>b.cost[m]===Infinity))continue
+  const cost=round(k,m,.27)
+  if(cost===Infinity)continue
+  const [cx,cy]=middle(k,m),lean=Math.abs(Math.atan2(cx-x[m],y[m]-cy))*180/Math.PI
+  for(const s of [0,1])keep(heads[s],k,cost+off(lean,0,25,18)+(k?sq(gap(k,m)/.12):0)+bodies[s].cost[m],m)
+ }
+ // Arms may join the body lower down. Then the line goes up the neck first.
+ const necks=[table(),table()]
+ for(let k=0;k<M-20;k++)for(let t=k;t<M-20;t++){
+  const l=gap(k,t)
+  if(l>.34||heads.every(h=>h.cost[t]===Infinity))continue
+  const up=t===k?0:.45*straight(k,t)+off(l,0,.2,.05)+(l<.05?0:off(Math.abs(way(k,t)),145,180,14))
+  for(const s of [0,1])keep(necks[s],k,up+heads[s].cost[t],t)
+ }
+ // The rear arm: straight on from the shoulder at k, back to it, then the head.
+ const sweeps=sweepTo(necks[0],M-20)
+ // A small shape at the end of a part: a spearhead, an arrowhead or a crossguard.
+ const knob=(i,j,size)=>{
+  if(i===j)return 0
+  const ink=(j-i)*step
+  if(ink>size*5)return Infinity
+  let far=0
+  for(let t=i;t<=j;t++)far=Math.max(far,gap(i,t))
+  return .6+off(far,0,size,size*.3)+sq(gap(i,j)/size/1.1)
+ }
+ // An upright spear, drawn up or down, that ends at b.
+ const pole=table()
+ for(let b=6;b<M-26;b++)for(let a=0;a<=b;a++){
+  if(gap(0,a)>.5)keep(pole,b,2+.8*straight(0,a)+knob(a,b,.15)+off(Math.abs(way(0,a)),166,180,9)+off(gap(0,a),.65,1.2,.08),0)
+  // Drawn down, it needs its spearhead: a plain curve down and up is a bow.
+  if(a*step>.15&&gap(a,b)>.5)keep(pole,b,2+knob(0,a,.15)+.8*straight(a,b)+off(Math.abs(way(a,b)),0,14,9)+off(gap(a,b),.65,1.2,.08),a)
+ }
+ // A sword that points up, with or without a crossguard, down to a hand at b.
+ const blade=table()
+ for(let b=3;b<M-26;b++)for(let a=3;a<=b;a++){
+  const l=gap(0,a)
+  if(l<.12||b>a&&(b-a)*step>.65)continue
+  // A crossguard lies across. Going back up beside the blade is a bowstring.
+  let up=0
+  for(let t=a+1;t<=b;t++)up=Math.max(up,((x[t]-x[a])*(x[0]-x[a])+(y[t]-y[a])*(y[0]-y[a]))/l)
+  keep(blade,b,3+straight(0,a)+knob(a,b,.14)+off(up,0,.1,.03)+off(Math.abs(way(a,0)),145,180,15)+off(l,.3,.8,.08),a)
+ }
+ // An arrow that lies across the bow, and the upper half of the string.
+ const lead=table()
+ keep(lead,0,0,null)
+ for(let b=4;b<M-30;b++)for(let a=0;a<b-3;a++){
+  const head=knob(0,a,.13)
+  if(head<3)for(let hand=a+2;hand<b-1;hand++){
+   const l=gap(a,hand)
+   if(l<.12||l>.7||gap(hand,b)<.1)continue
+   const lie=Math.abs(way(a,hand))
+   keep(lead,b,1+head+.45*(straight(a,hand)+straight(hand,b))+off(lie,68,112,12)+off(l,.2,.6,.06)+off(Math.abs(way(hand,b)),155,180,12),hand)
+  }
+ }
+ const bows=[]
+ for(let b=0;b<M-30;b++)if(lead.cost[b]<9)for(let tip=b+6;tip<M-28;tip++){
+  const c=gap(b,tip)
+  if(c<.25||c>1.1)continue
+  const dx=(x[tip]-x[b])/c,dy=(y[tip]-y[b])/c,side=i=>(x[i]-x[b])*dy-(y[i]-y[b])*dx
+  let left=0,right=0
+  for(let i=b+1;i<tip;i++){left=Math.min(left,side(i));right=Math.max(right,side(i))}
+  const bulge=Math.max(right,-left)/c
+  if(bulge<.07)continue
+  // A curve fills more of its box than a corner, which is a sword and an arm.
+  const cost=1.5+lead.cost[b]+sq(Math.min(right,-left)/.03)+off(bulge,.2,.75,.06)+off(area(b,tip)/bulge/c/c,.6,1,.05)+off(Math.abs(way(b,tip)),0,20,9)+off(c,.45,.9,.08)+off((tip-b)*step/c,1.05,2.1,.15)
+  if(cost<20)bows.push({b,tip,c,cost,side,out:right>-left?1:-1})
+ }
+ bows.sort((p,q)=>p.cost-q.cost)
+ const arm=(i,k,min=.18,max=.6)=>.45*straight(i,k)+off(gap(i,k),min,max,.06)
+ const pick=(best,cost,at)=>!best||cost<best[0]?[cost,at]:best
+ // What the line drew before it reached the neck at k, with a price for each
+ // extra part so that a simpler troop wins when both fit.
+ const fronts={
+  none:k=>k?null:[0,{}],
+  arm(k){
+   const l=gap(0,k)
+   if(k&&l>.1&&l<.5)return [1.5+arm(0,k,.15,.36)+off(Math.abs(way(k,0)),0,125,12),{}]
+  },
+  spear(k){
+   if(gap(0,k)>.3)return [2.5+.45*straight(0,k)+off(Math.abs(way(0,k)),65,115,10)+off(gap(0,k),.65,1.8,.1),{}]
+  },
+  pole(k){
+   let best
+   for(let b=6;b<k-3;b++)if(pole.cost[b]<14)for(let hand=b+2;hand<k-1;hand++){
+    const a=pole.cut[b],[from,to]=a?[a,b]:[0,b],back=gap(b,hand),l=gap(from,to)
+    if(back<.08||back>l*.95||gap(hand,k)<.08)continue
+    // The hand is on the shaft, between its ends.
+    best=pick(best,pole.cost[b]+.45*straight(b,hand)+arm(hand,k)+off(corner(from,b,hand),0,14,8)+off(back/l,.2,.75,.1)+off(Math.abs(way(hand,k)),60,140,12),{hand})
+   }
+   return best
+  },
+  sword(k){
+   let best
+   for(let hand=3;hand<k-1;hand++)if(blade.cost[hand]<16&&gap(hand,k)>.08)
+    best=pick(best,blade.cost[hand]+arm(hand,k)+off(corner(0,hand,k),58,125,12),{hand})
+   return best
+  },
+  bow(k){
+   let best
+   for(const {b,tip,c,cost,side,out} of bows){
+    if(best&&cost>best[0])break
+    // The bow curves away from the soldier.
+    if(tip>k-4||side(k)*out>0)continue
+    // So does its arrow. A long spear and then a shield behind go both ways.
+    if(b&&side(0)*out<0)continue
+    for(let hand=tip+2;hand<k-1;hand++){
+     const string=gap(tip,hand)
+     if(string<.08||gap(hand,k)<.1)continue
+     best=pick(best,cost+straight(tip,hand)+arm(hand,k)+off(gap(hand,k),.2,1,.03)+off(corner(b,tip,hand),0,20,15)+off(string/c,.3,.75,.12),{hand})
+    }
+   }
+   return best
+  },
+  disc(k){
+   let best
+   for(let q=8;q<k;q++){
+    const cost=round(0,q,.34)
+    if(cost===Infinity)continue
+    const [cx,cy]=middle(0,q)
+    best=pick(best,4+cost+arm(q,k,.08,.4)+off(Math.abs(cx-x[k]),.2,.6,.05)+off(cy-y[k],0,.4,.06),{hand:q})
+   }
+   return best
+  }
+ }
+ const best=[]
+ for(let kind=0;kind<7;kind++)best.push({cost:Infinity,kind})
+ for(let k=0;k<M-24;k=k?k+1:3){
+  if([...necks,...sweeps].every(t=>t.cost[k]===Infinity))continue
+  for(const front in fronts){
+   const found=fronts[front](k)
+   if(found)lineKinds[front].forEach((kind,s)=>{
+    const swept=k>0&&sweeps[s].cost[k]<necks[s].cost[k]
+    const cost=found[0]+(swept?sweeps:necks)[s].cost[k]
+    if(cost>=best[kind].cost)return
+    const rear=swept?sweeps[s].cut[k]:null,behind=swept?0:s,top=necks[behind].cut[swept?rear[2]:k]
+    const m=heads[behind].cut[top],body=bodies[behind].cut[m],[foot,hip]=legs.cut[body.n],at=i=>spots[i]
+    best[kind]={cost,kind,line,front,hand:at(found[1].hand),shoulder:at(k),rear:rear?.map(at),neck:at(top),chin:at(m),on:body.on?.map(at),late:body.late?.map(at),hip:at(body.n),foot:at(foot),up:at(hip)}
+   })
+  }
+ }
+ return best
+}
+// Joints for the battle, from the player's own ink.
+function lineRig({line,front,hand,shoulder,rear,neck,chin,on,late,hip,up}){
+ const part=(i,j)=>line.slice(i,j+1),arms=[],gear=[],hands=[],hold=s=>{gear.push(s);hands.push(arms.length-1)}
+ const middle=s=>s.reduce((t,p)=>t+p[0],0)/s.length
+ if(front==='spear'){
+  arms.push(part(Math.round(shoulder*.62),shoulder).reverse())
+  hold(part(0,Math.round(shoulder*.85)))
+ }else if(front==='arm')arms.push(part(0,shoulder).reverse())
+ else if(front!=='none'){
+  arms.push(part(hand,shoulder).reverse())
+  hold(part(0,hand))
+ }
+ // Turn the drawing so that the front hand points at the enemy.
+ const lead=front==='none'?0:middle(gear[0]||arms[0])-line[shoulder][0]
+ if(rear){
+  const [r,q,s]=rear
+  arms.push(part(shoulder,q>r?r:s))
+  if(q>r)hold(part(r,q))
+ }
+ if(on){
+  arms.push(part(chin,Math.max(on[0],chin+1)))
+  hold(part(...on))
+ }
+ if(late){
+  const [k,r,q,s]=late
+  arms.push(part(k,q>r?r:s))
+  if(q>r)hold(part(r,q))
+ }
+ const turn=lead||(on?middle(gear[0])-line[chin][0]:1)
+ const face=s=>turn<0?s.map(([x,y])=>[-x,y]):s
+ const rig={
+  head:face(part(neck,chin)),body:face(on?[...part(chin,on[0]),...part(on[1],hip)]:late?[...part(chin,late[0]),...part(late[3],hip)]:part(chin,hip)),
+  arms:arms.map(face),legs:[part(hip,up),[line[hip],...part(up,line.length-1)]].map(face),gear:gear.map(face),
+  hip:face([line[hip]])[0],hand:0,hands,turn
+ }
+ rig.height=Math.max(rig.hip[1],...rig.legs.flat().map(p=>p[1]))-lineInfo(rig.head).top
+ return rig
+}
+// Follow the line from either end. The limits come from varied test drawings:
+// scribbles that look most like a soldier cost 21 and more as a Stickman.
+let lastRead={}
+function readLine(line){
+ // Reading takes a while on a phone, and a pause asks more than once.
+ const key=line.join()
+ if(lastRead.key!==key)lastRead={key,result:findSoldier(line)}
+ return lastRead.result
+}
+function findSoldier(line){
+ const found=[line,line.slice().reverse()].flatMap(cutLine).sort((a,b)=>a.cost-b.cost)
+ const best=found[0],second=found.find(f=>f.kind!==best.kind)
+ if(best.cost>(best.kind?22:16))return null
+ const sure=best.cost<=(best.kind?16:12)&&second.cost-best.cost>=2.5
+ // Its route begins at the front hand, so a soldier with that arm is complete.
+ return {kind:best.kind,rig:lineRig(best),uncertain:!sure,oneLine:true,whole:best.kind>0||best.front!=='none'}
+}
+// A soldier meant as one line, though the pen may have left the paper on the
+// way. Lists the ways to run through all lines without a wide gap.
+function joinLines(lines){
+ if(lines.length>3)return []
+ const limit=lineInfo(lines.flat()).h*.14
+ const turned=line=>[line,line.slice().reverse()]
+ return lines.slice(1).reduce((found,next)=>found.flatMap(line=>turned(line).flatMap(a=>turned(next)
+  .filter(b=>dist(a.at(-1),b[0])<limit).map(b=>dense([...a,...b])))),[lines[0]])
+}
+// Many people draw the head and go straight on into the body. Cut such a line at
+// the neck, so that the figure has the same parts as one drawn in more lines.
+function cutNeck(lines){
+ let best,least=.75
+ for(const line of lines)for(const s of [line,line.slice().reverse()]){
+  const lowest=s.map(p=>p[1])
+  for(let i=s.length-2;i>=0;i--)lowest[i]=Math.max(lowest[i],lowest[i+1])
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,ink=0
+  for(let i=0;i<s.length-8;i++){
+   const [x,y]=s[i]
+   if(i)ink+=dist(s[i-1],s[i])
+   left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)
+   const w=right-left,h=bottom-top,size=Math.hypot(w,h)
+   if(i<8||w<h*.45||h<w*.45||ink>size*3.4)continue
+   if(lowest[i]-bottom<h*.8)continue
+   const cost=dist(s[0],s[i])/size+Math.abs(y-bottom)/h*.6
+   if(cost<least){least=cost;best={line,parts:[s.slice(0,i+1),s.slice(i)]}}
+  }
+ }
+ return best&&lines.flatMap(s=>s===best.line?best.parts:[s])
+}
+function crosses(a,b){
+ const inner=s=>s.slice(Math.floor(s.length*.2),Math.ceil(s.length*.8))
+ return inner(a).some(p=>inner(b).some(q=>dist(p,q)<3))
+}
+// The part of a line that goes round once, such as a shield at the end of an arm.
+function findRing(s){
+ const n=Math.min(s.length,56),p=Array.from({length:n},(_,i)=>s[Math.round(i*(s.length-1)/(n-1))])
+ let best,most=0
+ for(let i=0;i<n-6;i++){
+  let area=0,ink=0
+  for(let j=i+1;j<n;j++){
+   const a=p[j-1],b=p[j]
+   area+=(a[0]-p[i][0])*(b[1]-p[i][1])-(b[0]-p[i][0])*(a[1]-p[i][1])
+   ink+=dist(a,b)
+   const round=2*Math.PI*Math.abs(area)/ink/ink
+   if(j-i<6||dist(p[i],b)>ink*.2||round<.5||Math.abs(area)*round<=most)continue
+   most=Math.abs(area)*round
+   best=[i,j]
+  }
+ }
+ return best&&best.map(i=>Math.round(i*(s.length-1)/(n-1)))
+}
+// What the arms go on into without lifting: a blade that turns up at the hand, or
+// a shield. Moves that ink from the arm to the gear.
+function takeGear(rig){
+ const length=dist(rig.body[0],rig.hip),along=s=>s.reduce((n,p,i)=>i?n+dist(s[i-1],p):0,0)
+ const found={}
+ if(rig.gear.some(g=>findRing(g)&&lineInfo(g).size>length*.25))found.shield=true
+ const took=rig.arms.map((arm,k)=>{
+  const ring=!found.shield&&findRing(arm)
+  if(ring&&lineInfo(arm.slice(ring[0],ring[1]+1)).size>length*.3&&ring[0]>2){
+   found.shield=true
+   return [k,ring[0]]
+  }
+  const tip=arm.at(-1),chord=dist(arm[0],tip)
+  const away=([x,y])=>Math.abs((x-arm[0][0])*(tip[1]-arm[0][1])-(y-arm[0][1])*(tip[0]-arm[0][0]))/chord
+  const i=arm.reduce((best,p,j)=>away(p)>away(arm[best])?j:best,0),hand=arm[i],up=hand[1]-tip[1]
+  if(up<length*.3||Math.abs(tip[0]-hand[0])>up*.7||dist(arm[0],hand)<length*.25||dist(hand,tip)<along(arm.slice(i))*.8)return
+  found.blade=true
+  return [k,i]
+ }).filter(Boolean)
+ return {...found,take(){
+  rig.hands=rig.gear.map(g=>rig.arms.map(a=>Math.min(...g.map(p=>dist(p,a.at(-1))))).reduce((b,d,i,all)=>d<all[b]?i:b,0))
+  for(const [k,i] of took){
+   rig.gear.push(rig.arms[k].slice(i))
+   rig.hands.push(k)
+   rig.arms[k]=rig.arms[k].slice(0,i+1)
+   rig.hand=k
+  }
+ }}
+}
+// Some players draw most of a soldier in one line and add the rest: the body, a leg,
+// a shield. Lead the long line on into the body and legs, and keep the other lines.
+function joinRest(lines){
+ const h=lineInfo(lines.flat()).h,ink=s=>s.reduce((n,p,i)=>i?n+dist(s[i-1],p):0,0)
+ const floor=Math.max(...lines.flat().map(p=>p[1]))-h*.35
+ const base=lines.reduce((a,b)=>ink(b)>ink(a)?b:a)
+ let whole=base[0][1]>base.at(-1)[1]?base.slice().reverse():base
+ const rest=[]
+ for(const s of lines){
+  if(s===base)continue
+  const t=s[0][1]<s.at(-1)[1]?s:s.slice().reverse(),foot=t.at(-1)
+  let joined
+  if(foot[1]>floor&&foot[1]-t[0][1]>h*.15&&!findRing(t)){
+   if(dist(t[0],whole.at(-1))<h*.1)joined=[...whole,...t]
+   else{
+    // Another leg. It leaves the line where the two are last close together.
+    const near=p=>whole.reduce((b,q,i)=>i>whole.length*.4&&dist(p,q)<=dist(p,whole[b])?i:b,whole.length-1)
+    let i=0
+    for(let k=1;k<t.length*.5;k++)if(dist(t[k],whole[near(t[k])])<h*.045)i=k
+    const j=near(t[i])
+    if(dist(t[i],whole[j])<h*.1)joined=[...whole,...whole.slice(j).reverse(),...t.slice(i)]
+   }
+  }
+  if(joined)whole=joined
+  else rest.push(s)
+ }
+ return {line:dense(whole),rest}
+}
+// Read such a soldier. The rest may add a shield or a weapon to what the line holds.
+function readWithRest(lines){
+ const {line,rest}=joinRest(lines),read=readLine(line),one=read&&{...read,oneLine:false}
+ if(!one)return null
+ if(!rest.length||one.kind>3)return {...one,armed:one.kind>0}
+ const h=lineInfo(line).h,sizes=rest.map(s=>lineInfo(s).size)
+ const rings=rest.map((s,i)=>sizes[i]>h*.12&&findRing(s)),shield=rings.findIndex(Boolean)
+ const poles=rest.filter((s,i)=>!rings[i]&&sizes[i]>h*.2&&Math.abs(s[0][1]-s.at(-1)[1])>Math.abs(s[0][0]-s.at(-1)[0]))
+ const weapon=poles.sort((a,b)=>lineInfo(b).size-lineInfo(a).size)[0]
+ const crossed=weapon&&rest.some(s=>s!==weapon&&crosses(s,weapon))
+ let kind=one.kind
+ if(!kind&&crossed)kind=4
+ else if(!kind&&weapon)kind=lineInfo(weapon).size>h*.6?1:2
+ else if(kind===3&&weapon&&!crossed)kind=lineInfo(weapon).size>h*.6?6:5
+ if(shield>=0&&kind<3)kind=[3,6,5][kind]
+ if(kind===one.kind)return {...one,armed:one.kind>0}
+ // readLine keeps its last result, so change a copy.
+ const rig=structuredClone(one.rig),turn=rig.turn
+ const hold=(s,back)=>{
+  const g=turn<0?s.map(([x,y])=>[-x,y]):s
+  // A free arm takes it, or a new one from the shoulder.
+  let k=rig.arms.findIndex((_,i)=>!rig.hands.includes(i)&&(!back||i))
+  if(k<0){
+   const root=rig.arms[0]?.[0]||rig.body[0],end=g.reduce((b,p)=>dist(p,root)<dist(b,root)?p:b)
+   k=rig.arms.push([root,end])-1
+  }
+  rig.gear.push(g);rig.hands.push(k)
+ }
+ if(shield>=0){
+  const s=rest[shield],[i,j]=rings[shield]
+  if(i>3&&dist(s[0],s[i])>h*.05)rig.arms.push(turn<0?s.slice(0,i+1).map(([x,y])=>[-x,y]):s.slice(0,i+1)),rig.hands.push(rig.arms.length-1),rig.gear.push(turn<0?s.slice(i).map(([x,y])=>[-x,y]):s.slice(i))
+  else hold(s,true)
+ }
+ if(weapon&&kind!==one.kind&&!(one.kind===1||one.kind===2)){
+  hold(weapon)
+  for(const s of rest)if(s!==weapon&&crosses(s,weapon))rig.gear.push(turn<0?s.map(([x,y])=>[-x,y]):s),rig.hands.push(rig.hands.at(-1))
+ }
+ return {...one,kind,rig,armed:one.kind>0}
+}
+// One line may also end with the shield, after the legs.
+function shieldLast(line){
+ const low=Math.max(...line.map(p=>p[1]))-lineInfo(line).h*.02,foot=line.findLastIndex(p=>p[1]>=low)
+ const ring=foot<line.length-12&&findRing(line.slice(foot))
+ const found=ring&&readWithRest([line.slice(0,foot+1),line.slice(foot+ring[0])])
+ return found&&[3,5,6].includes(found.kind)&&!found.uncertain?found:null
+}
+// uncertain means that the player may still be drawing.
 function read(raw){
- const fit=fitDrawing(raw)
- if(fit.error)return fit
+ const lines=drawingLines(raw)
+ if(!lines.length)return {error:'Draw a soldier first.'}
+ // Flecks of a resting hand don't make it a drawing of several lines.
+ const size=Math.max(...lines.map(s=>lineInfo(s).size))
+ const main=lines.filter(s=>lineInfo(s).size>size*.06)
+ for(const line of joinLines(main)){
+  const one=readLine(line)
+  if(one&&(main.length===1||!one.uncertain))return one
+ }
+ let fit=fitDrawing(raw)
+ if(!fit.rig?.head&&main.length>1){
+  const cut=cutNeck(lines),again=cut&&fitDrawing(cut)
+  if(again?.rig?.head)fit=again
+ }
  const {rig,spear}=fit
+ const mixed=main.length>1&&main.length<8&&readWithRest(main)
+ if(mixed?.armed&&(!mixed.uncertain||mixed.kind>3))return mixed
+ const more=rig?.arms&&takeGear(rig)
+ if(more?.shield&&(more.blade||rig.gear.some(g=>!findRing(g)&&lineInfo(g).size>dist(rig.body[0],rig.hip)*.48))&&!(rig.gear.length>1&&!more.blade)){
+  more.take()
+  return {kind:more.blade||!spear?5:6,rig}
+ }
  // Recognize paired equipment before the single-weapon classifier.
- if(rig.gear?.length>=2&&rig.arms.length>=2){
+ if(rig?.gear?.length>=2&&rig.arms.length>=2){
   const length=dist(rig.body[0],rig.hip)
   const hands=rig.gear.map(s=>{
    const distances=rig.arms.map(a=>Math.min(...s.map(p=>dist(p,a.at(-1)))))
@@ -844,7 +1374,7 @@ function read(raw){
       (shield<0||b.size>shapes[shield].size))shield=i
   })
   if(shield>=0){
-   const weapon=shapes.findIndex((b,i)=>hands[i]!==hands[shield]&&b.h>length*.48&&b.h>b.w*1.5)
+   const weapon=shapes.findIndex((b,i)=>hands[i]!==hands[shield]&&b.h>length*.48&&b.h>b.w*.8)
    if(weapon>=0){
     rig.hands=hands
     rig.hand=hands[weapon]
@@ -852,24 +1382,35 @@ function read(raw){
    }
   }
  }
- const ink=spear?[rig.head,rig.body,...rig.arms,...rig.legs]:raw
- const result=predictSoldier(ink)
- const mirrored=predictSoldier(ink.map(s=>s.map(([x,y])=>[-x,y])))
- const best=result.conf>=mirrored.conf?result:mirrored
- // Once the figure has a head, trunk and branches, uncertainty about
- // equipment should cost the weapon, not the whole soldier.
- if(best.type===4||spear&&best.type!==0)return {kind:0,rig,uncertain:true}
- return {kind:spear?1:[0,2,3,4][best.type],rig}
+ // An arrow lies across the middle of a bow. Nothing lies there on a spear or sword.
+ if(rig?.gear?.some(a=>rig.gear.some(b=>a!==b&&crosses(a,b)&&[a,b].every(s=>{const i=lineInfo(s);return !i.loop&&i.size>dist(rig.body[0],rig.hip)*.4}))))return {kind:4,rig}
+ // For a long spear, check the figure without its shaft and tip.
+ if(spear&&look([rig.head,rig.body,...rig.arms,...rig.legs]).type===0)return {kind:1,rig}
+ if(mixed?.kind>3&&!mixed.uncertain)return mixed
+ const last=main.length===1&&shieldLast(main[0])
+ if(last)return last
+ const {type,conf}=look(raw)
+ if(type===4&&main.length>1&&rig?.arms&&!rig.gear.length&&more.blade){
+  more.take()
+  return {kind:2,rig}
+ }
+ // Less sure than a weapon drawn into the line, so leave time for more.
+ if(type===4&&mixed?.kind>3)return {...mixed,uncertain:true}
+ // The network takes a half-finished line with a weapon for a Swordsman. Trust
+ // it with one line only for a Stickman, which may have arms drawn both ways.
+ if(type===0||type<4&&main.length>1)return {kind:[0,2,3,4][type],rig:rig||freeform(lines,true).rig,uncertain:conf<.9}
+ if(plainFigure(lines))return {kind:0,rig:rig||freeform(lines,true).rig,uncertain:true}
+ return {error:checkFigure(lines)||'Not clear yet. Add to it, or clear it and draw again.'}
 }
-if(typeof module!=='undefined')module.exports={read}
+if(typeof module!=='undefined')module.exports={read,readLine}
 </script><script>const stats=[
  ['Stickman',80,12,.65,.7,1.9,'Leave both hands empty.'],
  ['Spearman',90,17,1,1.9,1.1,'Draw a long spear through one hand.'],
  ['Swordsman',100,20,1,.9,1.2,'Add a short blade and a small crossguard.'],
- ['Shieldmaid',150,8,1.05,.7,.8,'Draw a round or square shield at a hand. Blocks half of arrow damage.'],
+ ['Shieldmaid',150,8,1.05,.7,.8,'Draw a round shield at a hand. Blocks half of arrow damage.'],
  ['Archer',55,15,.9,4.9,1,'Draw a curved bow with an arrow across it.'],
- ['Legionary',120,15,1,.85,1,'Draw a short sword in one hand and a round or boxy shield in the other.'],
- ['Hoplite',110,15,1.1,1.65,.95,'Draw a long spear in one hand and a round or boxy shield in the other.']
+ ['Legionary',120,15,1,.85,1,'Draw a short sword in one hand and a round shield in the other.'],
+ ['Hoplite',110,15,1.1,1.65,.95,'Draw a long spear in one hand and a round shield in the other.']
 ].map(([name,hp,hit,interval,range,speed,hint])=>({name,hp,hit,interval,range,speed,hint}))
 // Matchup bonuses apply to troops only, never to castle damage.
 const counters=[[1,4],[2,3],[0,3],[0,4],[1,2],[0,4],[2,5]]
@@ -890,23 +1431,63 @@ const damage=(a,d)=>{
 }
 // Multipliers are applied at impact, including to newly recruited troops.
 const formations=[
- {name:'Line',description:'Start here when you’re unsure. Your soldiers move, hit and defend at normal strength.',attack:1,taken:1,speed:1,tip:'Balanced · Normal stats'},
- {name:'Wall',description:'Use this to defend your castle or survive arrows. Soldiers take less damage but move more slowly.',attack:1,taken:.7,speed:.75,tip:'−30% damage taken · −25% speed'},
- {name:'Wedge',description:'Use this to break through defenders and smash a castle. Your soldiers hit harder but also take more damage.',attack:1.3,taken:1.2,speed:1,tip:'+30% damage dealt · +20% taken'},
- {name:'Column',description:'Use this to rush across the field or retreat quickly. Your soldiers move faster but hit less hard.',attack:.8,taken:1,speed:1.35,tip:'+35% speed · −20% damage dealt'},
- {name:'Phalanx',title:'Greek Phalanx',requires:[[1,3],[3,2]],description:'Spearmen reach 0.6 farther against troops. The army takes 20% less damage and moves 25% slower.',attack:1,taken:.8,speed:.75,tip:'Phalanx · +0.6 spear reach'},
- {name:'Square',title:'Roman Infantry Square',requires:[[2,2],[3,2]],description:'Close ranks to take 40% less damage. The army deals 10% less damage and moves 40% slower.',attack:.9,taken:.6,speed:.6,tip:'Square · −40% damage taken'},
- {name:'Maniple',requires:[[5,2],[2,1]],description:'Staggered groups move 15% faster and deal 12% more damage, but take 8% more damage.',attack:1.12,taken:1.08,speed:1.15,tip:'Maniple · +15% speed'},
- {name:'Triplex',title:'Triplex Acies',requires:[[2,2],[5,2],[1,1]],description:'Three lines deal 18% more damage and take 15% less, at the cost of 15% movement speed.',attack:1.18,taken:.85,speed:.85,tip:'Triplex · +18% damage'},
- {name:'Tortoise',title:'Tortoise (Testudo)',requires:[[5,3],[3,2]],description:'Overlapping shields reduce archer and tower hits by 75%. Move 55% slower and deal 20% less damage.',attack:.8,taken:1,missile:.25,speed:.45,tip:'Tortoise · −75% arrows'},
- {name:'ShieldWall',title:'Shield Wall',requires:[[3,2],[6,2]],description:'A shield front with supporting spears takes 45% less melee damage. Deal 10% less damage and move 30% slower.',attack:.9,taken:.55,missile:1,speed:.7,tip:'Shield Wall · −45% melee'},
- {name:'Hollow',title:'Hollow Square',requires:[[6,2],[5,2],[4,1]],description:'Protect archers in the center. Archers take half damage and gain 0.6 range against troops. The army moves 30% slower.',attack:1,taken:1,speed:.7,tip:'Hollow · Guard archers'}
+ {name:'Line',description:'Start here when you’re unsure. Your soldiers move, hit and defend at normal strength.',attack:1,taken:1,speed:1},
+ {name:'Wall',description:'Use this to defend your castle or survive arrows. Soldiers take less damage but move more slowly.',attack:1,taken:.7,speed:.75},
+ {name:'Wedge',description:'Use this to break through defenders and smash a castle. Your soldiers hit harder but also take more damage.',attack:1.3,taken:1.2,speed:1},
+ {name:'Column',description:'Use this to rush across the field or retreat quickly. Your soldiers move faster but hit less hard.',attack:.8,taken:1,speed:1.35},
+ {name:'Phalanx',title:'Greek Phalanx',requires:[[1,3],[3,2]],description:'Spearmen and Shieldmaids take 20% less damage, and Spearmen reach farther against troops. The army moves 25% slower.',attack:1,taken:.8,speed:.75},
+ {name:'Square',title:'Roman Infantry Square',requires:[[2,2],[3,2]],description:'Swordsmen and Shieldmaids close ranks. They take 40% less damage and deal 10% less. The army moves 40% slower.',attack:.9,taken:.6,speed:.6},
+ {name:'Maniple',requires:[[5,2],[2,1]],description:'Legionaries and Swordsmen deal 12% more damage but take 8% more. The army moves 15% faster.',attack:1.12,taken:1.08,speed:1.15},
+ {name:'Triplex',title:'Triplex Acies',requires:[[2,2],[5,2],[1,1]],description:'Swordsmen, Legionaries and Spearmen deal 18% more damage and take 15% less. The army moves 15% slower.',attack:1.18,taken:.85,speed:.85},
+ {name:'Tortoise',title:'Tortoise (Testudo)',requires:[[5,3],[3,2]],description:'Legionaries and Shieldmaids overlap their shields. Arrows hurt them 75% less, and they deal 20% less damage. The army moves 55% slower.',attack:.8,taken:1,missile:.25,speed:.45},
+ {name:'ShieldWall',title:'Shield Wall',requires:[[3,2],[6,2]],description:'Shieldmaids and Hoplites take 45% less melee damage and deal 10% less. The army moves 30% slower.',attack:.9,taken:.55,missile:1,speed:.7},
+ {name:'Hollow',title:'Hollow Square',requires:[[6,2],[5,2],[4,1]],description:'Hoplites and Legionaries protect the archers in the center. Archers take half damage and shoot farther at troops. The army moves 30% slower.',attack:1,taken:1,speed:.7}
 ]
+// A combination helps the soldiers that make it up: all of the required types,
+// nobody else. Line, Wall, Wedge and Column need no types and help everyone.
+// Speed always counts for the whole army, so that the ranks stay together.
+function inFormation(formation,kind){
+ const {requires}=formations[formation]
+ return !requires||requires.some(([k])=>k===kind)
+}
+function attackBonus(formation,kind){
+ return inFormation(formation,kind)?formations[formation].attack:1
+}
+function extraReach(formation,kind){
+ return formation===4&&kind===1||formation===10&&kind===4?.6:0
+}
 function protection(formation,kind,missile){
+ if(!inFormation(formation,kind))return 1
  if(formation===10&&kind===4)return .5
  const f=formations[formation]
  return missile?(f.missile??f.taken):f.taken
 }
+// What a formation changes, in numbers taken from the rules above. More is always
+// better: +40% armor means 40% less damage taken.
+function formationEffects(index){
+ const f=formations[index],kinds=f.requires?f.requires.map(([kind])=>kind):stats.map((_,kind)=>kind),out=[]
+ const add=(name,value,army=!f.requires)=>{
+  const percent=Math.round(value*100)
+  if(percent)out.push({text:name+' '+(percent<0?'−':'+')+Math.abs(percent)+'%',good:percent>0,army})
+ }
+ // One number if all members have it, otherwise one for each type that differs.
+ const each=(name,value)=>{
+  const values=kinds.map(value)
+  if(values.every(v=>v===values[0]))add(name[0].toUpperCase()+name.slice(1),values[0])
+  else kinds.forEach((kind,i)=>add(stats[kind].name+' '+name,values[i]))
+ }
+ if(f.siege)add('Castle attack',f.siege-1)
+ each('attack',kind=>attackBonus(index,kind)-1)
+ if(f.missile===undefined)each('armor',kind=>1-protection(index,kind))
+ else{
+  each('melee armor',kind=>1-protection(index,kind))
+  each('arrow armor',kind=>1-protection(index,kind,true))
+ }
+ each('reach',kind=>extraReach(index,kind)/stats[kind].range)
+ add('Army speed',f.speed-1,true)
+ return out.sort((a,b)=>a.army-b.army||b.good-a.good)
+}
+const effectText=index=>formationEffects(index).map(e=>e.text).join(' · ')
 function formationNeeds(units,side,index){
  return (formations[index].requires||[]).map(([kind,need])=>{
   const have=units.filter(u=>u.side===side&&u.kind===kind&&u.hp>0).length
@@ -918,7 +1499,59 @@ function canForm(units,side,index){
 }
 const repairRate=50
 const tower={range:5,interval:90,flight:30,hit:12}
-const difficulties={Easy:'Fixed lineup',Normal:'Counters',Hard:'Formations',Expert:'Adaptive tactics'}
+const difficulties={Easy:'One plan',Normal:'Changes plans',Hard:'Counters you',Expert:'Adaptive tactics'}
+// Nobody commands an army by hand, so that a player only has to draw. It always
+// charges, and the soldiers on the field decide how: Wedge near the enemy castle,
+// unless the own castle is in the same danger. Otherwise the combination that the
+// most soldiers belong to, then the one of more types, then the first in the list.
+const wedgeReach=5
+function autoFormation(units,side){
+ const storming=s=>units.some(u=>u.side===s&&(s?u.x:16-u.x)<=wedgeReach)
+ if(storming(side)&&!storming(1-side))return 2
+ let best=0,most=0,types=0
+ for(const [i,{requires}] of formations.entries()){
+  if(!requires||!canForm(units,side,i))continue
+  const troops=units.filter(u=>u.side===side&&u.hp>0&&requires.some(([kind])=>kind===u.kind)).length
+  if(troops>most||(troops===most&&requires.length>types)){
+   best=i;most=troops;types=requires.length
+  }
+ }
+ return best
+}
+// The AI builds an army towards one of these plans, in these shares of soldiers.
+// Harder opponents know more of them. A rush of Stickmen is not among them: they
+// are so cheap here that no other army has an answer to it.
+const plans=[
+ {name:'Tortoise',from:0,form:8,mix:[5,3,5]},
+ {name:'Maniple',from:0,form:6,mix:[5,2,5]},
+ {name:'Square',from:0,form:5,mix:[2,3]},
+ {name:'Shield Wall',from:1,form:9,mix:[3,6]},
+ {name:'Triplex',from:1,form:7,mix:[2,5,1]},
+ {name:'Phalanx',from:1,form:4,mix:[1,3,1,3,1]},
+ {name:'Archers behind shields',from:2,form:0,mix:[4,3,4]},
+ {name:'Hollow',from:1,form:10,mix:[5,6,4]}
+]
+// review: recruits between two looks at the player's army. guess: how wrong the AI
+// may judge a plan. stay: how much better another plan must look to change over.
+const planners={
+ Easy:{knows:0,review:Infinity,guess:9,stay:0,stray:.3},
+ Normal:{knows:1,review:5,guess:2,stay:.5,stray:.3},
+ Hard:{knows:2,review:4,guess:1.5,stay:.3,stray:.2},
+ Expert:{knows:3,review:2,guess:.8,stay:.2,stray:0}
+}
+// How well one army should do against another, above 0 is good. Reach counts for
+// a lot, because soldiers strike while the others are still walking up.
+function matchup(mix,form,foes,foeForm){
+ const rate=(A,fa,B,fb)=>{
+  let sum=0
+  for(const a of A)for(const b of B)sum+=damage(a,b)/stats[a].interval*stats[a].range**1.5*
+   attackBonus(fa,a)*protection(fb,b,a===4)/stats[b].hp
+  return sum
+ }
+ // The same gold buys more cheap soldiers, and numbers count twice.
+ const cost=mix.reduce((sum,k)=>sum+prices[k],0)/mix.length/65
+ return foes.length?Math.log(rate(mix,form,foes,foeForm)/rate(foes,foeForm,mix,form)/cost**2):0
+}
 class Battle {
  constructor(team,drawEnemy=kind=>({kind}),difficulty='Normal'){
   this.difficulty=difficulty
@@ -954,51 +1587,33 @@ class Battle {
   return true
  }
  planEnemy(){
-  // Choose the next recruit from visible troops, never an unfinished sketch.
-  const ours=stats.map(()=>0),theirs=ours.slice()
-  for(const u of this.units)(u.side?theirs:ours)[u.kind]++
-  const n=theirs.reduce((a,b)=>a+b,0)
-  const players=Math.max(1,this.units.length-n)
-  const ranged=ours[4]*3>=players
-  const armor=ours[3]*3>=players
-  let kind
-  if(this.difficulty==='Easy')kind=[2,0,1,3,4][this.count[1]%5]
-  else if((this.difficulty==='Hard'||this.difficulty==='Expert')&&n>=2&&ranged){
-   kind=[5,5,5,3,3][this.count[1]%5]
+  // Only what the player can see too: the soldiers on the field, never a sketch.
+  const foes=this.units.filter(u=>!u.side),own=stats.map(()=>0)
+  for(const u of this.units)if(u.side)own[u.kind]++
+  const {knows,review,guess,stay,stray}=planners[this.difficulty]
+  if(!this.plan||--this.planLeft<=0){
+   // The first plan is any one of them, so that matches start differently.
+   const form=autoFormation(this.units,0),seen=this.plan?foes.map(u=>u.kind):[]
+   let best=-Infinity,next
+   for(const plan of plans){
+    if(plan.from>knows)continue
+    const worth=matchup(plan.mix,plan.form,seen,form)+Math.random()*guess+(plan===this.plan?stay:0)
+    if(worth>best){best=worth;next=plan}
+   }
+   this.plan=next
+   this.planLeft=review
   }
-  else if((this.difficulty==='Hard'||this.difficulty==='Expert')&&ours[2]*2>=players){
-   kind=[1,2,5,5,2][this.count[1]%5]
-  }
-  else if(ours[5]+ours[6]>0&&this.difficulty!=='Normal'){
-   // Build shield ranks against spears and use reach against heavy infantry.
-   const plan=ours[6]>ours[5]?[5,5,4,6,6]:[6,3,6,3,1]
-   kind=plan[this.count[1]%plan.length]
-  }
-  else if(ours[5]*2>=players)kind=1
-  else if(ours[6]*2>=players)kind=4
-  else if(this.difficulty==='Expert'){
-   if(ours[3]*2>=players)kind=theirs[2]>theirs[1]?1:2
-   else if(ours[0]*2>=players)kind=theirs[3]>theirs[2]?2:3
-   else if(ours[4]*2>=players)kind=theirs[3]>theirs[0]?0:3
-   else if(!theirs[3]&&ours[4]+ours[0])kind=3
-   else if(theirs[4]*2<n)kind=4
-   else if(ours[2]+ours[3]>ours[0]+ours[4])kind=1
-   else kind=3
-  }
-  else if(ranged&&theirs[3]<Math.ceil((n+1)/3))kind=3
-  else if(armor&&theirs[2]<Math.ceil((n+1)/2))kind=2
-  else if(!n)kind=2
-  else if(ours[2]*2>=players&&theirs[1]*3<n)kind=1
-  else if(!theirs[4]||!armor&&theirs[4]*3<n)kind=4
-  else if(!theirs[1]&&ours[0]+ours[2]>0)kind=1
-  else if(!theirs[3]&&!armor)kind=3
-  else kind=2
+  // Fill the gap in the plan, so a broken combination is completed again first.
+  const {mix}=this.plan,share=k=>own[k]/mix.filter(m=>m===k).length
+  let kind=mix.reduce((a,k)=>share(k)<share(a)?k:a)
+  if(Math.random()<stray)kind=Math.floor(Math.random()*stats.length)
   this.enemyKind=kind
   this.enemyDrawing=this.drawEnemy(kind)
  }
  commandEnemy(){
   const expert=this.difficulty==='Expert'
-  if(!expert&&this.difficulty!=='Hard')return
+  // Easy and Normal line up by the same rule as the player's army.
+  if(!expert&&this.difficulty!=='Hard')return this.form(autoFormation(this.units,1),1)
   const army=this.units.filter(u=>u.side),opponents=this.units.filter(u=>!u.side)
   if(!army.length)return
   const front=Math.min(...army.map(u=>u.x))
@@ -1056,10 +1671,13 @@ class Battle {
   if(this.winner!==undefined)return
   this.frame++
   if(this.frame<=1800)return
-  if(this.drawEnemy&&(this.frame-1801)%60===0)this.commandEnemy()
+  if(this.drawEnemy&&(this.frame-1801)%60===0){
+   this.form(autoFormation(this.units,0),0)
+   this.commandEnemy()
+  }
   this.defend()
   const tactics=this.formation.map(i=>formations[i])
-  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*tactics[u.side].attack*protection(this.formation[v.side],v.kind,u.kind===4))
+  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*attackBonus(this.formation[u.side],u.kind)*protection(this.formation[v.side],v.kind,u.kind===4))
   // Resolve strikes together so neither castle wins by array order.
   const strikes=[],moves=[],planned=new Map()
   for(const u of this.units){
@@ -1068,7 +1686,7 @@ class Battle {
    u.cool=Math.max(0,u.cool-1)
    u.direction=(u.side?-1:1)*(back?-1:1)
    u.moving=false
-   const reach=s.range+((u.kind===1&&this.formation[u.side]===4)||(u.kind===4&&this.formation[u.side]===10) ? .6 : 0)
+   const reach=s.range+extraReach(this.formation[u.side],u.kind)
    let target,gap=Infinity,best=-Infinity
    for(const v of this.units){
     if(v.side===u.side)continue
@@ -1105,7 +1723,7 @@ class Battle {
   }
   for(const [u,v] of strikes){
    if(v){v.hp-=hit(u,v);v.hurt=this.frame}
-   else this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-Math.round(stats[u.kind].hit*tactics[u.side].attack))
+   else this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-Math.round(stats[u.kind].hit*attackBonus(this.formation[u.side],u.kind)))
   }
   this.arrows=this.arrows.filter(({target,start})=>{
    if(target.hp<=0)return false
@@ -1276,12 +1894,85 @@ function sample(k){
  const gear=[[],[[[80,96],[80,0]],[[75,11],[80,-1],[85,11],[75,11]]],
  [[[78,48],[91,9],[94,3],[95,11],[82,49],[78,48]],[[72,37],[91,43]]],
  [circle(80,46,17)],[[[80,15],[95,26],[101,42],[95,58],[80,69]],[[68,42],[117,42]],[[109,36],[117,42],[109,48]]]][k===5?2:k===6?1:k]
- if(k===5)gear.push([[11,39],[38,39],[38,72],[11,72],[11,39]])
- if(k===6)gear.push(circle(25,56,15))
+ if(k>4)gear.push(circle(25,56,15))
  return [circle(50,15,14),[[50,29],[50,64]],[[50,35],[33,43],[25,56]],[[50,35],[66,45],[80,42]],[[50,64],[32,99]],[[50,64],[69,99]],...gear]
 }
 const models=stats.map((_,k)=>read(sample(k)).rig)
-function puppet(c,rig,x,y,height,color,walk=0,hit=0,flip=1,team=null){
+// The one-line examples. The help animates the very path that readLine expects.
+const lineSteps=[
+ 'Draw the front arm in to the neck, around the head, down the body, down one leg, back up and down the other.',
+ 'Draw a long level spear straight in to the neck. Go on as for a Stickman. An upright spear works too.',
+ 'Draw the blade down to the hand, then the arm. Go on as for a Stickman.',
+ 'Draw a round shield, then the arm. Go on as for a Stickman.',
+ 'Draw the bow from top to bottom, then go straight to the neck. Go on as for a Stickman.',
+ 'Draw the blade and the arm, then a round shield behind the shoulder. Go on as for a Stickman.',
+ 'Draw a long level spear, then a round shield behind the shoulder. Go on as for a Stickman.'
+]
+const lineRule='Draw any soldier without lifting. Straight arms and legs are enough. Start with what the front hand holds, go in to the neck, around the head, down the body and end with the legs. Left and right may be swapped.'
+const startColor='#2c9e67'
+function lineBounds(k){
+ const xs=lineSample(k).map(p=>p[0]),ys=lineSample(k).map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys)
+ return {x,y,w:Math.max(...xs)-x,h:Math.max(...ys)-y}
+}
+// One arrow for each straight part and a few around each loop: [x, y, angle].
+function lineArrows(k){
+ const line=lineSample(k),arrows=[]
+ let since=0
+ for(let i=1;i<line.length;i++){
+  const [a,b]=[line[i-1],line[i]],length=dist(a,b)
+  since+=length
+  if(length>18||since>26){
+   arrows.push([(a[0]+b[0])/2,(a[1]+b[1])/2,Math.atan2(b[1]-a[1],b[0]-a[0])])
+   since=0
+  }
+ }
+ return arrows
+}
+// The finished soldier, with bent arms and legs. A spear points at the enemy as in the path.
+function finishedLines(k){
+ const lines=sample(k)
+ if(k===1||k===6)lines.splice(6,2,[[56,44],[126,38]],[[117,33],[128,38],[118,44],[117,33]])
+ return lines
+}
+// Left, what the soldier looks like. Right, the straight path to draw.
+function lineFigure(k){
+ const {x,y,w,h}=lineBounds(k),pad=9,all=finishedLines(k),points=all.flat()
+ const left=Math.min(...points.map(p=>p[0])),wide=Math.max(...points.map(p=>p[0]))-left,shift=wide+26-x
+ const line=dense(lineSample(k)).map(([px,py])=>[px+shift,py])
+ const route=s=>'M'+s.map(p=>p.map(v=>+v.toFixed(1)).join(' ')).join('L'),d=route(line)
+ const time='dur="'+(1.2+line.length/60).toFixed(1)+'s" repeatCount="indefinite" calcMode="linear"'
+ let moving='',still=''
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){
+  // Arrows beside the line show the way when nothing may move.
+  for(const [ax,ay,a] of lineArrows(k))still+='<path class="way" d="M-3-9L3-6L-3-3" transform="translate('+(ax+shift).toFixed(1)+' '+ay.toFixed(1)+')rotate('+(a*180/Math.PI).toFixed()+')"/>'
+ }else moving='<path class="trace" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" d="'+d+'"><animate attributeName="stroke-dashoffset" values="1;0;0" keyTimes="0;.8;1" '+time+'/></path>'+
+  '<circle class="pen" r="4.5"><animateMotion path="'+d+'" keyPoints="0;1;1" keyTimes="0;.8;1" '+time+'/></circle>'
+ const [sx,sy]=line[0]
+ return '<svg class="lineFigure'+(still?' still':'')+'" viewBox="'+[-pad,Math.min(y,-3)-pad,wide+26+w+2*pad,Math.max(h,103)+22+2*pad].map(v=>v.toFixed(1)).join(' ')+'" role="img" aria-label="'+stats[k].name+', and the line that draws it">'+
+  '<path class="finished" transform="translate('+(-left).toFixed(1)+' 0)" d="'+all.map(route).join('')+'"/><path class="route" d="'+d+'"/>'+
+  moving+still+'<circle class="start" cx="'+sx.toFixed(1)+'" cy="'+sy+'" r="5.5"/>'+
+  '<text x="'+(wide/2).toFixed(1)+'" y="118">Soldier</text><text x="'+(wide+26+w/2).toFixed(1)+'" y="118">Draw this</text></svg>'
+}
+// The same example standing still, for the small pictures and the empty paper.
+function lineExample(c,k,x,y,w,h,col,width){
+ const b=lineBounds(k),scale=Math.min(w/b.w,h/b.h),line=lineSample(k)
+ c.save()
+ c.translate(x+(w-b.w*scale)/2,y+(h-b.h*scale)/2);c.scale(scale,scale);c.translate(-b.x,-b.y)
+ path(c,line,null,col,width/scale)
+ c.setLineDash([])
+ oval(c,...line[0],width*1.1/scale,width*1.1/scale,startColor)
+ c.restore()
+}
+function lineMiniature(canvas,k){
+ const c=surface(canvas,120,144),lines=finishedLines(k),points=lines.flat()
+ const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys)
+ const w=Math.max(...xs)-x,h=Math.max(...ys)-y,scale=Math.min(100/w,116/h)
+ c.save()
+ c.translate(60-w*scale/2,72-h*scale/2);c.scale(scale,scale);c.translate(-x,-y)
+ for(const s of lines)path(c,s,null,ink,5/scale)
+ c.restore()
+}
+function puppet(c,rig,x,y,height,color,walk=0,hit=0,flip=1,team=null,width=team?.058:.049){
  c.save()
  c.translate(x,y)
  const scale=height/rig.height
@@ -1289,7 +1980,7 @@ function puppet(c,rig,x,y,height,color,walk=0,hit=0,flip=1,team=null){
  if(rig.lines){
   c.rotate(hit*.18+walk*.055)
   c.translate(-rig.center,-rig.bottom-Math.abs(walk)*rig.height*.07)
-  for(const line of rig.lines)path(c,line,null,color,rig.height*.05)
+  for(const line of rig.lines)path(c,line,null,color,rig.height*Math.max(width,.05))
   if(team)oval(c,rig.center,rig.bottom-rig.height*1.06,rig.height*.06,rig.height*.03,team)
   c.restore()
   return
@@ -1297,7 +1988,7 @@ function puppet(c,rig,x,y,height,color,walk=0,hit=0,flip=1,team=null){
  const [hx,hy]=rig.hip
  c.translate(-hx,-Math.max(hy,...rig.legs.flat().map(p=>p[1]))-Math.abs(walk)*rig.height*.022)
  function draw(line,col=color,fill=null){
-  path(c,line,fill,col,rig.height*(team?.058:.049))
+  path(c,line,fill,col,rig.height*width)
  }
  function pivot(p,a){
   c.translate(...p);c.rotate(a);c.translate(-p[0],-p[1])
@@ -1385,7 +2076,7 @@ function skirmish(c,time){
 }
 </script><script>// Original Web Audio score and effects. Unlock on a gesture, including guest play.
 const soundtrack=(()=>{
- let ctx,master,noise,enabled=true,beat=0,next=0,lastHit=-1,lastBow=-1,lastCry=-5
+ let ctx,master,bed,out,noise,enabled=true,beat=0,next=0,lastHit=-1,lastBow=-1,lastCry=-5
  let lastStrike=-1,lastArrow=-1
  function unlock(){
   if(!enabled||!window.AudioContext)return
@@ -1393,6 +2084,9 @@ const soundtrack=(()=>{
    try{ctx=new AudioContext()}catch{return}
    master=ctx.createGain()
    master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination)
+   // Music and battle go through bed, which steps back while a cue plays.
+   bed=out=ctx.createGain()
+   bed.connect(master)
    noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
    const samples=noise.getChannelData(0)
    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
@@ -1409,7 +2103,7 @@ const soundtrack=(()=>{
   const envelope=ctx.createGain(),g=envelope.gain
   g.setValueAtTime(0,t);g.linearRampToValueAtTime(level,t+attack)
   g.exponentialRampToValueAtTime(.0001,t+d)
-  source.connect(envelope).connect(master)
+  source.connect(envelope).connect(out)
  }
  function note(t,hz,d,level,type='triangle',end=hz){
   const o=ctx.createOscillator()
@@ -1440,6 +2134,14 @@ const soundtrack=(()=>{
    o.start(t);o.stop(t+d)
   }
   rush(lastCry,900,2400,.62,.09)
+ }
+ // A short sound that the player should notice, whatever else is going on.
+ function cue(play){
+  if(!audible())return
+  const t=ctx.currentTime,g=bed.gain
+  g.cancelScheduledValues(t)
+  g.setTargetAtTime(.25,t,.02);g.setTargetAtTime(1,t+.6,.15)
+  out=master;play({note,rush},t);out=bed
  }
  const tune=[0,7,12,10,7,3,7,10,0,7,12,15,14,10,7,3]
  const roots=[146.83,116.54,130.81,110]
@@ -1501,7 +2203,7 @@ const soundtrack=(()=>{
   const end=winner===0?[0,4,7,12]:winner===1?[7,3,0,-5]:[0,7,0]
   end.forEach((n,i)=>note(now+(broken?.92:0)+i*.15,293.66*2**(n/12),.72,.095))
  }
- return {update,rally,finish,
+ return {update,rally,finish,cue,
   reset(){beat=next=0;lastStrike=lastArrow=-1;lastCry=-5},
   toggle(){enabled=!enabled;unlock();volume();return enabled},
   beep(hz){if(audible())note(ctx.currentTime,hz,.11,.045,'sine')}
@@ -1522,7 +2224,6 @@ const icons={
  clear:'M3 6H21M9 5V3H15V5M5 7L6 21H18L19 7M10 10V17M14 10V17',
  check:'M4 12L10 18L21 6',
  swords:'M3 3L7 4L19 16L16 19L4 7ZM14 21L21 14M18 18L22 22M3 21L10 14M3 14L10 21M14 7L17 4L21 3L20 7L17 10',
- back:'M12 5L5 12L12 19M20 5L13 12L20 19',
  sound:'M3 9H7L13 4V20L7 15H3ZM17 8Q21 12 17 16M20 4Q27 12 20 20',
  mute:'M3 9H7L13 4V20L7 15H3ZM17 9L23 15M17 15L23 9'
 }
@@ -1536,13 +2237,6 @@ $('sound').onclick=()=>{
  $('sound').setAttribute('aria-pressed',on)
  beep()
 }
-function requiredTroops(f){
- return f.requires.map(([k,n])=>n+' '+(n===1?stats[k].name:['Stickmen','Spearmen','Swordsmen','Shieldmaids','Archers','Legionaries','Hoplites'][k])).join(' + ')
-}
-function formationGuide(){
- return '<div class="formationGuide">'+formations.map(f=>'<p><b>'+(f.title||f.name)+'</b> · '+(f.requires?requiredTroops(f):f.tip)+'<br>'+f.description+'</p>').join('')+'</div><p>Special formations return to Line if too few required soldiers survive.</p>'
-}
-$('formationTip').onclick=()=>modal('<h2>Army formations</h2>'+formationGuide(),[['Resume',()=>{},'blue']])
 function modal(html,actions,locked=false){
  const box=$('dialogBody')
  box.innerHTML=html
@@ -1555,9 +2249,10 @@ function modal(html,actions,locked=false){
   box.append(b)
  }
  if(!dialog.open)dialog.showModal()
+ window.helpScenes?.mount(box)
 }
 $('close').onclick=()=>dialog.close()
-$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body, two arms and two legs. Rough lines are fine. For a Legionary or Hoplite, add a shield opposite a sword or spear. Open Tactics in battle for special formations. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>The AI matches your starting army size and recruits one soldier each time you do. Easy repeats a lineup. Normal counters your troops. Hard also switches formations. Expert adapts its recruits and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
+$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>'+lineRule+' Tap a soldier in the guide to watch it being drawn. Several lines work too. Rough lines are fine. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. Your army charges by itself. The soldiers you send decide its formation.</p><p>The AI matches your starting army size and recruits one soldier each time you do. It builds towards a combination or another plan. Easy keeps one plan, Normal changes it when your army beats it, Hard judges better, and Expert checks most often and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
@@ -1590,19 +2285,16 @@ function miniature(canvas,rig,col=ink){
  const c=surface(canvas,120,144)
  puppet(c,rig,56,128,110,col)
 }
-function details(k,title){
+function details(k,title,picture='<canvas id="preview"></canvas>'){
  const s=stats[k]
- return '<h2>'+title+'</h2><canvas id="preview"></canvas><p>'+s.hint+'</p><p>Strong against '+counters[k].map(i=>stats[i].name).join(' and ')+'.</p><div class="details">'+
+ return '<h2>'+title+'</h2>'+picture+'<p>'+(picture.startsWith('<svg')?'<b>Several lines</b> · ':'')+s.hint+'</p><p>Strong against '+counters[k].map(i=>stats[i].name).join(' and ')+'.</p><div class="details">'+
  [['Health',s.hp],['Damage',s.hit],['Attack',s.interval+'s'],['Range',s.range],['Speed',s.speed],['AI pace','1 for 1']].map(([l,v])=>'<span><b>'+v+'</b>'+l+'</span>').join('')+'</div>'
 }
 stats.forEach((s,k)=>{
  const btn=document.createElement('button')
  btn.innerHTML='<canvas></canvas>'+s.name
- miniature(btn.firstChild,models[k])
- btn.onclick=()=>{
-  modal(details(k,s.name),[['Got it',()=>{},'blue']])
-  miniature($('preview'),models[k])
- }
+ lineMiniature(btn.firstChild,k)
+ btn.onclick=()=>modal(details(k,s.name,lineFigure(k)+'<p>'+lineSteps[k]+'</p>'),[['Got it',()=>{},'blue']])
  $('guide').append(btn)
 })
 for(let [name,col] of [['Black',ink],['Blue',blue],['Red',red],['Green','#2c9e67']]){
@@ -1627,7 +2319,7 @@ function paint(){
  for(let [i,b] of [...$('colors').children].entries())b.setAttribute('aria-pressed',[ink,blue,red,'#2c9e67'][i]===color)
  if(!strokes.length){
   c.setLineDash([8,8]);c.globalAlpha=.42
-  puppet(c,models[0],w*.47,h*.84,Math.min(w*.64,h*.7),'#7890ac')
+  lineExample(c,0,w*.18,h*.16,w*.64,h*.68,'#7890ac',5)
  }
  c.translate(w/2,h/2);c.scale(scale,scale)
  for(const s of strokes)path(c,s,null,color,5)
@@ -1812,15 +2504,7 @@ $('start').onclick=()=>{
  if(editing>=0||strokes.length)modal('<h2>Unsaved drawing</h2><p>Only soldiers in your army will fight. Your current sketch will still be here after battle.</p>',[['Start with saved army',start,'gold'],['Keep drawing',()=>{}]])
  else start()
 }
-// Miniature ranks face the enemy castle, just like the player's army.
-const ranksByForm=[
- [[10,3],[10,9],[10,15],[10,21]],
- [[8,4],[8,12],[8,20],[16,4],[16,12],[16,20]],
- [[5,3],[12,7],[19,12],[12,17],[5,21]],
- [[3,12],[9,12],[15,12],[21,12]],
-]
 // Each slot stores troop type, lane and depth behind the front rank.
-// The tactical diagrams use the same positions as the battlefield.
 const layouts={
  Phalanx:[[3,1,0],[3,3,0],[1,.5,.85],[1,2,.85],[1,3.5,.85]],
  Square:[[3,1,0],[3,3,0],[2,1,1.65],[2,3,1.65]],
@@ -1830,48 +2514,34 @@ const layouts={
  ShieldWall:[[3,1,0],[3,3,0],[6,1,1],[6,3,1]],
  Hollow:[[6,2,0],[6,2,2],[5,.35,1],[5,3.65,1],[4,2,1]]
 }
-function chooseForm(i){
- if(!canForm(battle.units,0,i))return
- if(dialog.open)dialog.close()
- if(window.duel?.active)window.duel.form(i)
- else battle.form(i)
- beep(420+i*60);hud()
+// Gold is the color of the formation: the soldiers that get its numbers glow in it,
+// and so do the numbers. What counts for the whole army is plain.
+const gold='#ffbf1f'
+const shortTitle=f=>(f.title||f.name).replace(/^(Greek|Roman Infantry) | \(.*/g,'')
+// The outside server of a two-player match still gives every number to the whole army.
+const armyRules=()=>!!window.duel?.active
+// The army's formation, to read at a glance. Nothing here can be pressed.
+let shownFormation
+function showFormation(index){
+ const key=index+' '+armyRules()+preparing
+ if(shownFormation===key)return
+ shownFormation=key
+ const changed=$('tacticName').textContent,f=formations[index]
+ $('tacticName').textContent=shortTitle(f)
+ $('tacticEffect').replaceChildren(...(index?formationEffects(index):[{text:'Everyone charges',army:true,good:true}]).map(e=>{
+  const el=document.createElement('span'),army=e.army||armyRules()
+  el.textContent=army&&!e.army?'Army '+e.text.toLowerCase():e.text
+  el.className=(army&&f.requires||!index?'':'member')+(e.good?'':' worse')
+  return el
+ }))
+ if(changed&&!reducedMotion.matches)$('tactic').animate([{background:'#ffda54'},{background:'#ffda5400'}],{duration:1600})
 }
-function rankIcon(points){
- return '<svg viewBox="0 0 24 24" aria-hidden="true">'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="2.2"/>').join('')+'</svg>'
-}
-const formButtons=formations.map((f,i)=>{
- const btn=document.createElement('button')
- btn.id='form'+f.name
- btn.title=f.description
- btn.onclick=()=>chooseForm(i)
- if(!f.requires){
-  btn.innerHTML=rankIcon(ranksByForm[i])+f.name
-  $('formations').append(btn)
- }else{
-  const dots=layouts[f.name].map(([,lane,depth])=>[20-depth*8,3+lane*4.5])
-  btn.innerHTML=rankIcon(dots)+'<span><b>'+(f.title||f.name)+'</b><small></small><span>'+f.description+'</span></span>'
- }
- return btn
-})
-const tacticsButton=document.createElement('button')
-tacticsButton.id='tacticsMenu'
-tacticsButton.innerHTML='Tactics <small></small>'
-tacticsButton.onclick=()=>{
- modal('<h2>Special formations</h2><div id="tacticList"></div><p>Lose a required soldier and your army returns to Line.</p>',[['Resume',()=>{},'blue']])
- const list=$('tacticList')
- formButtons.slice(4).sort((a,b)=>Number(a.disabled)-Number(b.disabled)).forEach(btn=>list.append(btn))
- dialog.scrollTop=0
-}
-$('formations').append(tacticsButton)
-for(const id of ['charge','retreat'])$(id).onclick=()=>{if(window.duel?.active)window.duel.order(id);else battle.order(id);if(id==='charge')soundtrack.rally();else beep(330);hud()}
 function hud(){
  const b=battle,prep=b.frame<1800
  if(prep)soundtrack.update(b)
  const seconds=Math.ceil(((prep?1800:12600)-b.frame)/60)
  const clock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
  if(prep){
-  $('charge').disabled=$('retreat').disabled=true
   $('prepClock').textContent=clock
   $('numbers').textContent='You '+b.count[0]+'   ·   Enemy '+b.count[1]
   return
@@ -1893,50 +2563,26 @@ function hud(){
   el.querySelector('meter').value=b.hp[i]
   el.querySelector('small').hidden=b.hp[i]>=500||b.winner!==undefined
  })
- for(const id of ['charge','retreat']){
-  $(id).disabled=prep||b.winner!==undefined
-  $(id).setAttribute('aria-pressed',b.mode===id)
- }
- const current=b.formation[0]
- let available=0
- for(const [i,f] of formations.entries()){
-  const btn=formButtons[i]
-  if(btn.getAttribute('aria-pressed')!==String(i===current))btn.setAttribute('aria-pressed',i===current)
-  if(!f.requires)continue
-  const needs=formationNeeds(b.units,0,i)
-  const ready=needs.every(r=>r.have>=r.need)
-  if(ready)available++
-  const progress=needs.map(r=>stats[r.kind].name+' '+Math.min(r.have,r.need)+'/'+r.need).join(' · ')
-  if(btn.dataset.progress===progress)continue
-  btn.dataset.progress=progress
-  btn.disabled=!ready
-  btn.querySelector('small').textContent=(ready?'Ready · ':'')+progress
- }
- if(tacticsButton.dataset.count!==String(available)){
-  tacticsButton.dataset.count=available
-  tacticsButton.querySelector('small').textContent=available+'/'+(formations.length-4)
- }
- if(tacticsButton.dataset.current!==String(current)){
-  tacticsButton.dataset.current=current
-  tacticsButton.setAttribute('aria-pressed',current>=4)
-  $('formationTip').textContent=formations[current].tip
-  $('formationTip').title=formations[current].description
- }
+ showFormation(b.formation[0])
  const allies=b.units.filter(u=>!u.side).length
- const action=b.mode==='hold'?'Tap Charge to attack':b.mode==='charge'?'Charging':'Regrouping'
- const status='<span>'+action+' · </span>You '+allies+' · Enemy '+(b.units.length-allies)
+ const status='You '+allies+' · Enemy '+(b.units.length-allies)
  if($('next').innerHTML!==status)$('next').innerHTML=status
 }
 function drawBattle(){
  soundtrack.update(battle)
- const c=field,w=c.canvas.clientWidth,h=c.canvas.clientHeight,b=battle
+ paintBattle(field,battle)
+}
+// The help paints its own small battles with this too. They are larger on their
+// canvas (zoom), and soldiers walk to a new place in the ranks (ease).
+function paintBattle(c,b){
+ const w=c.canvas.clientWidth,h=c.canvas.clientHeight,zoom=b.zoom||1
  c.clearRect(0,0,w,h)
  for(let side=0;side<2;side++){
   castle(c,w*(side?.915:.085),h*(w<h?.556:.63),Math.min(w/950,h/500),side,b.hp[side]===0?b.fall||0:0)
  }
- const size=Math.min(w/11,h*.089)
+ const size=Math.min(w/11,h*.089*zoom)
  const X=x=>w*(.132+.736*x/16)
- const spacing=Math.min(h*.087,size*1.32)
+ const spacing=Math.min(h*.087*zoom,size*1.32)
  const Y=(l,side)=>h*(w<h?.552:.61)+(l-2)*spacing*([1,.78,1,.54][b.formation[side]]??.94)
  const now=performance.now(),effects=[]
  const positions=new Map()
@@ -1949,6 +2595,11 @@ function drawBattle(){
    if(soldier)slots.set(soldier,{lane,depth})
   }
  }
+ // The player's soldiers that make up the formation glow, brightest when it forms.
+ const formed=b.formation[0],figures=[]
+ if(b.glow?.formation!==formed)b.glow={formation:formed,since:now}
+ const burst=Math.max(0,1-(now-b.glow.since)/900)
+ const members=formed&&(kind=>inFormation(formed,kind))
  const ranks=[new Map(),new Map()]
  for(let u of b.units.slice().sort((a,b)=>a.lane-b.lane||a.side-b.side||(a.side?1:-1)*(a.x-b.x))){
   // Stagger soldiers sharing a lane without changing their combat distance.
@@ -1957,7 +2608,11 @@ function drawBattle(){
   const form=b.formation[u.side]
   const slot=slots.get(u),lane=slot?.lane??u.lane
   const offset=slot?slot.depth:form===2?Math.abs(u.lane-2)*.47:form===3?u.lane*.48:form===4?(u.kind===3?0:.72):form===5?(u.lane===0||u.lane===4?0:1.05):0
-  const row=ranks[u.side],last=row.get(lane),base=X(u.displayX)+(u.side?1:-1)*offset*size
+  if(b.ease){
+   u.rankLane=lane;u.rankDepth=offset
+   u.seenLane??=lane;u.seenDepth??=offset
+  }
+  const row=ranks[u.side],last=row.get(lane),base=X(u.displayX)+(u.side?1:-1)*(b.ease?u.seenDepth:offset)*size
   let x=base
   if(last!==undefined&&Math.abs(last-base)<size*.76)x=last+(u.side?1:-1)*size*.76
   x=Math.max(size*.4,Math.min(w-size*.4,x))
@@ -1973,8 +2628,15 @@ function drawBattle(){
   const motion=reducedMotion.matches?0:1
   // The lunge and knockback are visual only. Never move a unit's hitbox.
   x+=face*size*((ranged?.04:.18)*thrust-.21*recoil)*motion
-  const y=Y(lane,u.side)-size*.055*recoil*motion
+  const y=Y(b.ease?u.seenLane:lane,u.side)-size*.055*recoil*motion
   positions.set(u,[x,y-size*.52])
+  // The glow lies under all soldiers, so that it never covers one of them.
+  if(members&&!u.side&&members(u.kind)){
+   const wide=.2+.3*burst*motion
+   oval(c,x,y,size*.5,size*.15,gold,'#7a4b00',1)
+   puppet(c,u.rig||models[u.kind],x,y,size,gold,gait*motion,swing,face,null,wide)
+  }
+  figures.push(()=>{
   oval(c,x,y,size*.4,size*.08,'#24333330')
   puppet(c,u.rig||models[u.kind],x,y,size,impact?'#ff7537':u.color||ink,gait*motion,swing,face,col)
   if(ranged&&attack<.4){
@@ -1987,10 +2649,12 @@ function drawBattle(){
    effects.push([tx,ty,size,attack-(ranged?.4:.16)])
   }
   if(motion&&hurt<.22)effects.push([x-face*size*.25,y-size*.57,size,hurt])
-  if(u.hp===stats[u.kind].hp)continue
+  if(u.hp===stats[u.kind].hp)return
   c.fillStyle=ink;c.fillRect(x-size*.26,y-size*1.16,size*.52,5)
   c.fillStyle=col;c.fillRect(x-size*.26+1,y-size*1.16+1,(size*.52-2)*u.hp/stats[u.kind].hp,3)
+  })
  }
+ for(const draw of figures)draw()
  for(const effect of effects)sparks(c,...effect)
  const scale=Math.min(w/950,h/500)
  for(const {target,side,start,seenAt} of b.arrows){
@@ -2111,7 +2775,7 @@ class EconomyBattle extends BaseBattle{
  }
 }
 if(typeof module!=='undefined')module.exports={EconomyBattle,prices,upgrades}
-</script><script src="../recorder.js"></script><script>;(()=>{
+</script><script src="../recorder.js"></script><script src="../guide.js"></script><script src="../verdict.js"></script><script>;(()=>{
  const shop=document.createElement('section')
  shop.id='shop'
  shop.innerHTML=`<div id="treasury"><div><h2>Ink Siege <em>Gold</em></h2><span>Click a soldier to recruit</span></div><div id="balance"><b id="gold"></b><span id="income"></span></div></div>
@@ -2126,7 +2790,7 @@ if(typeof module!=='undefined')module.exports={EconomyBattle,prices,upgrades}
   card.onclick=()=>{
    if(!battle.buy(0,k))return
    receipt(s.name+' joined · −'+prices[k]+' gold')
-   beep(610);hud()
+   window.verdict?.cue(k);hud()
   }
   $('market').append(card)
   return card
@@ -2163,7 +2827,7 @@ if(typeof module!=='undefined')module.exports={EconomyBattle,prices,upgrades}
   restart(level)
   requestAnimationFrame(tick)
  }
- $('help').onclick=()=>modal('<h2>Ink Siege Gold</h2>'+(window.recorder?'<p>'+window.recorder.notice+'</p>':'')+'<p>Buy troops to destroy the red castle. Each click spends the listed gold and sends one soldier. Charge is automatic. Retreat brings your army home.</p><p>Both sides start with 180 gold and earn 12 per second. Each mine upgrade adds 4 per second. The AI pays the same prices from its own treasury.</p><p>Both castles heal 50 HP each second. Lead on health after three minutes or destroy the enemy castle first.</p><p>Restart on another difficulty</p>',
+ $('help').onclick=()=>modal('<h2>Ink Siege Gold</h2>'+(window.recorder?'<p>'+window.recorder.notice+'</p>':'')+'<p>Buy troops to destroy the red castle. Each click spends the listed gold and sends one soldier. Your army charges by itself. Near the red castle it switches to Wedge.</p><p>Both sides start with 180 gold and earn 12 per second. Each mine upgrade adds 4 per second. The AI pays the same prices from its own treasury.</p><p>The AI buys towards a combination or another plan. Easy keeps one plan. The others change it when your army has the better of it, and harder ones judge better.</p><p>Both castles heal 50 HP each second. Lead on health after three minutes or destroy the enemy castle first.</p>'+'<p>The soldiers you send decide the formation. Those that make it up glow in gold and get its attack, armor and reach. Speed counts for the whole army. Armor +40% means 40% less damage taken.</p><div id="combos"></div><p>Restart on another difficulty</p>',
   [['Resume',()=>{},'blue'],...Object.keys(difficulties).map(level=>[level,()=>restart(level)])])
  function restart(level){
   // The existing animation loop continues with the fresh battle.

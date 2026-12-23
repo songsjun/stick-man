@@ -2,9 +2,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 
 const base = process.env.API || 'http://localhost:8787'
-const origin = 'https://toktokfly.github.io'
+// Every page in ALLOWED_ORIGINS. The other tests call from the first one.
+const origins = ['https://stickman.kapy.bar', 'https://stick-man.filda.workers.dev', 'https://toktokfly.github.io', 'https://stick-man-fork.filda.workers.dev']
+const [origin] = origins
 const wrangler = (process.env.WRANGLER || 'npx wrangler@4').split(' ')
 // The rate limits count per address, so each test pretends to be a new visitor.
 // Cloudflare overwrites this header in production. Only the local server believes it.
@@ -14,7 +17,7 @@ const visit = () => net + ++visitors
 
 function sql(command) {
   const [run, ...args] = [...wrangler, 'd1', 'execute', 'stickman', '--local', '--json', '--command', command]
-  const out = execFileSync(run, args, { cwd: new URL('..', import.meta.url), stdio: ['ignore', 'pipe', 'ignore'] })
+  const out = execFileSync(run, args, { cwd: new URL('../..', import.meta.url), stdio: ['ignore', 'pipe', 'ignore'] })
   return JSON.parse(out)[0].results
 }
 async function call(ip, method, path, { token, body, headers } = {}) {
@@ -133,14 +136,28 @@ test('refuses malformed reports', async () => {
 
 test('only listed pages may call it from a browser', async () => {
   const ip = visit()
-  const other = await call(ip, 'POST', '/v1/players', { headers: { Origin: 'https://example.com' } })
-  assert.equal(other.status, 403)
-  assert.equal(other.headers.get('Access-Control-Allow-Origin'), null)
-  const preflight = await call(ip, 'OPTIONS', '/v1/players')
-  assert.equal(preflight.status, 204)
-  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), origin)
-  // Errors need the header too, or the page cannot read why it was refused.
-  assert.equal((await put(ip, 'x', solo)).headers.get('Access-Control-Allow-Origin'), origin)
+  // Unrelated, not https, and only looking like a listed page.
+  for (const Origin of ['https://example.com', 'http://stickman.kapy.bar', 'https://stickman.kapy.bar.example.com']) {
+    const other = await call(ip, 'POST', '/v1/players', { headers: { Origin } })
+    assert.equal(other.status, 403, Origin)
+    assert.equal(other.headers.get('Access-Control-Allow-Origin'), null, Origin)
+  }
+  for (const Origin of origins) {
+    const from = visit(), headers = { Origin }
+    const allowed = response => assert.equal(response.headers.get('Access-Control-Allow-Origin'), Origin)
+    const preflight = await call(from, 'OPTIONS', '/v1/players', { headers })
+    assert.equal(preflight.status, 204, Origin)
+    allowed(preflight)
+    const joined = await call(from, 'POST', '/v1/players', { headers })
+    allowed(joined)
+    const id = crypto.randomUUID()
+    const stored = await put(from, joined.body.token, { ...solo, site: 'elsewhere' }, id, headers)
+    assert.equal(stored.status, 201, Origin)
+    assert.equal(sql(`SELECT site FROM reports WHERE id = '${id}'`)[0].site, new URL(Origin).host)
+    allowed(stored)
+    // Errors need the header too, or the page cannot read why it was refused.
+    allowed(await put(from, 'x', solo, undefined, headers))
+  }
 })
 
 test('limits new players and requests per address', async () => {
@@ -170,4 +187,50 @@ test('the daily job clears only old addresses', async () => {
 
 test('unknown paths are 404', async () => {
   assert.equal((await call(visit(), 'GET', '/v1/nothing')).status, 404)
+})
+
+test('the same address serves the game, but not the files behind it', async () => {
+  const file = path => readFileSync(new URL('../..' + path, import.meta.url), 'utf8')
+  const pages = { '/': '/index.html', '/economy/': '/economy/index.html', '/recorder.js': '/recorder.js' }
+  for (const [path, source] of Object.entries(pages)) {
+    const response = await fetch(base + path)
+    assert.equal(response.status, 200, path)
+    assert.ok(await response.text() === file(source), path)
+  }
+  const hidden = [
+    '/wrangler.jsonc', '/.assetsignore', '/.gitignore', '/.git/config', '/.wrangler/', '/server/README.md',
+    '/server/src/index.js', '/server/migrations/0001_init.sql', '/server/test/api.test.mjs', '/nothing'
+  ]
+  for (const path of hidden) assert.equal((await fetch(base + path)).status, 404, path)
+})
+
+const drill = more => ({
+  id: crypto.randomUUID(), meant: 4, read: 4, uncertain: false, error: null, tries: 1, ms: 2400, guide: true,
+  pen: 'touch', view: [402, 690], reader: '0123456789abcdef', lines: [[[0, 0], [5, 9]]], ago: 1000, ...more
+})
+const practise = (ip, token, drawings) => call(ip, 'POST', '/v1/practice', { token, body: { drawings } })
+
+test('stores practice apart from matches, without address or place', async () => {
+  const ip = visit(), token = await join(ip)
+  const some = [drill(), drill({ read: 2 }), drill({ read: -1, error: 'Not clear yet.', ms: null, tries: 3, guide: false })]
+  const matches = sql('SELECT COUNT(*) AS n FROM matches')[0].n
+  assert.deepEqual((await practise(ip, token, some)).body, { saved: 3 })
+  // The same batch again changes nothing.
+  assert.deepEqual((await practise(ip, token, some)).body, { saved: 0 })
+  const rows = some.map(d => sql(`SELECT * FROM practice WHERE id = '${d.id}'`)[0])
+  assert.deepEqual(rows.map(r => [r.meant, r.read, r.tries, r.ms, r.guide]), [[4, 4, 1, 2400, 1], [4, 2, 1, 2400, 1], [4, -1, 3, null, 0]])
+  assert.deepEqual(JSON.parse(rows[0].lines), some[0].lines)
+  assert.equal(rows[0].site, 'stickman.kapy.bar')
+  assert.ok(Math.abs(rows[0].received_at - rows[0].drawn_at - 1000) < 50)
+  assert.ok(!Object.keys(rows[0]).some(name => /ip|city|country|region|itude/.test(name)))
+  assert.equal(sql('SELECT COUNT(*) AS n FROM matches')[0].n, matches)
+})
+
+test('refuses malformed practice', async () => {
+  const ip = visit(), token = await join(ip)
+  assert.equal((await practise(ip, 'x'.repeat(43), [drill()])).status, 401)
+  const bad = [[], [drill({ meant: 7 })], [drill({ id: 'x' })], [drill({ lines: [] })], [drill({ lines: [[[0, '1']]] })],
+    [drill({ reader: null })], [drill({ lines: [Array.from({ length: 4000 }, () => [100, 100])] })],
+    Array.from({ length: 51 }, () => drill()), [drill(), drill({ read: 9 })]]
+  for (const drawings of bad) assert.equal((await practise(ip, token, drawings)).status, 400)
 })
