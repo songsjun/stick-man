@@ -137,17 +137,24 @@ async function createRoom(env, data) {
 
 // What the room of a duel remembers. proof is the key of the reporting player's
 // seat there. It is checked and never stored.
-async function playedIn(env, { room, seat, proof }) {
-  if (!UUID.test(proof)) return null
+async function playedIn(env, player, { mode, ended, endedAgo, room, seat, proof }) {
+  if (mode !== 'duel' || ended !== 'finished' || !UUID.test(proof)) return null
   const [code, round] = room.split(':')
-  return env.ROOMS.getByName(code).result(Number(round), seat, proof)
+  try {
+    return await env.ROOMS.getByName(code).result(Number(round), seat, proof, player)
+  } catch (error) {
+    console.error(error)
+    // The page sends the report again later, but a broken room does not hold it up for long.
+    if (endedAgo < 60 * 60 * 1000) throw new Refusal(503, 'Room unavailable')
+    return null
+  }
 }
 
 async function enterRoom(request, env, code) {
   if (!UUID.test(new URL(request.url).searchParams.get('key'))) throw new Refusal(400, 'Invalid key')
   // Also keeps anyone from trying codes until one fits.
   const { success } = await env.ROOM_VISITS.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' })
-  return success ? env.ROOMS.getByName(code).fetch(request) : refuse('Too many tries. Wait a minute and try again.')
+  return success ? env.ROOMS.getByName(code).fetch(request) : refuse('Too many tries. Wait a minute and try again.', true)
 }
 
 async function limit(limiter, key) {
@@ -280,6 +287,7 @@ async function saveName(db, player, data) {
 }
 
 async function saveReport(env, player, id, r, v) {
+  const played = await playedIn(env, player, r)
   const db = env.DB
   const now = Date.now()
   const ruleset = await hash(r.params)
@@ -317,7 +325,7 @@ async function saveReport(env, player, id, r, v) {
   if (saved.meta.changes) {
     // A match is worth keeping even when the boards are out of order.
     try {
-      const kills = r.mode === 'duel' ? duelKills(r, await playedIn(env, r)) : countKills(r)
+      const kills = r.mode === 'duel' ? duelKills(r, played) : countKills(r)
       if (kills !== null) await saveScore(db, id, r, v, player, kills, endedAt, env)
       if (r.mode === 'duel' && r.ended === 'finished') await settleDuel(db, id)
     } catch (error) {

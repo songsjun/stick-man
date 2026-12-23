@@ -317,7 +317,7 @@ test('only a destroyed castle and numbers that fit together count', async () => 
 // One round in a real room, up to a castle that falls. The host wins.
 async function duelled() {
   const a = await open(), b = await enter(a.code)
-  await until(() => a.at.ready.length === 2 && b.at, 'two players')
+  await until(() => a.at?.ready.length === 2 && b.at, 'two players')
   for (const p of [a, b]) p.send({ type: 'ready', round: 0 })
   await until(() => a.at.round === 1 && b.at.round === 1, 'a battle')
   for (let i = 1; i <= 5; i++) a.recruit(2, i)
@@ -345,10 +345,10 @@ test('a duel counts once both players report what their room saw', async () => {
 
 test('a duel that the room did not see that way does not count', async () => {
   clearBoards()
-  const { report, a, b } = await duelled()
-  const tried = async (mine, theirs = {}, token) => {
-    // Another report of the same round never joins the pair of an earlier one.
-    const x = await play(null, report(a, mine)), y = await play(null, report(b, theirs), { token: token && x.token })
+  const { report, a, b } = await duelled(), ta = await join(visit()), tb = await join(visit())
+  const tried = async (mine, theirs = {}, winner = ta, loser = tb) => {
+    // Without the reports of the last try, which would take the seats of the match.
+    const x = await play(null, report(a, mine), { token: winner }), y = await play(null, report(b, theirs), { token: loser })
     const { counted } = await x.at()
     sql(`DELETE FROM reports WHERE id IN ('${x.id}', '${y.id}')`)
     return counted
@@ -360,7 +360,8 @@ test('a duel that the room did not see that way does not count', async () => {
   assert.equal(await tried({ recruits: [5, 40] }, { recruits: [5, 40] }), false)
   assert.equal(await tried({ room: a.code + ':2' }, { room: a.code + ':2' }), false)
   assert.equal(await tried({}, { ended: 'abandoned', winner: null }), false)
-  assert.equal(await tried({}, {}, true), false) // one browser on both sides
+  assert.equal(await tried({}, {}, ta, ta), false) // one browser on both sides
+  assert.equal(await tried({}, {}, await join(visit())), false) // a second account for the same win
   assert.equal(await tried({}), true)
 })
 

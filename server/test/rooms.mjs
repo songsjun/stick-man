@@ -37,7 +37,7 @@ export async function enter(code, key = crypto.randomUUID(), ip = visit()) {
   socket.onmessage = ({ data }) => {
     const m = JSON.parse(data)
     player.seen.push(m)
-    if (m.closed) player.closed = m.closed
+    if (m.closed || m.busy) player.closed = m.closed ?? m.busy
     else if (m.code) player.at = m
   }
   socket.onclose = e => { player.ended = e.code }

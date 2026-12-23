@@ -38,10 +38,15 @@ async function army(p,kinds,gap){
   await sleep(gap)
  }
 }
+async function probe(){
+ const key=crypto.randomUUID(),r=await fetch('/v1/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key})}),m=await r.json();log('create '+r.status+' '+JSON.stringify(m))
+ const ws=new WebSocket(location.origin.replace('http','ws')+'/v1/rooms/'+m.code+'?key='+key);ws.onmessage=e=>{log('ws says '+e.data);ws.send('{"type":"leave"}')};ws.onopen=()=>log('ws open');ws.onerror=()=>log('ws error');ws.onclose=e=>log('ws close '+e.code+' '+e.reason)
+}
 async function run(){
+ if(q.has('probe'))return probe()
  const job=q.get('do')||'castle',a=await player('a');window.A=a
  await sleep(1000);await a.click('Multiplayer');await a.click('Create room')
- await until(()=>a.d.getElementById('roomCode')||a.d.getElementById('notice')?.textContent,'room')
+ await until(()=>a.d.getElementById('roomCode')||a.d.getElementById('notice')?.textContent.includes('reached'),'room')
  const code=a.d.getElementById('roomCode')?.textContent;log('room '+code+' '+a.d.getElementById('notice').textContent)
  if(!code)return
  log('a address '+a.w.location.pathname+a.w.location.search)

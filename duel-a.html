@@ -3242,11 +3242,13 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   try{room?sessionStorage.setItem(seatKey,JSON.stringify({room,key,reports})):sessionStorage.removeItem(seatKey)}catch{}
  }
  function hangUp(){
+  // A room that is still being created is not wanted any more.
+  generation++
   if(!room)return
   send({type:'leave'})
   const old=socket
   socket=null;old?.close()
-  generation++;clearTimeout(retry)
+  clearTimeout(retry)
   room=null;round=number=0;previous='';finished=wantsReady=met=askedAgain=false;own.clear();link('')
   remember()
  }
@@ -3271,7 +3273,12 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    enterRoom((await response.json()).code,mine)
   }catch{if(g===generation)error('Multiplayer can’t be reached now. Check your connection and try again.')}
  }
- const join=code=>enterRoom(code,crypto.randomUUID())
+ function join(code){
+  // Pressed twice.
+  if(room===code)return
+  hangUp()
+  enterRoom(code,crypto.randomUUID())
+ }
  function enterRoom(code,mine,known={}){
   room=code;key=mine;reports=known;tries=0
   connect()
@@ -3287,6 +3294,8 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    if(data==='pong')return
    const m=JSON.parse(data)
    if(m.closed)return over(m.closed)
+   // Too many visits from this address. A player with a seat tries again later.
+   if(m.busy)return met||view==='returning'?lost(10000):over(m.busy)
    if(m.refused){if(pending?.message.number===m.number){complete(false);error(m.refused)}return}
    if(fresh&&!met)remember()
    tries=0;met=true
@@ -3305,18 +3314,18 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    lost()
   }
  }
- function lost(){
+ function lost(wait=0){
   const old=socket
   socket=null;old?.close()
-  if(!met&&++tries>3)return over('Multiplayer can’t be reached now. Check your connection and try again.')
+  if(!met&&++tries>(view==='returning'?12:3))return over('Multiplayer can’t be reached now. Check your connection and try again.')
   if(met)tries++
   link('Connection lost. Reconnecting…')
-  retry=setTimeout(connect,Math.min(4000,250*2**tries)*(.75+Math.random()/2))
+  retry=setTimeout(connect,Math.max(wait,Math.min(4000,250*2**tries))*(.75+Math.random()/2))
  }
  // The room is gone, or this player is not in it.
  function over(text){
   if(view==='joining'||view==='multi'){hangUp();error(text);return}
-  if(finished&&!askedAgain){
+  if(finished&&!askedAgain&&!wantsReady){
    // Leave the result on the screen. Rematch then says why there is none.
    hangUp();farewell=text
    const line=$('dialogBody').querySelector('p')

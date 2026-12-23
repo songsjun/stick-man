@@ -250,7 +250,8 @@
  function watch(b,link){
   if(live&&live.battle!==b)close('abandoned')
   if(!live){
-   if(!b||b.winner!==undefined)return
+   // Somebody can come back to a duel that has just ended.
+   if(!b||b.winner!==undefined&&!link)return
    open(b,link)
   }
   const {seat,events}=live,frame=b.frame

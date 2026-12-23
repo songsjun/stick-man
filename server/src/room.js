@@ -17,7 +17,7 @@ const IDLE = 30 * MINUTE
 // Results outlive their room, because a report can arrive later. See result().
 const KEEP = 24 * 60 * MINUTE
 const TICK = 50, SEND = 150, SAVE = 5 * SECOND
-// Pages know these codes, too. Any other end of a connection means: try again.
+// Pages know these codes, too. After any other end of a connection they try again.
 const CLOSED = 4000, REPLACED = 4001
 
 export class Room extends DurableObject {
@@ -51,6 +51,9 @@ export class Room extends DurableObject {
     if (!room || room.closed) return refuse('This room is closed. Ask your friend for a new invite.')
     let side = room.seats.findIndex(s => s.key === key)
     if (side < 0) {
+      // Before the first match, a guest who is gone does not keep the seat. It may be
+      // the same guest, who went back and joined once more.
+      if (room.seats.length === 2 && !room.round && room.seats[1].away) room.seats.length = 1
       if (room.seats.length === 2) return refuse('This room already has two players.')
       side = room.seats.push(seat(key)) - 1
     }
@@ -67,10 +70,16 @@ export class Room extends DurableObject {
   }
 
   // What happened in one round, for the player with this key. Nobody can make up a
-  // score for a match that was not played here.
-  result(round, side, key) {
+  // score for a match that was not played here, and only one account can have it.
+  result(round, side, key, player) {
     if (this.room?.seats[side]?.key !== key) return null
-    return this.room.results.find(r => r.round === round) ?? null
+    const result = this.room.results.find(r => r.round === round)
+    if (!result) return null
+    if (result.claims[side] === null) {
+      result.claims[side] = player
+      this.save()
+    }
+    return result.claims[side] === player ? result : null
   }
 
   // ---- Connections ----
@@ -80,6 +89,8 @@ export class Room extends DurableObject {
   }
 
   webSocketMessage(socket, text) {
+    // Someone who was sent away can still talk until they hear about it.
+    if (socket.readyState !== WebSocket.OPEN) return
     const { room, battle } = this, mine = socket.deserializeAttachment(), { side } = mine
     const now = Date.now()
     // No hand is this fast.
@@ -186,10 +197,12 @@ export class Room extends DurableObject {
   finish() {
     const { battle, room } = this
     clearInterval(this.timer)
+    // Outside a battle, an open connection is enough to count as here.
+    for (const [side, own] of room.seats.entries()) if (this.sockets(side).length) own.away = 0
     const alive = [0, 1].map(side => battle.units.filter(u => u.side === side).length)
     room.results.push({
       round: room.round, winner: battle.winner, hp: battle.hp, recruits: battle.count, frames: battle.frame,
-      kills: [battle.count[1] - alive[1], battle.count[0] - alive[0]]
+      kills: [battle.count[1] - alive[1], battle.count[0] - alive[0]], claims: [null, null]
     })
     room.touched = Date.now()
     this.save()
@@ -279,10 +292,11 @@ const seat = key => ({ key, ready: false, taken: 0, away: 0 })
 const newBattle = () => new Battle([], null, 'Duel')
 
 // A browser cannot read why a connection was refused, so it is opened to say so.
-export function refuse(message) {
+// Someone who already has a seat tries again when the refusal is only for now.
+export function refuse(message, forNow) {
   const { 0: page, 1: socket } = new WebSocketPair()
   socket.accept()
-  socket.send(JSON.stringify({ closed: message }))
+  socket.send(JSON.stringify(forNow ? { busy: message } : { closed: message }))
   socket.close(CLOSED, 'Refused')
   return new Response(null, { status: 101, webSocket: page })
 }

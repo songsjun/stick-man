@@ -6,7 +6,7 @@ import { call, enter, open, until, visit } from './rooms.mjs'
 
 const friends = async () => {
   const a = await open(), b = await enter(a.code)
-  await until(() => a.at.ready?.length === 2 && b.at, 'both in the room')
+  await until(() => a.at?.ready.length === 2 && b.at, 'both in the room')
   return [a, b]
 }
 const fight = async () => {
@@ -97,6 +97,18 @@ test('a guest who leaves early makes place, a host closes the room', async () =>
   a.leave(); await until(() => c.closed, 'closed')
   assert.match(c.closed, /left/)
   const late = await enter(a.code); await until(() => late.ended, 'late'); assert.match(late.closed, /closed/)
+})
+
+test('a guest who went away gets the seat again, even as somebody new', async () => {
+  const [a, b] = await friends()
+  b.drop(); await until(() => a.at.away[1], 'gone')
+  const c = await enter(a.code); await until(() => c.at?.side === 1 && !a.at.away[1], 'joined again')
+  for (const p of [a, c]) p.send({ type: 'ready', round: 0 })
+  await until(() => c.at.round === 1, 'battle')
+  // Once a match has begun, the seat waits for its player.
+  c.drop(); await until(() => a.at.away[1], 'gone again')
+  const d = await enter(a.code); await until(() => d.closed, 'refused'); assert.match(d.closed, /two players/)
+  a.leave()
 })
 
 test('trying many codes is stopped', async () => {
