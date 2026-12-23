@@ -313,6 +313,9 @@
  // ---- Sharing ----
  const style=document.createElement('style')
  style.textContent=`
+ dialog:has(.share){padding:14px 16px 16px}
+ .share>p{margin:0 0 6px}
+ .share>p:empty{display:none}
  .share nav{display:flex;gap:6px}
  .share nav button{flex:1;margin:0!important;min-height:38px;font-size:16px;padding:4px}
  .share [aria-pressed=true]{background:var(--blue);color:white}
@@ -417,8 +420,7 @@
     const a=document.createElement('a')
     a.href=url;a.download=file.name;a.click()
    })
-   const pair=document.createElement('div')
-   pair.className='pair'
+   const pair=row()
    if(navigator.canShare?.({files:[file]})){
     // Only the file: some apps drop a picture that comes together with a text. The
     // picture itself shows the address.
@@ -431,9 +433,15 @@
     }))
    }else save.className='gold'
    pair.append(save)
-   actions.replaceChildren(pair,copy(),back())
+   actions.replaceChildren(pair,row(copy(),back()))
   }
-  const copy=()=>act(say('复制文字和链接','Copy text and link'),'quiet',async e=>{
+  function row(...buttons){
+   const div=document.createElement('div')
+   div.className='pair'
+   div.append(...buttons)
+   return div
+  }
+  const copy=()=>act(say('复制文字链接','Copy text'),'quiet',async e=>{
    const btn=e.currentTarget
    try{await navigator.clipboard.writeText(words(info)+' '+home);btn.textContent=say('已复制','Copied')}
    catch{btn.textContent=say('复制不了','Can’t copy')}
