@@ -2027,9 +2027,9 @@ $('sound').onclick=()=>{
  beep()
 }
 function tacticsGuide(){
- return '<h3>Your army fights by itself</h3><p>Soldiers charge when combat starts, and reinforcements follow them. You only draw. What you draw decides the formation.</p>'+
+ return '<h3>Your army fights by itself</h3><p>Soldiers charge when combat starts, and reinforcements follow them. You only draw. What you draw decides the formation.</p><div id="combos">'+
  formations.map((f,i)=>i===2||f.requires?'<p><b>'+(f.requires?f.requires.map(([k])=>stats[k].name).join(' + '):'Near the red castle')+'</b> · '+(f.title||f.name)+' · '+f.tip+'</p>':'').join('')+
- '<p>If several fit, the one with the most soldiers on the field forms. When enemies reach your own castle, the army does not switch to Wedge.</p>'+
+ '</div><p>If several fit, the one with the most soldiers on the field forms. When enemies reach your own castle, the army does not switch to Wedge.</p>'+
  '<h3>What to draw</h3><p>Against the AI, a card on the battlefield shows its next soldier. Answer with a type that is strong against it. Only the first five living soldiers of each type deal full damage. Extras deal half until a spot opens.</p>'+
  '<h3>Counters</h3>'+formations.map((f,i)=>strongAgainst[i].length?'<p><b>'+(f.title||f.name)+'</b> · beats '+strongAgainst[i].map(j=>formations[j].title||formations[j].name).join(', ')+'</p>':'').join('')+
  '<p>A formation that beats the other deals 60% more damage to troops and takes 25% less.</p>'
@@ -2071,7 +2071,7 @@ function instructions(page='Basics',leave){
  const actions=[[battle?'Resume':'Got it',()=>{},'blue']]
  if(duel&&leave)actions.push(['Leave room',leave])
  else if(battle&&!duel)actions.push(['End battle & edit army',editArmy])
- const basics='<h3>Draw and deploy</h3><p>'+lineRule+' Open Soldiers to watch each one being drawn. Several lines work too.</p><p>A finished soldier deploys when you pause. Anything else waits for you to go on. Teach saves examples without deploying them.</p>'+
+ const basics='<div id="intro"></div><h3>Draw and deploy</h3><p>'+lineRule+' Open Soldiers to watch each one being drawn. Several lines work too.</p><p>A finished soldier deploys when you pause. Anything else waits for you to go on. Teach saves examples without deploying them.</p>'+
  '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies.</p>'+
  '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. Both castles recover '+repairRate+' HP each second up to 500 and fire at nearby enemies. Attack together to overcome repairs.</p>'+
  '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. Easy repeats a lineup. Normal responds to your troops and alternates Wall and Wedge every six seconds after opening in Line. It uses Wedge at your castle. Hard chooses special formations based on the fight. Expert also answers your formation.</p>'+
@@ -2081,6 +2081,7 @@ function instructions(page='Basics',leave){
  const show=name=>{
   for(const btn of $('manual').querySelectorAll('nav button'))btn.setAttribute('aria-pressed',btn.textContent===name)
   $('chapter').innerHTML=name==='Soldiers'?soldierGuide():name==='Tactics'?tacticsGuide():basics
+   window.helpScenes?.mount($('chapter'))
   dialog.scrollTop=0
  }
  for(const btn of $('manual').querySelectorAll('nav button'))btn.onclick=()=>show(btn.textContent)
@@ -2463,14 +2464,19 @@ function hud(){
 }
 function drawBattle(){
  soundtrack.update(battle)
- const c=field,w=c.canvas.clientWidth,h=c.canvas.clientHeight,b=battle
+ paintBattle(field,battle)
+}
+// The help paints its own small battles with this too. They are larger on their
+// canvas (zoom), and soldiers walk to a new place in the ranks (ease).
+function paintBattle(c,b){
+ const w=c.canvas.clientWidth,h=c.canvas.clientHeight,zoom=b.zoom||1
  c.clearRect(0,0,w,h)
  for(let side=0;side<2;side++){
   castle(c,w*(side?.915:.085),h*(w<h?.556:.63),Math.min(w/950,h/500),side,b.hp[side]===0?b.fall||0:0)
  }
- const size=Math.min(w/11,h*.089)
+ const size=Math.min(w/11,h*.089*zoom)
  const X=x=>w*(.132+.736*x/16)
- const spacing=Math.min(h*.087,size*1.32)
+ const spacing=Math.min(h*.087*zoom,size*1.32)
  const Y=(l,side)=>h*(w<h?.552:.61)+(l-2)*spacing*([1,.78,1,.54][b.formation[side]]??.94)
  const now=performance.now(),effects=[]
  const positions=new Map()
@@ -2491,7 +2497,11 @@ function drawBattle(){
   const form=b.formation[u.side]
   const slot=slots.get(u),lane=u.flanking?(u.lane%2?4.6:-.6):slot?.lane??u.lane
   const offset=slot?slot.depth:form===2?Math.abs(u.lane-2)*.47:form===3?u.lane*.48:form===4?(u.kind===3?0:.72):form===5?(u.lane===0||u.lane===4?0:1.05):0
-  const row=ranks[u.side],last=row.get(lane),base=X(u.displayX)+(u.side?1:-1)*offset*size
+  if(b.ease){
+   u.rankLane=lane;u.rankDepth=offset
+   u.seenLane??=lane;u.seenDepth??=offset
+  }
+  const row=ranks[u.side],last=row.get(lane),base=X(u.displayX)+(u.side?1:-1)*(b.ease?u.seenDepth:offset)*size
   let x=base
   if(last!==undefined&&Math.abs(last-base)<size*.76)x=last+(u.side?1:-1)*size*.76
   x=Math.max(size*.4,Math.min(w-size*.4,x))
@@ -2507,7 +2517,7 @@ function drawBattle(){
   const motion=reducedMotion.matches?0:1
   // The lunge and knockback are visual only. Never move a unit's hitbox.
   x+=face*size*((ranged?.04:.18)*thrust-.21*recoil)*motion
-  const y=Y(lane,u.side)-size*.055*recoil*motion
+  const y=Y(b.ease?u.seenLane:lane,u.side)-size*.055*recoil*motion
   positions.set(u,[x,y-size*.52])
   oval(c,x,y,size*.4,size*.08,u.anvil?'#249ccf99':u.flanking?'#ffa500cc':'#24333330')
   puppet(c,u.rig||models[u.kind],x,y,size,impact?'#ff7537':u.color||ink,gait*motion,swing,face,col)
@@ -2856,6 +2866,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
 })()
 </script>
 <script src="recorder.js"></script>
+<script src="guide.js"></script>
 <script>if(new URLSearchParams(location.search).get("samples")==="1"){// Opt-in drawing notebook. No room connection, account or automatic upload.
 ;(()=>{
  const key='ink-siege-examples-v1'

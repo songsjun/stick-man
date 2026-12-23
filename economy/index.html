@@ -393,6 +393,15 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 @media(max-width:380px),(max-width:700px) and (orientation:landscape){
  .playing #hud .hp{font-size:11px!important;white-space:nowrap}
 }
+@media(max-width:680px) and (max-height:520px) and (orientation:landscape){
+ .playing #hud{width:calc(var(--map) - 88px);margin-left:44px;gap:3px}
+ .playing #hud section{padding:4px 3px}
+ .playing #hud .hp{font-size:10px!important;flex:1;width:auto;min-width:0}
+ .economy.playing #time{flex:none;font-size:13px!important}
+}
+@media(max-width:600px) and (max-height:520px) and (orientation:landscape){
+ .playing #hud .hp{font-size:9px!important}
+}
 @media(max-height:560px) and (orientation:landscape){
  body.playing{--map:max(50vw,100vw - 420px)}
  .playing main{top:6px;transform:none;height:calc(100dvh - 14px - var(--bottom));right:calc(8px + var(--right));width:calc(100vw - var(--map) - 16px - var(--right))}
@@ -1845,6 +1854,7 @@ function modal(html,actions,locked=false){
   box.append(b)
  }
  if(!dialog.open)dialog.showModal()
+ window.helpScenes?.mount(box)
 }
 $('close').onclick=()=>dialog.close()
 $('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>'+lineRule+' Tap a soldier in the guide to watch it being drawn. Several lines work too. Rough lines are fine. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. Your army charges by itself. The soldiers you send decide its formation.</p><p>The AI matches your starting army size and recruits one soldier each time you do. Easy repeats a lineup. Normal counters your troops. Hard also switches formations. Expert adapts its recruits and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
@@ -2151,14 +2161,19 @@ function hud(){
 }
 function drawBattle(){
  soundtrack.update(battle)
- const c=field,w=c.canvas.clientWidth,h=c.canvas.clientHeight,b=battle
+ paintBattle(field,battle)
+}
+// The help paints its own small battles with this too. They are larger on their
+// canvas (zoom), and soldiers walk to a new place in the ranks (ease).
+function paintBattle(c,b){
+ const w=c.canvas.clientWidth,h=c.canvas.clientHeight,zoom=b.zoom||1
  c.clearRect(0,0,w,h)
  for(let side=0;side<2;side++){
   castle(c,w*(side?.915:.085),h*(w<h?.556:.63),Math.min(w/950,h/500),side,b.hp[side]===0?b.fall||0:0)
  }
- const size=Math.min(w/11,h*.089)
+ const size=Math.min(w/11,h*.089*zoom)
  const X=x=>w*(.132+.736*x/16)
- const spacing=Math.min(h*.087,size*1.32)
+ const spacing=Math.min(h*.087*zoom,size*1.32)
  const Y=(l,side)=>h*(w<h?.552:.61)+(l-2)*spacing*([1,.78,1,.54][b.formation[side]]??.94)
  const now=performance.now(),effects=[]
  const positions=new Map()
@@ -2179,7 +2194,11 @@ function drawBattle(){
   const form=b.formation[u.side]
   const slot=slots.get(u),lane=slot?.lane??u.lane
   const offset=slot?slot.depth:form===2?Math.abs(u.lane-2)*.47:form===3?u.lane*.48:form===4?(u.kind===3?0:.72):form===5?(u.lane===0||u.lane===4?0:1.05):0
-  const row=ranks[u.side],last=row.get(lane),base=X(u.displayX)+(u.side?1:-1)*offset*size
+  if(b.ease){
+   u.rankLane=lane;u.rankDepth=offset
+   u.seenLane??=lane;u.seenDepth??=offset
+  }
+  const row=ranks[u.side],last=row.get(lane),base=X(u.displayX)+(u.side?1:-1)*(b.ease?u.seenDepth:offset)*size
   let x=base
   if(last!==undefined&&Math.abs(last-base)<size*.76)x=last+(u.side?1:-1)*size*.76
   x=Math.max(size*.4,Math.min(w-size*.4,x))
@@ -2195,7 +2214,7 @@ function drawBattle(){
   const motion=reducedMotion.matches?0:1
   // The lunge and knockback are visual only. Never move a unit's hitbox.
   x+=face*size*((ranged?.04:.18)*thrust-.21*recoil)*motion
-  const y=Y(lane,u.side)-size*.055*recoil*motion
+  const y=Y(b.ease?u.seenLane:lane,u.side)-size*.055*recoil*motion
   positions.set(u,[x,y-size*.52])
   oval(c,x,y,size*.4,size*.08,'#24333330')
   puppet(c,u.rig||models[u.kind],x,y,size,impact?'#ff7537':u.color||ink,gait*motion,swing,face,col)
@@ -2333,7 +2352,7 @@ class EconomyBattle extends BaseBattle{
  }
 }
 if(typeof module!=='undefined')module.exports={EconomyBattle,prices,upgrades}
-</script><script src="../recorder.js"></script><script>;(()=>{
+</script><script src="../recorder.js"></script><script src="../guide.js"></script><script>;(()=>{
  const shop=document.createElement('section')
  shop.id='shop'
  shop.innerHTML=`<div id="treasury"><div><h2>Ink Siege <em>Gold</em></h2><span>Click a soldier to recruit</span></div><div id="balance"><b id="gold"></b><span id="income"></span></div></div>
@@ -2385,7 +2404,7 @@ if(typeof module!=='undefined')module.exports={EconomyBattle,prices,upgrades}
   restart(level)
   requestAnimationFrame(tick)
  }
- $('help').onclick=()=>modal('<h2>Ink Siege Gold</h2>'+(window.recorder?'<p>'+window.recorder.notice+'</p>':'')+'<p>Buy troops to destroy the red castle. Each click spends the listed gold and sends one soldier. Your army charges by itself. The soldiers you send decide its formation.</p><p>Both sides start with 180 gold and earn 12 per second. Each mine upgrade adds 4 per second. The AI pays the same prices from its own treasury.</p><p>Both castles heal 50 HP each second. Lead on health after three minutes or destroy the enemy castle first.</p><p>Restart on another difficulty</p>',
+ $('help').onclick=()=>modal('<h2>Ink Siege Gold</h2>'+(window.recorder?'<p>'+window.recorder.notice+'</p>':'')+'<p>Buy troops to destroy the red castle. Each click spends the listed gold and sends one soldier. Your army charges by itself. Near the red castle it switches to Wedge.</p><p>Both sides start with 180 gold and earn 12 per second. Each mine upgrade adds 4 per second. The AI pays the same prices from its own treasury.</p><p>Both castles heal 50 HP each second. Lead on health after three minutes or destroy the enemy castle first.</p>'+'<p>The soldiers you send decide the formation:</p><div id="combos"></div><p>Restart on another difficulty</p>',
   [['Resume',()=>{},'blue'],...Object.keys(difficulties).map(level=>[level,()=>restart(level)])])
  function restart(level){
   // The existing animation loop continues with the fresh battle.
