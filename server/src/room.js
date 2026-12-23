@@ -1,0 +1,302 @@
+// A room for two players. Each room is one Durable Object, named by its code. It
+// runs the battle with the same battle.js as the page, and both pages only draw what
+// it sends. A player is the secret key that their page made up. See server/README.md.
+import { DurableObject } from 'cloudflare:workers'
+import rules from '../../battle.js'
+
+const { Battle, stats } = rules
+const SECOND = 1000, MINUTE = 60 * SECOND
+// How long a player may be gone once a match has begun. In a room that still waits
+// for its first match, only the guest's seat is given up then.
+const AWAY = MINUTE
+// Pages send a ping every few seconds in battle. After this long without one, the
+// player counts as gone although nobody closed the connection.
+const SILENT = 12 * SECOND
+// A room where nothing happens.
+const IDLE = 30 * MINUTE
+// Results outlive their room, because a report can arrive later. See result().
+const KEEP = 24 * 60 * MINUTE
+const TICK = 50, SEND = 150, SAVE = 5 * SECOND
+// Pages know these codes, too. Any other end of a connection means: try again.
+const CLOSED = 4000, REPLACED = 4001
+
+export class Room extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env)
+    // seats: { key, ready, taken, away }. taken is the number of the last soldier
+    // from that seat, away the time since when its player is gone.
+    const saved = ctx.storage.kv.get('room')
+    this.room = saved?.room ?? null
+    // Storage keeps a plain copy, in which arrows still point at the same soldiers.
+    this.battle = saved?.battle ? Object.assign(newBattle(), saved.battle) : null
+    // Only for tests, which cannot wait for a whole battle.
+    this.speed = Number(env.ROOM_SPEED) || 1
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
+    // The object can restart in the middle of a battle. It goes on where it was saved.
+    if (this.battle && this.battle.winner === undefined) this.run()
+  }
+
+  // ---- Called by the Worker ----
+
+  // False when the code is taken.
+  open(code, key) {
+    if (this.room) return false
+    this.room = { code, round: 0, seats: [seat(key)], results: [], touched: Date.now(), closed: 0 }
+    this.save()
+    return true
+  }
+
+  async fetch(request) {
+    const key = new URL(request.url).searchParams.get('key'), { room } = this
+    if (!room || room.closed) return refuse('This room is closed. Ask your friend for a new invite.')
+    let side = room.seats.findIndex(s => s.key === key)
+    if (side < 0) {
+      if (room.seats.length === 2) return refuse('This room already has two players.')
+      side = room.seats.push(seat(key)) - 1
+    }
+    const { 0: page, 1: socket } = new WebSocketPair()
+    // The same player again, after a lost connection or in a second tab.
+    for (const old of this.sockets(side)) old.close(REPLACED, 'Replaced')
+    this.ctx.acceptWebSocket(socket, [String(side)])
+    socket.serializeAttachment({ side, heard: Date.now() })
+    room.seats[side].away = 0
+    room.touched = Date.now()
+    if (!this.start()) this.save()
+    this.tell()
+    return new Response(null, { status: 101, webSocket: page })
+  }
+
+  // What happened in one round, for the player with this key. Nobody can make up a
+  // score for a match that was not played here.
+  result(round, side, key) {
+    if (this.room?.seats[side]?.key !== key) return null
+    return this.room.results.find(r => r.round === round) ?? null
+  }
+
+  // ---- Connections ----
+
+  sockets(side) {
+    return this.ctx.getWebSockets(side === undefined ? undefined : String(side)).filter(s => s.readyState === WebSocket.OPEN)
+  }
+
+  webSocketMessage(socket, text) {
+    const { room, battle } = this, mine = socket.deserializeAttachment(), { side } = mine
+    const now = Date.now()
+    // No hand is this fast.
+    if (now - mine.heard >= SECOND) { mine.heard = now; mine.sent = 0 }
+    mine.sent = (mine.sent ?? 0) + 1
+    if (mine.sent > 20 || text.length > 200) return socket.close(CLOSED, 'Too much')
+    socket.serializeAttachment(mine)
+    let m
+    try { m = JSON.parse(text) } catch { return }
+    if (!room || room.closed) return
+    if (m?.type === 'leave') {
+      // A guest who leaves early makes place for another one.
+      if (side === 1 && !room.round) return this.free()
+      return this.close('Your friend left. Create another room to play again.', side)
+    }
+    if (m?.type === 'ready' && m.round === room.round && !(battle && battle.winner === undefined)) {
+      room.seats[side].ready = true
+      room.touched = now
+      if (!this.start()) this.save()
+      return this.tell()
+    }
+    if (m?.type === 'recruit' && m.round === room.round && battle?.winner === undefined) this.recruit(side, m, socket)
+  }
+
+  // A number that was already used comes from a page that did not hear the answer.
+  recruit(side, { number, kind }, socket) {
+    const { battle } = this, own = this.room.seats[side]
+    if (!battle || !Number.isInteger(number) || !Number.isInteger(kind) || !stats[kind]) return
+    if (number > own.taken) {
+      // The leaderboard believes the same number, see scores.js.
+      if (battle.count[side] >= 5 + battle.frame / 60) return socket.send(JSON.stringify({ refused: 'That was too fast. Try again.', number }))
+      battle.spawn(side, { kind })
+      battle.units.at(-1).id = side + '-' + number
+      own.taken = number
+      this.save()
+    }
+    this.tell()
+  }
+
+  webSocketClose(socket, code) {
+    // Answers the browser's goodbye. Nothing to answer when the line just broke.
+    try { socket.close(code === 1005 || code === 1006 ? 1000 : code) } catch {}
+    this.gone(socket)
+  }
+
+  webSocketError(socket) {
+    this.gone(socket)
+  }
+
+  gone(socket) {
+    const { side } = socket.deserializeAttachment(), own = this.room?.seats[side]
+    if (!own || this.room.closed || own.away || this.sockets(side).some(s => s !== socket)) return
+    own.away = Date.now()
+    this.save()
+    this.tell()
+  }
+
+  // ---- The match ----
+
+  // Begins once both players are here and ready.
+  start() {
+    const { room } = this
+    if (room.seats.length < 2 || !room.seats.every(s => s.ready && !s.away)) return false
+    room.round++
+    for (const s of room.seats) { s.ready = false; s.taken = 0 }
+    this.battle = newBattle()
+    this.save()
+    this.run()
+    return true
+  }
+
+  // The timer also keeps the object in memory for as long as the battle lasts.
+  run() {
+    clearInterval(this.timer)
+    this.due = Date.now()
+    this.told = this.saved = 0
+    this.timer = setInterval(() => {
+      try { this.tick() } catch (error) {
+        console.error(error)
+        this.close('Something went wrong in this room. Create another one to play again.')
+      }
+    }, TICK)
+  }
+
+  tick() {
+    const { battle, room } = this, now = Date.now(), before = battle.frame
+    // After a pause of the object, the battle goes on instead of catching up.
+    if (now - this.due > SECOND) this.due = now - TICK
+    const step = SECOND / 60 / this.speed
+    for (; this.due <= now && battle.winner === undefined; this.due += step) battle.step()
+    if (battle.winner !== undefined) return this.finish()
+    for (const [side, own] of room.seats.entries()) {
+      const heard = Math.max(0, ...this.sockets(side).map(s =>
+        Math.max(s.deserializeAttachment().heard, this.ctx.getWebSocketAutoResponseTimestamp(s)?.getTime() ?? 0)))
+      if (now - heard < SILENT) own.away = 0
+      else own.away ||= now
+      if (own.away && now - own.away >= AWAY) return this.close('Your friend is gone. Create another room to play again.')
+    }
+    // Nothing moves in the preparation, so the clock is all there is to send.
+    if (now - this.told >= (battle.frame < 1800 ? 500 : SEND) || before < 1800 && battle.frame >= 1800) this.tell()
+    if (now - this.saved >= SAVE) this.save()
+  }
+
+  finish() {
+    const { battle, room } = this
+    clearInterval(this.timer)
+    const alive = [0, 1].map(side => battle.units.filter(u => u.side === side).length)
+    room.results.push({
+      round: room.round, winner: battle.winner, hp: battle.hp, recruits: battle.count, frames: battle.frame,
+      kills: [battle.count[1] - alive[1], battle.count[0] - alive[0]]
+    })
+    room.touched = Date.now()
+    this.save()
+    this.tell()
+  }
+
+  // ---- What the pages see ----
+
+  tell() {
+    const { room, battle } = this
+    this.told = Date.now()
+    const shared = {
+      code: room.code, round: room.round, ready: room.seats.map(s => s.ready), away: room.seats.map(s => !!s.away),
+      ...(battle && { game: picture(battle) })
+    }
+    const text = JSON.stringify(shared).slice(1)
+    for (const [side, { taken }] of room.seats.entries()) {
+      for (const socket of this.sockets(side)) socket.send(`{"side":${side},"taken":${taken},${text}`)
+    }
+  }
+
+  // ---- Storage ----
+
+  save() {
+    const { room, battle } = this
+    this.saved = Date.now()
+    this.ctx.storage.kv.put('room', { room, battle: battle && { ...battle } })
+    const times = room.closed ? [room.closed + KEEP]
+      // Only in case the object goes away in a battle and nobody comes back.
+      : battle && battle.winner === undefined ? [Date.now() + 5 * MINUTE]
+      : [room.touched + IDLE, ...room.seats.filter((s, side) => s.away && (room.round || side)).map(s => s.away + AWAY)]
+    const next = Math.min(...times)
+    // Each change of the alarm counts as a write. One that rings early only sets the next.
+    if (!this.alarmAt || next < this.alarmAt) {
+      this.alarmAt = next
+      this.ctx.storage.setAlarm(next)
+    }
+  }
+
+  async alarm() {
+    const { room, battle } = this, now = Date.now()
+    this.alarmAt = 0
+    if (!room || room.closed && now >= room.closed + KEEP) return this.forget()
+    if (room.closed || battle && battle.winner === undefined) return this.save()
+    if (now >= room.touched + IDLE) return this.close('This room was closed because nothing happened for a while.')
+    const lost = room.seats.findIndex((s, side) => s.away && now >= s.away + AWAY && (room.round || side))
+    if (lost < 0) return this.save()
+    if (room.round) return this.close('Your friend is gone. Create another room to play again.')
+    this.free()
+  }
+
+  // Takes the guest's seat back before the first match.
+  free() {
+    for (const socket of this.sockets(1)) socket.close(CLOSED, 'Left')
+    this.room.seats.length = 1
+    this.room.seats[0].ready = false
+    this.save()
+    this.tell()
+  }
+
+  // Ends the room for everyone. The player who left needs no message.
+  close(message, leaver) {
+    const { room } = this
+    clearInterval(this.timer)
+    for (const side of room.seats.keys()) {
+      for (const socket of this.sockets(side)) {
+        if (side !== leaver) socket.send(JSON.stringify({ closed: message }))
+        socket.close(CLOSED, 'Closed')
+      }
+    }
+    this.battle = null
+    if (!room.results.length) return this.forget()
+    room.closed = Date.now()
+    this.save()
+  }
+
+  forget() {
+    this.room = this.battle = null
+    this.alarmAt = 0
+    this.ctx.storage.deleteAlarm()
+    return this.ctx.storage.deleteAll()
+  }
+}
+
+const seat = key => ({ key, ready: false, taken: 0, away: 0 })
+
+const newBattle = () => new Battle([], null, 'Duel')
+
+// A browser cannot read why a connection was refused, so it is opened to say so.
+export function refuse(message) {
+  const { 0: page, 1: socket } = new WebSocketPair()
+  socket.accept()
+  socket.send(JSON.stringify({ closed: message }))
+  socket.close(CLOSED, 'Refused')
+  return new Response(null, { status: 101, webSocket: page })
+}
+
+// What a page needs to draw the battle, about 100 bytes for each soldier.
+const short = n => Math.round(n * 1000) / 1000
+function picture({ frame, winner, hp, count, formation, units, arrows }) {
+  return {
+    frame, winner, hp, count, formation,
+    units: units.map(u => ({
+      id: u.id, kind: u.kind, side: u.side, lane: u.lane, home: short(u.home), x: short(u.x), hp: u.hp, walk: short(u.walk),
+      direction: u.direction, moving: u.moving || undefined, strike: u.strike, aim: u.aim && { x: short(u.aim.x), lane: u.aim.lane },
+      hurt: u.hurt, anvil: u.anvil || undefined, flanking: u.flanking || undefined
+    })),
+    arrows: arrows.map(a => ({ side: a.side, start: a.start, target: a.target.id }))
+  }
+}

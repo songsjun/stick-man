@@ -1,15 +1,18 @@
-# 比赛记录：Cloudflare Worker + D1
+# 比赛记录和联机房间：Cloudflare Worker + D1 + Durable Objects
 
-一个 Worker 做两件事：`/v1/` 下面是接口，写入 D1；其他地址是游戏网页，直接当静态文件提供。
+一个 Worker 做三件事：`/v1/` 下面是接口，写入 D1；`/v1/rooms` 是联机房间，每个房间是一个 Durable Object；其他地址是游戏网页，直接当静态文件提供。
 
 ```
 stickman.kapy.bar、stick-man.filda.workers.dev ── Worker stick-man ─┬─ 游戏文件
-                                                                    └─ /v1/ ── server/src/index.js ── D1
+                                                                    └─ /v1/ ── server/src/index.js ─┬─ D1
+                                                                                                    └─ 联机房间 server/src/room.js
 toktokfly.github.io ── recorder.js ── 调用 https://stickman.kapy.bar/v1/
 stick-man-fork.filda.workers.dev ── Worker stick-man-fork（测试站，代码和 D1 都一样）
 ```
 
-`recorder.js` 只旁观，不改变战斗。联机对战仍走原来的服务器，这里没有改动。
+`recorder.js` 只旁观，不改变战斗。
+
+战斗规则只有一份，在根目录的 `battle.js`：网页用它跑人机对战，联机房间用它跑人人对战。改数值只改这里，部署后两边一起变。金币模式 `economy/` 有自己的一份。
 
 ## 部署
 
@@ -61,6 +64,8 @@ ALTER TABLE reports ADD COLUMN site TEXT;
 **部署会覆盖什么。** 部署用 `wrangler.jsonc` 替换 Worker 的代码、文件、绑定和普通变量，后台里手动加的变量和绑定会消失，加密的 secret 会保留。配置里没有写 `routes`，所以后台设的自定义域名 `stickman.kapy.bar` 不受影响。
 
 **出了问题怎么退回。** 在后台打开 `stick-man` 的 **Deployments**，在上一个版本右边的菜单里选 **Rollback**，或者运行 `npx wrangler@4 rollback`。退回不会改动 D1 里的数据。之后还要撤销仓库里的合并，否则下次自动部署又会换上新版本。
+
+**有一条线退不过去：第一次带联机房间的部署。** Cloudflare 不允许退回到加入 Durable Object 类（这里是 `Room`）之前的版本，也会拒绝部署没有这个类的代码。所以不要撤销加入 `server/src/room.js` 的那次合并，也不要从 `wrangler.jsonc` 里删掉 `exports` 和 `durable_objects`。要停用联机，改网页就行，房间的代码留着不用也不花钱。
 
 `wrangler.jsonc` 里的三个设置：
 

@@ -177,9 +177,12 @@
   economy:economy?{prices,upgrades}:null,
   // Changes in code that the numbers above cannot show, such as a multiplier
   // inside a function. Whole script blocks, so new helpers are covered too.
-  battleCode:digest(source('class Battle ')+(economy?EconomyBattle:'')),
+  battleCode:economy?digest(source('class Battle ')+EconomyBattle):null,
   readerCode:digest(source('const soldierModel=')+source('function checkFigure('))
  }
+
+ // The other game keeps its rules in a file, whose text a script cannot see.
+ if(!economy)fetch('battle.js').then(async r=>{if(r.ok)rules.battleCode=digest(await r.text())}).catch(()=>{})
 
  // ---- Drawings ----
  // One entry per sketch. Pausing mid-drawing submits it early, so refused
