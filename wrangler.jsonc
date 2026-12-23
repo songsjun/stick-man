@@ -32,6 +32,9 @@
       "migrations_dir": "server/migrations"
     }
   ],
+  // Builds of other branches fail without this. Empty on purpose: a preview shows
+  // the game but has no database, so it records nothing.
+  "previews": {},
   // Once a day, clears old IP addresses.
   "triggers": { "crons": ["17 9 * * *"] },
   // Approximate, and counted separately in each Cloudflare location.
