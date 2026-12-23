@@ -100,6 +100,13 @@ ALTER TABLE reports ADD COLUMN site TEXT;
 [帧, "state", [血0, 血1], [各兵种数0, 各兵种数1], [金0, 金1]]   每 2 秒一次，金币只在经济模式有
 ```
 
+玩家战斗中只画图，冲锋和阵型由游戏自动下令，所以人这一方的 `order` 和 `formation` 不是玩家的选择。参数里有 `autoOrders` 的是这种比赛，没有的是以前有按钮时的比赛：
+
+```sql
+SELECT m.*, json_extract(s.params, '$.autoOrders') IS NOT NULL AS auto_orders
+FROM matches m JOIN rulesets s ON s.hash = m.ruleset;
+```
+
 `drawings` 每张画一项：`lines`（笔画坐标）、`read`（识别成哪种兵，-1 是没认出）、`used`（实际出的兵）、`tries`（同一张画提交了几次）、`ms`（从落笔到提交）、`error`、`color`、`frame`。
 
 不记录：浏览器指纹、完整的 User-Agent、Teach 里的示例、画图练习本。

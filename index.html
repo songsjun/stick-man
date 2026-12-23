@@ -79,10 +79,6 @@ meter{display:block;width:100%;height:24px;accent-color:#2867ec}
 meter::-webkit-meter-optimum-value{background:#2867ec}
 .hp:last-child meter::-webkit-meter-optimum-value{background:#ee5943}
 #time{text-align:center;font-size:23px;flex:1}
-#orders{position:fixed;width:min(440px,94vw);bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
-#orders button{width:48%;font-size:24px}
-#orders button:disabled{opacity:1;background:#e0e4de;color:#657183}
-#orders button[aria-pressed=true]{color:white;background:var(--blue);outline:3px solid white}
 #next{text-align:center;font-size:14px;padding:7px 10px;margin:0 auto 14px;width:fit-content;box-shadow:none;border-width:2px}
 @media(max-width:1050px){main{width:min(950px,96vw);gap:16px}section{padding:18px}#colors{gap:8px}#colors button{width:24px;height:24px}button{font-size:18px;padding:6px 12px}}
 @media(max-width:810px),(max-aspect-ratio:4/5){
@@ -127,9 +123,6 @@ meter::-webkit-meter-optimum-value{background:#2867ec}
  .playing h1{display:none}
  #hud{width:78%;padding-top:4px}
  #hud section{padding:4px 8px;font-size:14px}
- #orders{bottom:8px;display:flex;gap:10px;align-items:center;width:80vw;justify-content:center}
- #orders .row{width:320px}
- #orders button{font-size:18px;min-height:42px}
  #next{margin:0;font-size:12px}
 }
 .preparing h1{display:none}
@@ -161,24 +154,20 @@ meter::-webkit-meter-optimum-value{background:#2867ec}
 .hp small{position:absolute;top:100%;left:50%;transform:translateX(-50%);white-space:nowrap;background:#ddffcb;color:#175f36;border:2px solid #1d273b;border-radius:11px;padding:2px 8px;font-size:13px}
 /* Live drawing sits beside the field or below it on portrait screens. */
 #join{position:absolute;opacity:0;pointer-events:none;top:2%;width:100%;text-align:center;color:#164cb8;font:19px Show}
-body.playing{--map:64vw;--stage:calc(100dvh - 94px);padding:0;overflow:hidden;background:#bfe6fc}
+body.playing{--map:60vw;--stage:100dvh;padding:0;overflow:hidden;background:#bfe6fc}
 .playing #land,.playing #field{width:var(--map);height:var(--stage)}
 .playing header{width:var(--map);position:fixed;top:0;left:0;right:auto;margin:0;height:72px;padding:0 12px;max-width:none;pointer-events:none}
 .playing header button{pointer-events:auto}
 .playing h1,.playing aside{display:none}
-.playing main{display:block;position:fixed;top:50%;transform:translateY(-50%);right:12px;margin:0;width:calc(100vw - var(--map) - 24px);height:min(80dvh,680px)}
+.playing main{display:block;position:fixed;top:50%;transform:translateY(-50%);right:12px;margin:0;width:calc(100vw - var(--map) - 24px);height:min(92dvh,800px)}
 .playing #paper{height:100%;padding:16px}
 .playing #area{min-height:0}
 .playing h2{font-size:clamp(18px,1.7vw,26px)}
 .playing #hud{width:calc(var(--map) - 142px);margin:10px 0 0 71px;max-width:none}
 .playing #hud section{font-size:clamp(14px,1.2vw,20px);padding:7px 10px}
-.playing #orders{transform:none;left:0;top:var(--stage);bottom:auto;width:var(--map);height:82px;display:flex;align-items:center;justify-content:space-evenly;gap:8px;padding:0 12px}
-.playing #orders .row{flex:1;max-width:440px;gap:8px}
-.playing #orders button{flex:1;padding:4px 7px;font-size:clamp(17px,1.7vw,24px)}
 #opponent{display:flex;align-items:center;background:var(--paper);border:2px solid;border-radius:13px;padding:2px 10px 2px 2px;font-size:13px}
 #enemyNext{display:block;font-size:17px;color:#b93228}
 #enemyInk{width:56px;height:56px}
-.playing #next{position:absolute;bottom:100%;margin:0;font-size:13px;padding:4px 10px;white-space:nowrap}
 @media(max-width:1100px){
  .playing #paper{padding:10px}
  .playing #actions{gap:6px}
@@ -189,35 +178,29 @@ body.playing{--map:64vw;--stage:calc(100dvh - 94px);padding:0;overflow:hidden;ba
  .playing .tools button,.playing header button{width:36px;height:36px;font-size:19px}
  .playing #hud{width:calc(var(--map) - 112px);margin:6px 0 0 56px;gap:5px}
  .playing #hud section{font-size:13px;border-radius:12px;padding:4px 6px}
- .playing #orders{padding:0 7px}
  #enemyInk{width:41px;height:41px}
  #enemyNext{font-size:14px}
  #opponent{font-size:11px;padding-right:5px}
 }
 @media(orientation:portrait),(max-width:670px) and (min-height:520px){
  body.playing{--map:100vw;--stage:44dvh}
- .playing main{width:min(94vw,580px);top:calc(var(--stage) + 83px);height:calc(100dvh - var(--stage) - 100px - env(safe-area-inset-bottom));right:50%;transform:translateX(50%)}
- .playing #orders{height:72px}
- .playing #orders button{min-height:45px}
+ .playing main{width:min(94vw,580px);top:calc(var(--stage) + 8px);height:calc(100dvh - var(--stage) - 18px - env(safe-area-inset-bottom));right:50%;transform:translateX(50%)}
  .playing #hud strong{float:none;display:block}
  .playing #hud meter{height:12px}
 }
 @media(max-height:560px) and (orientation:landscape){
- body.playing{--map:min(63vw,100vw - 274px);--stage:calc(100dvh - 62px)}
+ body.playing{--map:min(63vw,100vw - 274px)}
  .playing main{height:calc(100dvh - 30px);right:7px;width:calc(100vw - var(--map) - 14px)}
  .playing #hud meter{height:10px}
  .playing #hud strong{float:none;display:block}
- .playing #orders{height:57px}
- .playing #orders button{min-height:41px}
  .playing #ghost,.playing #paper h2 i{display:none}
  .playing #next{font-size:11px;padding:2px 7px}
 }
 @media(max-width:780px){
- .playing #orders i,.playing #check i{display:none}
+ .playing #check i{display:none}
  .playing #hud section{font-size:12px}
  .playing header{height:54px;padding:0 5px}
  .playing #hud{width:calc(var(--map) - 98px);margin-left:49px}
- .playing #orders .row{width:auto;min-width:0}
 }
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #brand{text-align:center}
@@ -305,73 +288,20 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
  body:not(.playing):not(.preparing) :is(#level,#paceLevel){margin-top:5px}
 }
 
-/* Keep the formation strip clear of the drawing pad and command buttons. */
-body.playing{--strip:60px;--stage:calc(100dvh - 94px - var(--strip))}
-.playing #orders{top:calc(var(--stage) + var(--strip))}
-#formations,#battleInfo{position:fixed;left:calc(var(--map) / 2);transform:translateX(-50%)}
-#formations{top:calc(var(--stage) + 10px);display:flex;width:min(600px,var(--map) - 16px);gap:7px}
-#formations button{min-width:0;flex:1;min-height:46px;padding:3px;gap:6px;font-size:clamp(15px,1.5vw,20px)}
-#formations svg{fill:currentColor;stroke:none;width:21px;height:21px}
-#formations button[aria-pressed=true]{background:#205adb;color:white;outline:2px solid white}
-#battleInfo{top:var(--stage);transform:translate(-50%,-100%);display:flex;align-items:center;gap:6px;white-space:nowrap}
-#formationTip{background:var(--paper);border:2px solid;border-radius:15px;padding:3px 10px;font-size:14px}
+/* What the enemy draws next and the army counts, on the grass below the ranks. */
+#battleInfo{position:fixed;left:calc(var(--map) / 2);top:calc(var(--stage) - 10px);transform:translate(-50%,-100%);display:flex;align-items:center;gap:6px;white-space:nowrap}
 .playing #next{position:static;font-size:12px;padding:3px 9px}
-@media(orientation:portrait),(max-width:670px) and (min-height:520px){
- body.playing{--stage:calc(44dvh - 30px)}
- .playing main{top:calc(var(--stage) + var(--strip) + 83px);height:calc(100dvh - var(--stage) - var(--strip) - 100px - env(safe-area-inset-bottom))}
-}
-@media(max-height:560px) and (orientation:landscape){
- body.playing{--strip:47px;--stage:calc(100dvh - 62px - var(--strip))}
- #formations{top:calc(var(--stage) + 3px)}
- #formations button{min-height:40px}
-}
 @media(max-width:780px),(max-height:560px){
- #formations{gap:4px}
- #formations button{font-size:14px;gap:3px;border-width:2px;border-radius:10px}
- #formations svg{width:16px;height:16px}
- #formationTip{font-size:12px;padding:2px 7px}
  .playing #next{font-size:11px;padding:2px 6px}
 }
-@media(max-width:360px),(max-width:640px) and (orientation:landscape){
- #formations svg{display:none}
-}
 
-@media(max-width:1100px){
- #next span{display:none}
-}
 @media(max-width:360px),(max-width:680px) and (orientation:landscape){
  #battleInfo{gap:3px}
- #formationTip,.playing #next{font-size:10px;padding:2px 5px}
-}
-#formationTip{min-height:26px;gap:5px;box-shadow:none;transform:none;font-family:Text,sans-serif}
-#formationTip::after{content:'?';border-radius:50%;background:var(--blue);color:white;font:14px Show;width:17px;line-height:17px}
-.formationGuide p{text-align:left;font-size:14px;line-height:1.35;margin:10px 0;padding:8px 0;border-bottom:1px dashed #1d273b55}
-.formationGuide b{color:#205adb;font-size:18px}
-@media(max-width:360px),(max-width:680px) and (orientation:landscape){
- #formationTip{gap:2px}
- #formationTip::after{width:13px;line-height:13px;font-size:11px}
-}
-#formations{width:min(760px,var(--map) - 12px)}
-@media(max-width:1000px){
- #formations svg{display:none}
- #formations button{font-size:clamp(11px,2.8vw,16px);padding:2px 0}
-}
-@media(max-width:670px) and (orientation:landscape){
- #formations{gap:2px;width:calc(var(--map) - 6px)}
- #formations button{font-size:clamp(9px,1.9vw,12px);letter-spacing:-.2px}
+ .playing #next{font-size:10px;padding:2px 5px}
 }
 #guide{grid-template-columns:repeat(4,minmax(0,1fr))}
 #guide button{overflow-wrap:anywhere}
 #guide canvas{max-height:78px;max-width:100%;width:auto}
-#formations #tacticsMenu{flex-direction:column;gap:0;line-height:1.05}
-#tacticsMenu small{font:bold 11px Text}
-#tacticList{display:grid;gap:10px}
-#tacticList button{display:flex;align-items:center;text-align:left;padding:10px;gap:12px;margin:0;width:100%;font:14px/1.25 Text;background:#edfff1}
-#tacticList button:disabled{opacity:1;background:#edf0f6;color:#526079;border-color:#8d99ae;box-shadow:none}
-#tacticList button[aria-pressed=true]{background:#205adb;color:white}
-#tacticList b{font:19px Show}
-#tacticList small{display:block;font:bold 13px Text;margin:3px 0}
-#tacticList svg{flex:0 0 40px;width:40px;height:40px;fill:currentColor;stroke:none}
 
 #check.sending{background-image:linear-gradient(#143997,#143997);background-repeat:no-repeat;animation:inkDeploy .5s linear forwards}
 @keyframes inkDeploy{from{background-size:0% 100%}to{background-size:100% 100%}}
@@ -381,20 +311,8 @@ body:not(.samples) #check,.samples #autoLabel,.samples #types{display:none}
 #types button[aria-pressed=true]{background:#205adb;color:white}
 #autoLabel{font:15px Show;color:#164cb8;border-radius:8px;padding:4px 7px}
 #autoLabel.sending{background-image:linear-gradient(#ffda54,#ffda54);background-repeat:no-repeat;animation:inkDeploy .9s linear forwards}
-body.playing{--strip:91px}
-#formations{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;top:calc(var(--stage) + 4px)}
-#formations button{flex-direction:column;font-size:clamp(12px,1.35vw,17px);min-height:37px;gap:0;padding:1px 0;border-width:2px;border-radius:9px;line-height:1.05}
-#formations button.locked{background:#dde8f1;color:#4d5d72}
-#formations button small{font:11px Text;line-height:1}
-#formations #hammer{background:#ffda54;font-size:clamp(9px,1.1vw,14px);white-space:normal}
-#formations #hammer.locked{background:#dde8f1}
-#formations #hammer.active{background:#15653c;color:white;opacity:1}
-@media(max-width:760px){#formations #hammer{font-size:9px}#formations #hammer small{font-size:8px}}
-@media(max-width:1000px){#types button{font-size:12px}#formations button{font-size:12px}}
+@media(max-width:1000px){#types button{font-size:12px}}
 @media(max-width:500px),(max-width:740px) and (orientation:landscape){
- #formations{gap:3px}
- #formations button{font-size:10px;white-space:normal;line-height:1}
- #formations button small{font-size:9px}
  #types button{font-size:11px;min-height:22px}
 }
 @media(max-height:700px){
@@ -402,13 +320,8 @@ body.playing{--strip:91px}
  #types{margin:3px 0}
  .playing #actions{margin:4px 0 0}
 }
-@media(max-height:560px) and (orientation:landscape){
- body.playing{--strip:67px}
- #formations button{min-height:27px}
-}
 @media(max-height:690px) and (orientation:portrait){
- body.playing{--stage:calc(38dvh - 24px);--strip:75px}
- #formations button{min-height:31px}
+ body.playing{--stage:38dvh}
  .playing #paper{padding:6px}
 }
 body:not(.playing) #types,body:not(.playing) #colors,.teaching #types,.teaching #colors{display:none}
@@ -435,7 +348,6 @@ body:not(.playing) #types,body:not(.playing) #colors,.teaching #types,.teaching 
  .teaching #actions{margin:1px 0}
 }
 
-#formations button.counter{box-shadow:inset 0 0 0 3px #199653}
 
 dialog:has(#manual){width:min(680px,95vw);padding:14px 20px 22px}
 #manual{text-align:left;font-size:15px;line-height:1.45}
@@ -448,17 +360,8 @@ dialog:has(#manual){width:min(680px,95vw);padding:14px 20px 22px}
 #manual canvas{float:right;width:85px;height:102px;margin:12px 0 4px 10px;background:#ebf6fc;border-radius:12px}
 #manual .unitStats{display:flex;gap:5px;flex-wrap:wrap;clear:both}
 #manual .unitStats span{font-size:13px;padding:4px 7px;border-radius:6px;background:#dfedff}
-#manual .formationGuide b{display:block}
 @media(max-width:500px){dialog:has(#manual){padding-inline:11px}#manual{font-size:14px}}
 
-#formations button:is(.counter,.vulnerable){position:relative}
-#formations button.vulnerable{box-shadow:inset 0 0 0 2px #b52e25}
-#formations button:is(.counter,.vulnerable)::before{position:absolute;top:-4px;right:-3px;font:10px/14px Text;border-radius:50%;width:14px;color:white}
-#formations button.counter::before{content:'▲';background:#12613c}
-#formations button.vulnerable::before{content:'▼';background:#aa291e}
-#formationTip.counter{background:#12613c;color:white}
-#formationTip.vulnerable{background:#aa291e;color:white}
-@media(max-width:760px){#formations button:is(.counter,.vulnerable)::before{font-size:8px;width:11px;line-height:11px}}
 #lounge,.lobby #studio,.lobby #menu,.playing #menu,.preparing #menu,.duel #opponent{display:none}
 #menu{min-height:38px;font-size:18px;padding:5px 10px;position:absolute;right:7%;top:10px}
 header{position:relative}
@@ -505,6 +408,102 @@ header{position:relative}
 .samples{background:linear-gradient(#b9e6fa,#eef9ee)}
 .samples #paper h2{font-size:clamp(17px,5vw,24px)}
 @media(max-width:420px){.samples #paper h2 i{display:none}.samples #studio{width:100%}}
+/* The formation in force. It is only there to be read. */
+#tactic{display:none;border-radius:9px;padding:1px 6px;line-height:1.15;min-width:0}
+.playing #tactic{display:grid}
+#tactic b{font-size:clamp(17px,1.6vw,24px);white-space:nowrap}
+#tactic span{font-size:clamp(11px,1vw,14px);color:#3a4c69;white-space:nowrap}
+
+/* While drawing or fighting on a phone or tablet the page is exactly the visible
+   screen. Nothing scrolls, zooms or reloads under the pen, and nothing sits
+   under a notch or the home bar. */
+:root{--top:env(safe-area-inset-top,0px);--right:env(safe-area-inset-right,0px);--bottom:env(safe-area-inset-bottom,0px);--left:env(safe-area-inset-left,0px)}
+html:has(.playing){overflow:hidden;overscroll-behavior:none}
+.playing{position:fixed;inset:0;touch-action:none}
+.playing header{top:var(--top);left:var(--left);width:calc(var(--map) - var(--left))}
+.playing #hud{padding-top:var(--top);padding-left:var(--left)}
+.playing #field{left:var(--left);width:calc(var(--map) - var(--left))}
+.playing #battleInfo{left:calc((var(--map) + var(--left)) / 2);max-width:calc(var(--map) - var(--left) - 12px)}
+@media(orientation:portrait),(max-width:670px) and (min-height:520px){
+ body.playing{--stage:calc(42dvh + var(--top))}
+ .playing main{height:calc(100dvh - var(--stage) - 16px - var(--bottom))}
+}
+@media(max-width:380px),(max-width:700px) and (orientation:landscape){
+ .playing #hud .hp{font-size:11px!important;white-space:nowrap}
+}
+@media(max-height:560px) and (orientation:landscape){
+ body.playing{--map:max(50vw,100vw - 420px)}
+ .playing main{top:6px;transform:none;height:calc(100dvh - 14px - var(--bottom));right:calc(8px + var(--right));width:calc(100vw - var(--map) - 16px - var(--right))}
+ .playing #battleInfo{top:calc(var(--stage) - 4px - var(--bottom))}
+}
+.playing #paper h2{display:none}
+.playing #types canvas,.preparing #types canvas{display:none}
+/* Any screen with a finger instead of a mouse gets room to tap. */
+#colors button{position:relative}
+#colors button::after{content:'';position:absolute;inset:-9px -5px}
+@media(max-width:900px) and (orientation:portrait),(max-height:560px) and (orientation:landscape){
+ html:has(body:not(.lobby):not(.samples)){overflow:hidden;overscroll-behavior:none}
+ body:not(.lobby):not(.playing):not(.samples){position:fixed;inset:0;overflow:hidden;touch-action:none;min-height:0;display:flex;flex-direction:column;gap:9px;padding:calc(6px + var(--top)) calc(9px + var(--right)) calc(11px + var(--bottom)) calc(9px + var(--left))}
+ body:not(.lobby):not(.playing):not(.samples) header{position:relative;top:0;flex:none;width:100%;max-width:none;height:46px;margin:0 auto}
+ body:not(.lobby):not(.playing):not(.samples) main{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;width:100%;max-width:720px;margin:0 auto}
+ body:not(.lobby):not(.playing):not(.samples) #paper{flex:1;height:auto;min-height:0;min-width:0;padding:9px 12px}
+ body:not(.lobby):not(.playing):not(.samples) #area{min-height:0}
+ body:not(.lobby):not(.playing):not(.samples) aside{display:block;flex:none;margin:0}
+ body:not(.lobby):not(.playing):not(.samples) :is(#book,#note,#skirmish),.preparing #reserves p{display:none}
+ body:not(.lobby):not(.playing):not(.samples) #army{padding:8px 12px 10px;gap:7px;flex-wrap:wrap;flex-direction:row;align-items:center}
+ #army>.row,#army>#slots,#army>#start{flex:1 1 100%}
+ body:not(.lobby):not(.playing):not(.samples) #slots{margin:0}
+ body:not(.lobby):not(.playing):not(.samples) #slots button{height:46px;aspect-ratio:auto}
+ body:not(.lobby):not(.playing):not(.samples) #slots canvas{height:40px}
+ body:not(.lobby):not(.playing):not(.samples) :is(#level,#paceLevel){flex:1 1 0;min-width:0;margin:0;font-size:0}
+ :is(#level,#paceLevel) select{width:100%;min-height:36px}
+ body:not(.lobby):not(.playing):not(.samples) #start{margin:0;min-height:44px;font-size:20px}
+ .preparing #reserves{display:flex;align-items:center;gap:10px;padding:4px 12px}
+ body.preparing:not(.lobby):not(.playing):not(.samples) #reserves h2{font-size:15px}
+ .preparing #troops{flex:1;min-width:0;height:42px;flex-wrap:nowrap;overflow:hidden}
+ .preparing #troops canvas{flex:0 1 38px;width:38px;min-width:0;height:42px;object-fit:contain}
+ .preparing #prepBar{flex:1;margin:0 8px;padding:3px 9px;gap:9px;min-width:0}
+ .preparing #prepClock{font-size:22px;padding:4px 8px}
+ .preparing #event{font-size:11px;line-height:1.15}
+ .preparing #numbers{font-size:15px;white-space:nowrap}
+ body:not(.lobby):not(.playing):not(.samples) #brand h1{font-size:26px}
+ body:not(.lobby):not(.playing):not(.samples) #goal{display:none}
+ body:not(.lobby):not(.playing):not(.samples) #menu{position:static;order:1;min-height:36px;font-size:15px;padding:4px 10px}
+ body:not(.lobby):not(.playing):not(.samples) h2{font-size:19px;white-space:nowrap}
+ /* One row of pictures to tap instead of two rows of small words. */
+ #types{grid-template-columns:repeat(8,minmax(0,1fr))}
+ #types button{min-height:36px;height:36px;padding:0}
+ .playing #types canvas,.preparing #types canvas{display:block;height:31px;width:auto;max-width:100%}
+ #types button:not(:first-child) span{display:none}
+ .playing #actions,.preparing #actions{margin:4px 0 0}
+ #colors{gap:12px}
+ .playing #colors button,#colors button{width:26px;height:26px}
+ #teachInk{min-height:34px}
+ .preparing #event{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .preparing #prepBar>div{min-width:0}
+ .tools button,.playing .tools button,header button.icon,.playing header button.icon{width:40px;height:40px}
+}
+@media(max-width:380px){
+ :is(#difficulty,#pace){font-size:13px;padding:4px 2px}
+ .preparing #event{font-size:10px}
+}
+@media(max-height:560px) and (orientation:landscape){
+ body:not(.lobby):not(.playing):not(.samples){gap:4px;padding-bottom:calc(8px + var(--bottom))}
+ body:not(.lobby):not(.playing):not(.samples) header{height:42px}
+ body:not(.lobby):not(.playing):not(.samples) main{flex-direction:row;max-width:none}
+ body:not(.lobby):not(.playing):not(.samples) aside{flex:0 0 38%;align-self:stretch}
+ body:not(.lobby):not(.playing):not(.samples) #army{height:100%;align-content:space-between}
+ #types{gap:3px}
+ body.preparing:not(.lobby):not(.playing):not(.samples) aside{flex:0 0 92px}
+ .preparing #reserves{flex-direction:column;height:100%;padding:6px}
+ body.preparing:not(.lobby):not(.playing):not(.samples) #reserves h2{font-size:13px;text-align:center;white-space:normal}
+ .preparing #reserves h2 i{display:none}
+ .preparing #troops{width:100%;flex-wrap:wrap;align-content:flex-start;height:auto}
+ .preparing #troops canvas{flex:0 0 50%;height:38px}
+}
+@media(min-height:350px) and (max-height:560px) and (orientation:landscape){
+ body:not(.lobby):not(.playing):not(.samples) :is(#level,#paceLevel){flex-basis:100%}
+}
 </style>
 <link rel="icon" href="data:,">
 <body class="lobby">
@@ -520,7 +519,7 @@ header{position:relative}
 </header>
 <main id="studio">
 <section id="paper">
-<div class="row"><h2><i data-i="pen"></i><span>Draw your soldier</span></h2>
+<div class="row"><h2><i data-i="pen"></i><span>Draw your soldier</span></h2><div id="tactic" role="status"><b id="tacticName"></b><span id="tacticEffect"></span></div>
 <div class="row tools"><button aria-label="Undo" id="undo" class="icon"></button><button aria-label="Clear drawing" class="icon" id="clear"></button></div></div>
 <div id="types" aria-label="Troop type"></div>
 <div id="area">
@@ -558,12 +557,7 @@ header{position:relative}
 <section id="time"></section>
 <section class="hp">Enemy castle <strong></strong><meter max="500"></meter><small hidden></small></section></div>
 <canvas id="field"></canvas>
-<div id="battleInfo"><div id="next"></div><button id="formationTip" aria-label="Formation guide"></button></div>
-<div id="formations" role="group" aria-label="Army formation"></div>
-<div id="orders"><div id="opponent"><canvas id="enemyInk"></canvas><div><span id="enemyPosture">Enemy drawing</span><b id="enemyNext"></b></div></div><div class="row">
-<button id="charge" class="gold"><i data-i="swords"></i>Charge</button>
-<button id="retreat"><i data-i="back"></i>Retreat</button>
-</div></div>
+<div id="battleInfo"><div id="opponent"><canvas id="enemyInk"></canvas><div><span id="enemyPosture">Enemy drawing</span><b id="enemyNext"></b></div></div><div id="next"></div></div>
 </div>
 <dialog><div id="dialogBody"></div><button id="close" aria-label="Close" class="icon">×</button></dialog>
 <script>// Model weights and recognition code by songsjun, wrapped for Ink Siege.
@@ -1001,17 +995,17 @@ const damage=(a,d)=>{
 }
 // Multipliers are applied at impact, including to newly recruited troops.
 const formations=[
- {name:'Line',description:'Start here when you’re unsure. Your soldiers move, hit and defend at normal strength.',attack:1,taken:1,speed:1,tip:'Balanced · Normal stats'},
+ {name:'Line',description:'Start here when you’re unsure. Your soldiers move, hit and defend at normal strength.',attack:1,taken:1,speed:1,tip:'Everyone charges'},
  {name:'Wall',description:'Use this to defend your castle or survive arrows. Soldiers take less damage but move more slowly.',attack:1,taken:.7,speed:.75,tip:'−30% damage taken · −25% speed'},
- {name:'Wedge',description:'Use this to break through defenders and smash a castle. Hit troops 30% harder and castles 75% harder, but take 20% more damage.',attack:1.3,siege:1.75,taken:1.2,speed:1,tip:'+75% castle · +30% troops'},
+ {name:'Wedge',description:'Use this to break through defenders and smash a castle. Hit troops 30% harder and castles 75% harder, but take 20% more damage.',attack:1.3,siege:1.75,taken:1.2,speed:1,tip:'+75% castle damage'},
  {name:'Column',description:'Use this to rush across the field or retreat quickly. Move 75% faster but deal 20% less damage.',attack:.8,taken:1,speed:1.75,tip:'+75% speed · −20% damage dealt'},
- {name:'Phalanx',title:'Greek Phalanx',requires:[[1,1],[3,1]],description:'Spearmen reach 0.6 farther against troops. The army takes 20% less damage and moves 25% slower.',attack:1,taken:.8,speed:.75,tip:'Phalanx · +0.6 spear reach'},
- {name:'Square',title:'Roman Infantry Square',requires:[[2,1],[3,1]],description:'Close ranks to take 40% less damage. The army deals 10% less damage and moves 40% slower.',attack:.9,taken:.6,speed:.6,tip:'Square · −40% damage taken'},
- {name:'Maniple',requires:[[5,1],[2,1]],description:'Staggered groups move 30% faster and deal 25% more damage, but take 8% more damage.',attack:1.25,taken:1.08,speed:1.3,tip:'Maniple · +30% speed'},
- {name:'Triplex',title:'Triplex Acies',requires:[[2,1],[5,1],[1,1]],description:'Three lines deal 18% more damage and take 15% less, at the cost of 15% movement speed.',attack:1.18,taken:.85,speed:.85,tip:'Triplex · +18% damage'},
- {name:'Tortoise',title:'Tortoise (Testudo)',requires:[[5,1],[3,1]],description:'Overlapping shields reduce archer and tower hits by 75%. Move 55% slower and deal 20% less damage.',attack:.8,taken:1,missile:.25,speed:.45,tip:'Tortoise · −75% arrows'},
- {name:'ShieldWall',title:'Shield Wall',requires:[[3,1],[6,1]],description:'A shield front with supporting spears takes 45% less melee damage. Deal 10% less damage and move 30% slower.',attack:.9,taken:.55,missile:1,speed:.7,tip:'Shield Wall · −45% melee'},
- {name:'Hollow',title:'Hollow Square',requires:[[6,1],[5,1],[4,1]],description:'Protect archers in the center. Archers take half damage and gain 0.6 range against troops. The army moves 30% slower.',attack:1,taken:1,speed:.7,tip:'Hollow · Guard archers'}
+ {name:'Phalanx',title:'Greek Phalanx',requires:[[1,1],[3,1]],description:'Spearmen reach 0.6 farther against troops. The army takes 20% less damage and moves 25% slower.',attack:1,taken:.8,speed:.75,tip:'Longer spears · −20% damage taken'},
+ {name:'Square',title:'Roman Infantry Square',requires:[[2,1],[3,1]],description:'Close ranks to take 40% less damage. The army deals 10% less damage and moves 40% slower.',attack:.9,taken:.6,speed:.6,tip:'−40% damage taken · Slow'},
+ {name:'Maniple',requires:[[5,1],[2,1]],description:'Staggered groups move 30% faster and deal 25% more damage, but take 8% more damage.',attack:1.25,taken:1.08,speed:1.3,tip:'+25% damage · +30% speed'},
+ {name:'Triplex',title:'Triplex Acies',requires:[[2,1],[5,1],[1,1]],description:'Three lines deal 18% more damage and take 15% less, at the cost of 15% movement speed.',attack:1.18,taken:.85,speed:.85,tip:'+18% damage · −15% taken'},
+ {name:'Tortoise',title:'Tortoise (Testudo)',requires:[[5,1],[3,1]],description:'Overlapping shields reduce archer and tower hits by 75%. Move 55% slower and deal 20% less damage.',attack:.8,taken:1,missile:.25,speed:.45,tip:'−75% arrow damage · Slow'},
+ {name:'ShieldWall',title:'Shield Wall',requires:[[3,1],[6,1]],description:'A shield front with supporting spears takes 45% less melee damage. Deal 10% less damage and move 30% slower.',attack:.9,taken:.55,missile:1,speed:.7,tip:'−45% melee damage taken'},
+ {name:'Hollow',title:'Hollow Square',requires:[[6,1],[5,1],[4,1]],description:'Protect archers in the center. Archers take half damage and gain 0.6 range against troops. The army moves 30% slower.',attack:1,taken:1,speed:.7,tip:'Archers take half damage'}
 ]
 // Formation indices this stance counters in troop combat.
 const strongAgainst=[[],[3],[1,9],[],[2,3],[2,6],[4,8],[5,8],[10],[4,7],[5,7]]
@@ -1047,6 +1041,24 @@ function hammerMissing(units,side){
 const repairRate=50
 const tower={range:5,interval:90,flight:30,hit:12}
 const difficulties={Easy:'Fixed lineup',Normal:'Counters',Hard:'Formations',Expert:'Adaptive tactics'}
+// Nobody commands an army by hand, so that a player only has to draw. It always
+// charges, and the soldiers on the field decide how: Wedge near the enemy castle,
+// unless the own castle is in the same danger. Otherwise the combination that the
+// most soldiers belong to, then the one of more types, then the first in the list.
+const wedgeReach=5
+function autoFormation(units,side){
+ const storming=s=>units.some(u=>u.side===s&&(s?u.x:16-u.x)<=wedgeReach)
+ if(storming(side)&&!storming(1-side))return 2
+ let best=0,most=0,types=0
+ for(const [i,{requires}] of formations.entries()){
+  if(!requires||!canForm(units,side,i))continue
+  const troops=units.filter(u=>u.side===side&&u.hp>0&&requires.some(([kind])=>kind===u.kind)).length
+  if(troops>most||(troops===most&&requires.length>types)){
+   best=i;most=troops;types=requires.length
+  }
+ }
+ return best
+}
 class Battle {
  constructor(team,drawEnemy=kind=>({kind}),difficulty='Normal',pace='Steady'){
   this.difficulty=difficulty
@@ -1211,7 +1223,10 @@ class Battle {
   }
   if(this.frame===1800)this.mode=this.otherMode='charge'
   if(this.frame<=1800)return
-  if(this.drawEnemy&&(this.frame-1801)%60===0)this.commandEnemy()
+  if(this.drawEnemy&&(this.frame-1801)%60===0){
+   this.form(autoFormation(this.units,0),0)
+   this.commandEnemy()
+  }
   this.defend()
   const tactics=this.formation.map(i=>formations[i])
   // Pin only opponents in reach of a living anvil. Both armies use the
@@ -1722,7 +1737,6 @@ const icons={
  clear:'M3 6H21M9 5V3H15V5M5 7L6 21H18L19 7M10 10V17M14 10V17',
  check:'M4 12L10 18L21 6',
  swords:'M3 3L7 4L19 16L16 19L4 7ZM14 21L21 14M18 18L22 22M3 21L10 14M3 14L10 21M14 7L17 4L21 3L20 7L17 10',
- back:'M12 5L5 12L12 19M20 5L13 12L20 19',
  sound:'M3 9H7L13 4V20L7 15H3ZM17 8Q21 12 17 16M20 4Q27 12 20 20',
  mute:'M3 9H7L13 4V20L7 15H3ZM17 9L23 15M17 15L23 9'
 }
@@ -1736,14 +1750,14 @@ $('sound').onclick=()=>{
  $('sound').setAttribute('aria-pressed',on)
  beep()
 }
-function requiredTroops(f){
- return f.requires.map(([k,n])=>n+' '+(n===1?stats[k].name:['Stickmen','Spearmen','Swordsmen','Shieldmaids','Archers','Legionaries','Hoplites'][k])).join(' + ')
+function tacticsGuide(){
+ return '<h3>Your army fights by itself</h3><p>Soldiers charge when combat starts, and reinforcements follow them. You only draw. What you draw decides the formation.</p>'+
+ formations.map((f,i)=>i===2||f.requires?'<p><b>'+(f.requires?f.requires.map(([k])=>stats[k].name).join(' + '):'Near the red castle')+'</b> · '+(f.title||f.name)+' · '+f.tip+'</p>':'').join('')+
+ '<p>If several fit, the one with the most soldiers on the field forms. When enemies reach your own castle, the army does not switch to Wedge.</p>'+
+ '<h3>What to draw</h3><p>Against the AI, a card on the battlefield shows its next soldier. Answer with a type that is strong against it. Only the first five living soldiers of each type deal full damage. Extras deal half until a spot opens.</p>'+
+ '<h3>Counters</h3>'+formations.map((f,i)=>strongAgainst[i].length?'<p><b>'+(f.title||f.name)+'</b> · beats '+strongAgainst[i].map(j=>formations[j].title||formations[j].name).join(', ')+'</p>':'').join('')+
+ '<p>A formation that beats the other deals 60% more damage to troops and takes 25% less.</p>'
 }
-const hammerGuide='<p><b>Hammer &amp; Anvil</b> · Tap the gold button as the armies meet to charge in your current formation. Spearmen, Shieldmaids and Hoplites pin enemies in reach and take 50% less troop damage. Stickmen, Swordsmen and Legionaries run behind pinned enemies and deal double damage to them. Keep at least one soldier from each group alive. For example, use a Spearman and a Stickman. Lasts 8 seconds, recharges in 18 seconds. Retreat pauses the attack but the timer keeps running.</p>'
-function formationGuide(){
- return '<h3>Orders</h3><p>Combat starts with an automatic Charge. Press Retreat to return home and defend. Press Charge again to advance. Both commands are free and affect reinforcements.</p><h3>Active ability</h3>'+hammerGuide+'<h3>Formations</h3><p>After preparation, tap a formation to apply it to the whole army. You can switch every 2 seconds. Choose a green ▲ to counter the enemy. Avoid a red ▼ because the enemy counters it. A counter deals 60% more damage to troops, ignores half their formation damage reduction and takes 25% less troop damage. These bonuses do not affect castles. For example, switch to Wedge against Wall, then use Phalanx or Roman Infantry Square if the enemy switches to Wedge. Only the first five living soldiers of each type deal full damage. Extras deal half until a spot opens.</p><div class="formationGuide">'+formations.map((f,i)=>'<p><b>'+(f.title||f.name)+'</b> · '+(f.requires?'Requires '+requiredTroops(f):'Any army · '+f.tip)+'<br>'+f.description+(strongAgainst[i].length?' Counters '+strongAgainst[i].map(j=>formations[j].title||formations[j].name).join(', ')+'.':'')+'</p>').join('')+'</div><p>Special formations return to Line if too few required soldiers survive.</p>'
-}
-$('formationTip').onclick=()=>instructions('Tactics')
 function modal(html,actions,locked=false){
  const box=$('dialogBody')
  box.innerHTML=html
@@ -1759,13 +1773,13 @@ function modal(html,actions,locked=false){
 }
 $('close').onclick=()=>dialog.close()
 const soldierRoles=[
- 'Your fastest runner. Rush exposed archers or flank a pinned enemy as the hammer.',
- 'Fight from behind shields. Long reach makes this an anvil that can pin enemies before swords reach it.',
- 'A hard-hitting melee attacker. Use as the hammer or switch to Wedge to damage a castle.',
- 'Your toughest defender. Absorbs arrows and pins enemies as the anvil while allies close in.',
- 'Shoot from behind the front line. Keep this low-health unit away from fast runners. Archers cannot pin or flank.',
- 'A durable hammer for close combat. Pair with a Shieldmaid to unlock Tortoise against volleys.',
- 'An armored anvil with long reach. Pair with a Shieldmaid to form Shield Wall against melee attacks.'
+ 'Your fastest runner. Rush exposed archers.',
+ 'Long reach lets it strike before swords arrive.',
+ 'A hard-hitting melee attacker. Good at breaking a castle.',
+ 'Your toughest defender. Absorbs arrows while allies close in.',
+ 'Shoot from behind the front line. Fast runners are a danger to this low-health unit.',
+ 'A durable attacker for close combat.',
+ 'An armored defender with long reach.'
 ]
 function soldierGuide(){
  return '<p>Damage is per hit before bonuses. Range and movement speed use soldier heights and heights per second. The first five living soldiers of each type deal full damage. Extra copies deal half until a spot opens.</p>'+
@@ -1784,13 +1798,13 @@ function instructions(page='Basics',leave){
  const basics='<h3>Draw and deploy</h3><p>Draw a head, body, two arms and two legs. Add gear before you pause. A finished soldier deploys automatically. Anything else waits for you to go on. Open Soldiers for sample drawings. Teach saves examples without deploying them.</p>'+
  '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies.</p>'+
  '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. Both castles recover '+repairRate+' HP each second up to 500 and fire at nearby enemies. Attack together to overcome repairs.</p>'+
- '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. Easy repeats a lineup. Normal responds to your troops and alternates Wall and Wedge every six seconds after opening in Line. It uses Wedge at your castle. Hard chooses special formations based on the fight. Expert also responds to your formation after two seconds in close combat.</p>'+
+ '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. Easy repeats a lineup. Normal responds to your troops and alternates Wall and Wedge every six seconds after opening in Line. It uses Wedge at your castle. Hard chooses special formations based on the fight. Expert also answers your formation.</p>'+
  '<h3>Keyboard drawing</h3><p>Tab to the paper. Use arrow keys to move and Space to start or stop a line.</p>'
  modal('<div id="manual"><h2>Instructions</h2>'+(duel?'<p>Multiplayer continues while you read.</p>':'')+
  '<nav aria-label="Instructions">'+['Basics','Soldiers','Tactics'].map(name=>'<button>'+name+'</button>').join('')+'</nav><div id="chapter"></div></div>',actions)
  const show=name=>{
   for(const btn of $('manual').querySelectorAll('nav button'))btn.setAttribute('aria-pressed',btn.textContent===name)
-  $('chapter').innerHTML=name==='Soldiers'?soldierGuide():name==='Tactics'?formationGuide():basics
+  $('chapter').innerHTML=name==='Soldiers'?soldierGuide():name==='Tactics'?tacticsGuide():basics
   $('chapter').querySelectorAll('canvas').forEach((canvas,k)=>miniature(canvas,models[k]))
   dialog.scrollTop=0
  }
@@ -1874,7 +1888,6 @@ function details(k,title){
 let chosenType=-1
 const typeButtons=['Auto',...stats.map(s=>s.name)].map((name,i)=>{
  const btn=document.createElement('button')
- btn.textContent=name
  btn.title=i?stats[i-1].hint:'Recognize equipment automatically'
  btn.setAttribute('aria-pressed',i===0)
  btn.onclick=()=>{
@@ -1883,6 +1896,10 @@ const typeButtons=['Auto',...stats.map(s=>s.name)].map((name,i)=>{
   paint()
   if(strokes.length)scheduleAuto()
  }
+ // Narrow screens show the picture, wide ones the name.
+ btn.innerHTML=(i?'<canvas aria-hidden="true"></canvas>':'')+'<span>'+name+'</span>'
+ btn.ariaLabel=name
+ if(i)miniature(btn.firstChild,models[i-1])
  $('types').append(btn)
  return btn
 })
@@ -2118,15 +2135,7 @@ $('start').onclick=()=>{
   strokes=extra;color=extraColor;paint();scheduleAuto()
  }
 }
-// Miniature ranks face the enemy castle, just like the player's army.
-const ranksByForm=[
- [[10,3],[10,9],[10,15],[10,21]],
- [[8,4],[8,12],[8,20],[16,4],[16,12],[16,20]],
- [[5,3],[12,7],[19,12],[12,17],[5,21]],
- [[3,12],[9,12],[15,12],[21,12]],
-]
 // Each slot stores troop type, lane and depth behind the front rank.
-// The tactical diagrams use the same positions as the battlefield.
 const layouts={
  Phalanx:[[3,1,0],[3,3,0],[1,.5,.85],[1,2,.85],[1,3.5,.85]],
  Square:[[3,1,0],[3,3,0],[2,1,1.65],[2,3,1.65]],
@@ -2136,51 +2145,20 @@ const layouts={
  ShieldWall:[[3,1,0],[3,3,0],[6,1,1],[6,3,1]],
  Hollow:[[6,2,0],[6,2,2],[5,.35,1],[5,3.65,1],[4,2,1]]
 }
-function chooseForm(i){
- if(!canForm(battle.units,0,i))return
- if(dialog.open)dialog.close()
- if(window.duel?.active)window.duel.form(i)
- else battle.form(i)
- beep(420+i*60);hud()
+// The army's formation, to read at a glance. Nothing here can be pressed.
+function showFormation(f){
+ const name=f.title||f.name
+ if($('tacticName').textContent===name)return
+ $('tacticName').textContent=name
+ $('tacticEffect').textContent=f.tip
+ if(!reducedMotion.matches)$('tactic').animate([{background:'#ffda54'},{background:'#ffda5400'}],{duration:1600})
 }
-function rankIcon(points){
- return '<svg viewBox="0 0 24 24" aria-hidden="true">'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="2.2"/>').join('')+'</svg>'
-}
-const formButtons=formations.map((f,i)=>{
- const btn=document.createElement('button')
- btn.id='form'+f.name
- btn.title=(f.title||f.name)+' · '+f.description
- btn.onclick=()=>{
-  if(!canForm(battle.units,0,i)){
-   const missing=formationNeeds(battle.units,0,i).filter(r=>!r.have).map(r=>stats[r.kind].name)
-   modal('<h2>'+(f.title||f.name)+'</h2><p>Draw '+missing.join(' + ')+' to unlock.</p><p>'+f.description+'</p>',[['Resume',()=>{},'blue']])
-  }else chooseForm(i)
- }
- btn.textContent=({ShieldWall:'Shield Wall',Hollow:'Hollow Sq.',Square:'Roman Sq.'})[f.name]||f.name
- if(f.requires)btn.append(document.createElement('small'))
- $('formations').append(btn)
- return btn
-})
-const hammerButton=document.createElement('button')
-hammerButton.id='hammer'
-hammerButton.innerHTML='Hammer &amp; Anvil<small></small>'
-hammerButton.title='Pin enemies with defenders and flank with melee attackers'
-$('formations').append(hammerButton)
-hammerButton.onclick=()=>{
- if(hammerMissing(battle.units,0))return modal('<h2>Hammer &amp; Anvil</h2>'+hammerGuide,[['Resume',()=>{},'blue']])
- if(window.duel?.active)window.duel.hammer()
- else battle.hammer()
- soundtrack.rally()
- hud()
-}
-for(const id of ['charge','retreat'])$(id).onclick=()=>{if(window.duel?.active)window.duel.order(id);else battle.order(id);if(id==='charge')soundtrack.rally();else beep(330);hud()}
 function hud(){
  const b=battle,prep=b.frame<1800
  if(prep)soundtrack.update(b)
  const seconds=Math.ceil(((prep?1800:12600)-b.frame)/60)
  const clock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
  if(prep){
-  $('charge').disabled=$('retreat').disabled=true
   $('prepClock').textContent=clock
   $('numbers').textContent='You '+b.count[0]+'   ·   Enemy '+b.count[1]
   return
@@ -2202,55 +2180,9 @@ function hud(){
   el.querySelector('meter').value=b.hp[i]
   el.querySelector('small').hidden=b.hp[i]>=500||b.winner!==undefined
  })
- for(const id of ['charge','retreat']){
-  $(id).disabled=prep||b.winner!==undefined
-  $(id).setAttribute('aria-pressed',b.mode===id)
- }
- const remaining=Math.max(0,(b.hammerReady?.[0]||0)-b.frame)
- const duration=remaining-hammerCooldown+hammerDuration
- const missing=hammerMissing(b.units,0)
- const running=duration>0&&!missing&&b.mode==='charge'
- hammerButton.disabled=remaining>0||b.winner!==undefined
- hammerButton.classList.toggle('locked',!!missing&&!remaining)
- hammerButton.classList.toggle('active',running)
- const label=running?'Active '+Math.ceil(duration/60)+'s':remaining?Math.ceil(remaining/60)+'s':missing?'Need '+missing:'Ready'
- if(hammerButton.lastChild.textContent!==label)hammerButton.lastChild.textContent=label
- const [current,enemy]=b.formation
- const enemyName=({ShieldWall:'Shield Wall',Square:'Roman Sq.'})[formations[enemy].name]||formations[enemy].name
- const winning=strongAgainst[current].includes(enemy)
- const losing=strongAgainst[enemy].includes(current)
- const wait=Math.max(0,(b.formReady?.[0]||0)-b.frame)
- for(const [i,f] of formations.entries()){
-  const btn=formButtons[i]
-  btn.disabled=wait>0&&i!==current
-  const available=canForm(b.units,0,i)
-  const good=available&&strongAgainst[i].includes(enemy)
-  const bad=available&&strongAgainst[enemy].includes(i)
-  btn.classList.toggle('counter',good)
-  btn.classList.toggle('vulnerable',bad)
-  const hint=good?'Counters '+enemyName:bad?'Countered by '+enemyName:''
-  const title=(f.requires?requiredTroops(f):f.name)+' · '+f.description+(hint?' · '+hint:'')
-  if(btn.title!==title)btn.title=title
-  if(btn.getAttribute('aria-pressed')!==String(i===current))btn.setAttribute('aria-pressed',i===current)
-  if(!f.requires)continue
-  const missing=formationNeeds(b.units,0,i).filter(r=>!r.have)
-  const progress=missing.map(r=>['Stick','Spear','Sword','Shield','Bow','Legion','Hop'][r.kind]).join('+')
-  if(btn.dataset.progress===progress)continue
-  btn.dataset.progress=progress
-  btn.classList.toggle('locked',!!missing.length)
-  btn.querySelector('small').textContent=missing.length?(missing.length>1?missing.length+' needed':'+ '+progress):'Ready'
- }
- const advantage=winning?'▲ +60%':losing?'▼ Danger':'Enemy'
- const tip=advantage+' · '+enemyName+(wait?' · '+(Math.ceil(wait/6)/10).toFixed(1)+'s':'')
- $('formationTip').classList.toggle('counter',winning)
- $('formationTip').classList.toggle('vulnerable',losing)
- if($('formationTip').textContent!==tip){
-  $('formationTip').textContent=tip
-  $('formationTip').title=formations[current].tip+' · Enemy '+enemyName+' · Open tactics'
- }
+ showFormation(formations[b.formation[0]])
  const allies=b.units.filter(u=>!u.side).length
- const action=b.mode==='hold'?'Tap Charge to attack':b.mode==='charge'?'Charging':'Regrouping'
- const status='<span>'+action+' · </span>You '+allies+' · Enemy '+(b.units.length-allies)
+ const status='You '+allies+' · Enemy '+(b.units.length-allies)
  if($('next').innerHTML!==status)$('next').innerHTML=status
 }
 function drawBattle(){
@@ -2721,7 +2653,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  $('brand').after(menu)
  let user={},room,side=0,active=false,view='home',lastCount=0
  const rigs=new Map()
- let pending,renderFrame
+ let pending,renderFrame,ordered=0
  function complete(ok){
   const callback=pending
   pending=null
@@ -2851,7 +2783,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  function begin(){
   if(dialog.open)dialog.close()
-  view='duel';active=true;lastCount=0;rigs.clear()
+  view='duel';active=true;lastCount=ordered=0;rigs.clear()
   enter();document.body.classList.add('duel')
   beginGame(new Battle([],null,'Duel'))
   const match=battle
@@ -2861,6 +2793,18 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    renderFrame=requestAnimationFrame(render)
   }
   render()
+ }
+ // The room's server runs the battle and takes orders for one side at a time, so
+ // this page gives its own side the automatic orders. The reply shows whether an
+ // order was taken. Ask again after a second at the earliest.
+ function command(){
+  const {frame,mode,formation,formReady,units}=battle
+  if(battle.winner!==undefined||frame<=1800||frame<ordered)return
+  const wanted=autoFormation(units,0)
+  if(mode!=='charge')window.duel.order('charge')
+  else if(formation[0]!==wanted&&frame>=(formReady?.[0]??0))window.duel.form(wanted)
+  else return
+  ordered=frame+60
  }
  // Each player sees their own castle on the left. The host resolves all combat.
  function state(m){
@@ -2895,6 +2839,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   }
   Object.assign(battle,m,{mode:side?m.otherMode:m.mode})
   window.recorder?.watch(battle,{seat:side,code:room,round,modes:side?[m.otherMode,m.mode]:[m.mode,m.otherMode]})
+  command()
   if(preparing&&m.count[0]!==lastCount){showTroops();lastCount=m.count[0]}
   hud()
   if(!preparing)drawBattle()
@@ -2970,7 +2915,6 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  })
  window.duel={
   get active(){return active},
-  hammer:()=>send({type:'hammer'}),
   form:value=>send({type:'formation',value}),
   order:value=>send({type:'order',value}),
   recruit(kind,lines,color,joined){

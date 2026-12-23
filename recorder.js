@@ -105,6 +105,8 @@
   strongAgainst:typeof strongAgainst==='undefined'?null:strongAgainst,
   aiPaces:typeof aiPaces==='undefined'?null:aiPaces,
   repairRate,tower,
+  // Who orders the player's army. Absent in matches from when there were buttons.
+  autoOrders:typeof wedgeReach==='undefined'?null:{order:'charge',wedgeReach,formation:'most troops'},
   hammer:typeof hammerCooldown==='undefined'?null:{duration:hammerDuration,cooldown:hammerCooldown,anvilKinds,hammerKinds},
   economy:economy?{prices,upgrades}:null,
   // Changes in code that the numbers above cannot show, such as a multiplier
