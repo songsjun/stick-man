@@ -43,6 +43,7 @@ async function probe(){
  const ws=new WebSocket(location.origin.replace('http','ws')+'/v1/rooms/'+m.code+'?key='+key);ws.onmessage=e=>{log('ws says '+e.data);ws.send('{"type":"leave"}')};ws.onopen=()=>log('ws open');ws.onerror=()=>log('ws error');ws.onclose=e=>log('ws close '+e.code+' '+e.reason)
 }
 async function run(){
+ for(const x of 'ab')sessionStorage.removeItem('duel-check-'+x+':ink-siege-seat-v1')
  if(q.get('probe')==='ws'){const r=(await fetch('/v1/probe')).body.getReader(),d=new TextDecoder();for(let x;!(x=await r.read()).done;)log(d.decode(x.value).trim());return}
  if(q.has('probe'))return probe()
  const job=q.get('do')||'castle',a=await player('a');window.A=a
