@@ -952,7 +952,7 @@ function lineSample(k){
  const spear=[[79,94],[79,13],[74,11],[79,-2],[84,11],[79,13],[78,41]],sword=[[94,3],[82,41],[92,45],[78,40]]
  const bow=[[107,47],[116,41],[107,35],[107,41],[78,41],[78,14],...curve(78,41,21,27,-90,90),[78,68],[78,41]]
  const front=[[[78,41]],spear,sword,curve(79,46,16.5,16.5,195,555),bow,sword,spear][k]
- const rear=k===5?[[38,41],[11,41],[11,71],[38,71],[38,41]]:k===6?curve(26,54,15,15,-45,-405):[[36,43],[29,53],[36,43]]
+ const rear=k>4?curve(26,54,15,15,-45,-405):[[36,43],[29,53],[36,43]]
  return [...front,...(k===3?[]:[[65,43]]),[50,35],...rear,[50,35],[50,29],...curve(50,15,14,14,90,450).slice(1),[50,65],[33,99],[50,65],[68,99]]
 }
 // Cut the line into those parts in every possible way and keep the cut with the
@@ -1273,7 +1273,7 @@ function read(raw){
       (shield<0||b.size>shapes[shield].size))shield=i
   })
   if(shield>=0){
-   const weapon=shapes.findIndex((b,i)=>hands[i]!==hands[shield]&&b.h>length*.48&&b.h>b.w*1.5)
+   const weapon=shapes.findIndex((b,i)=>hands[i]!==hands[shield]&&b.h>length*.48&&b.h>b.w*.8)
    if(weapon>=0){
     rig.hands=hands
     rig.hand=hands[weapon]
@@ -1295,10 +1295,10 @@ if(typeof module!=='undefined')module.exports={read,readLine}
  ['Stickman',80,12,.65,.7,1.9,'Leave both hands empty.'],
  ['Spearman',90,17,1,1.9,1.1,'Draw a long spear through one hand.'],
  ['Swordsman',100,20,1,.9,1.2,'Add a short blade and a small crossguard.'],
- ['Shieldmaid',150,8,1.05,.7,.8,'Draw a round or square shield at a hand. Blocks half of arrow damage.'],
+ ['Shieldmaid',150,8,1.05,.7,.8,'Draw a round shield at a hand. Blocks half of arrow damage.'],
  ['Archer',52,13,1,4.6,1,'Draw a curved bow with an arrow across it.'],
- ['Legionary',120,15,1,.85,1,'Draw a short sword in one hand and a round or boxy shield in the other.'],
- ['Hoplite',110,15,1.1,1.65,.95,'Draw a long spear in one hand and a round or boxy shield in the other.']
+ ['Legionary',120,15,1,.85,1,'Draw a short sword in one hand and a round shield in the other.'],
+ ['Hoplite',110,15,1.1,1.65,.95,'Draw a long spear in one hand and a round shield in the other.']
 ].map(([name,hp,hit,interval,range,speed,hint])=>({name,hp,hit,interval,range,speed,hint}))
 // Matchup bonuses apply to troops only, never to castle damage.
 const counters=[[1,4],[2,3],[0,3],[0,4],[1,2],[0,4],[2,5]]
@@ -1814,8 +1814,7 @@ function sample(k){
  const gear=[[],[[[80,96],[80,0]],[[75,11],[80,-1],[85,11],[75,11]]],
  [[[78,48],[91,9],[94,3],[95,11],[82,49],[78,48]],[[72,37],[91,43]]],
  [circle(80,46,17)],[[[80,15],[95,26],[101,42],[95,58],[80,69]],[[68,42],[117,42]],[[109,36],[117,42],[109,48]]]][k===5?2:k===6?1:k]
- if(k===5)gear.push([[11,39],[38,39],[38,72],[11,72],[11,39]])
- if(k===6)gear.push(circle(25,56,15))
+ if(k>4)gear.push(circle(25,56,15))
  return [circle(50,15,14),[[50,29],[50,64]],[[50,35],[33,43],[25,56]],[[50,35],[66,45],[80,42]],[[50,64],[32,99]],[[50,64],[69,99]],...gear]
 }
 const models=stats.map((_,k)=>read(sample(k)).rig)
@@ -1826,7 +1825,7 @@ const lineSteps=[
  'Draw the blade down, a short guard out and back, then the hand. Go on as for a Stickman.',
  'Draw a round shield, then the arm. Go on as for a Stickman.',
  'Draw the arrow in to the hand, up the string, around the bow and back to the hand. Go on as for a Stickman.',
- 'Draw a Swordsman. The rear arm goes around a square shield before it comes back.',
+ 'Draw a Swordsman. The rear arm goes around a round shield before it comes back.',
  'Draw a Spearman. The rear arm goes around a round shield before it comes back.'
 ]
 const lineRule='Draw any soldier without lifting. Start with what the front hand holds, go in to the shoulder, out along the rear arm and back, around the head, down the body and end with the legs. Lines may run back over each other. In a hurry, leave out the rear arm. Left and right may be swapped.'
