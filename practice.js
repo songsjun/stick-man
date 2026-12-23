@@ -106,7 +106,7 @@
   if(mixed)bag=[]
   aim(mixed?deal():kind)
   window.verdict?.clear()
-  say('From the green dot, in one line or several.')
+  say('Start at the green dot.')
   paint()
  }
  const picks=stats.map((s,k)=>{

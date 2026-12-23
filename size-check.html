@@ -7,6 +7,11 @@ for(const s of (q.get('sizes')||'402x690').split(',')){
  f.onload=()=>{const d=f.contentDocument
   if(!q.has('home'))[...d.querySelectorAll('button')].find(b=>b.textContent==='Practice drawing').click()
   if(q.has('pick'))d.getElementById('practicePick').children[q.get('pick')].click()
+  // draw=4 draws an Archer's example on the paper, with real pointer events and time.
+  if(q.has('draw')){const v=f.contentWindow,pad=d.getElementById('pad'),r=pad.getBoundingClientRect(),k=Math.min(r.width,r.height)/360*2.1
+   pad.setPointerCapture=()=>{}
+   const line=JSON.parse(v.eval('JSON.stringify(dense(lineSample('+q.get('draw')+')))')),send=(t,[x,y])=>pad.dispatchEvent(new v.PointerEvent(t,{pointerId:7,pointerType:'touch',button:0,bubbles:true,clientX:r.left+r.width/2+(x-55)*k,clientY:r.top+r.height/2+(y-50)*k}))
+   setTimeout(()=>{send('pointerdown',line[0]);let i=0;const go=setInterval(()=>{i+=4;if(i<line.length*(q.get('part')||1))send('pointermove',line[i]);else{clearInterval(go);send('pointerup',line[Math.min(i,line.length)-1])}},16)},500)}
   setTimeout(()=>{const cut=[],spill=[]
    for(const x of d.querySelectorAll('button,section,canvas,svg,b,span,h2')){if(x.closest('dialog')||!x.checkVisibility()||['land','skirmish'].includes(x.id))continue
     const a=x.getBoundingClientRect(),n=x.id||x.tagName+' '+x.textContent.trim().slice(0,12);if(a.width&&(a.left<-1||a.top<-1||a.right>w+1||a.bottom>h+1))cut.push(n);if(x.scrollWidth>x.clientWidth+1&&x.clientWidth&&/BUTTON|SECTION/.test(x.tagName))spill.push(n)}
