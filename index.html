@@ -305,6 +305,45 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
  body:not(.playing):not(.preparing) #note{display:none}
  body:not(.playing):not(.preparing) #level{margin-top:5px}
 }
+
+/* Keep the formation strip clear of the drawing pad and command buttons. */
+body.playing{--strip:60px;--stage:calc(100dvh - 94px - var(--strip))}
+.playing #orders{top:calc(var(--stage) + var(--strip))}
+#formations,#battleInfo{position:fixed;left:calc(var(--map) / 2);transform:translateX(-50%)}
+#formations{top:calc(var(--stage) + 10px);display:flex;width:min(600px,var(--map) - 16px);gap:7px}
+#formations button{min-width:0;flex:1;min-height:46px;padding:3px;gap:6px;font-size:clamp(15px,1.5vw,20px)}
+#formations svg{fill:currentColor;stroke:none;width:21px;height:21px}
+#formations button[aria-pressed=true]{background:#205adb;color:white;outline:2px solid white}
+#battleInfo{top:var(--stage);transform:translate(-50%,-100%);display:flex;align-items:center;gap:6px;white-space:nowrap}
+#formationTip{background:var(--paper);border:2px solid;border-radius:15px;padding:3px 10px;font-size:14px}
+.playing #next{position:static;font-size:12px;padding:3px 9px}
+@media(orientation:portrait),(max-width:670px) and (min-height:520px){
+ body.playing{--stage:calc(44dvh - 30px)}
+ .playing main{top:calc(var(--stage) + var(--strip) + 83px);height:calc(100dvh - var(--stage) - var(--strip) - 100px - env(safe-area-inset-bottom))}
+}
+@media(max-height:560px) and (orientation:landscape){
+ body.playing{--strip:47px;--stage:calc(100dvh - 62px - var(--strip))}
+ #formations{top:calc(var(--stage) + 3px)}
+ #formations button{min-height:40px}
+}
+@media(max-width:780px),(max-height:560px){
+ #formations{gap:4px}
+ #formations button{font-size:14px;gap:3px;border-width:2px;border-radius:10px}
+ #formations svg{width:16px;height:16px}
+ #formationTip{font-size:12px;padding:2px 7px}
+ .playing #next{font-size:11px;padding:2px 6px}
+}
+@media(max-width:360px),(max-width:640px) and (orientation:landscape){
+ #formations svg{display:none}
+}
+
+@media(max-width:1100px){
+ #next span{display:none}
+}
+@media(max-width:360px),(max-width:680px) and (orientation:landscape){
+ #battleInfo{gap:3px}
+ #formationTip,.playing #next{font-size:10px;padding:2px 5px}
+}
 #lounge,.lobby #studio,.lobby #menu,.playing #menu,.preparing #menu,.duel #opponent{display:none}
 #menu{min-height:38px;font-size:18px;padding:5px 10px;position:absolute;right:7%;top:10px}
 header{position:relative}
@@ -383,7 +422,9 @@ header{position:relative}
 <section id="time"></section>
 <section class="hp">Enemy castle <strong></strong><meter max="500"></meter><small hidden></small></section></div>
 <canvas id="field"></canvas>
-<div id="orders"><div id="opponent"><canvas id="enemyInk"></canvas><div>Enemy drawing<b id="enemyNext"></b></div></div><div id="next"></div><div class="row">
+<div id="battleInfo"><div id="next"></div><div id="formationTip" role="status"></div></div>
+<div id="formations" role="group" aria-label="Army formation"></div>
+<div id="orders"><div id="opponent"><canvas id="enemyInk"></canvas><div>Enemy drawing<b id="enemyNext"></b></div></div><div class="row">
 <button id="charge" class="gold"><i data-i="swords"></i>Charge</button>
 <button id="retreat"><i data-i="back"></i>Retreat</button>
 </div></div>
@@ -563,6 +604,13 @@ if(typeof module!=='undefined')module.exports={read,looksLikeSoldier}
  ['Archer',50,15,1.5,4.5,1,5,'Draw a curved bow and a straight string.']
 ].map(([name,hp,hit,interval,range,speed,time,hint])=>({name,hp,hit,interval,range,speed,time,hint}))
 const damage=(a,d)=>Math.ceil(stats[a].hit/(a===4&&d===3?2:1))
+// Multipliers are applied at impact, including to newly recruited troops.
+const formations=[
+ {name:'Line',attack:1,taken:1,speed:1,tip:'Balanced · Normal stats'},
+ {name:'Wall',attack:1,taken:.7,speed:.75,tip:'−30% damage taken · −25% speed'},
+ {name:'Wedge',attack:1.3,taken:1.2,speed:1,tip:'+30% damage dealt · +20% taken'},
+ {name:'Column',attack:.8,taken:1,speed:1.35,tip:'+35% speed · −20% damage dealt'}
+]
 const repairRate=500
 const tower={range:5,interval:90,flight:30,hit:12}
 const drawSpeed=Object.freeze({Easy:.75,Normal:1,Hard:1.5,Expert:2})
@@ -580,6 +628,7 @@ class Battle {
   this.mode='hold'
   this.otherMode=drawEnemy?'charge':'hold'
   this.count=[0,0]
+  this.formation=[0,0]
   for(const drawing of team)this.recruit(drawing)
   if(drawEnemy)this.planEnemy()
  }
@@ -612,6 +661,10 @@ class Battle {
  order(value,side=0){
   if(this.frame>=1800&&this.winner===undefined)this[side?'otherMode':'mode']=value
  }
+ form(index,side=0){
+  if(this.frame<1800||this.winner!==undefined||!Number.isInteger(index)||!formations[index])return
+  this.formation[side]=index
+ }
  spawn(side,{kind,rig,color}){
   const i=this.count[side]++
   const lane=i%5, slot=Math.floor(i/5)%5
@@ -641,6 +694,8 @@ class Battle {
   }
   if(this.frame<=1800)return
   this.defend()
+  const tactics=this.formation.map(i=>formations[i])
+  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*tactics[u.side].attack*tactics[v.side].taken)
   // Resolve strikes together so neither castle wins by array order.
   const strikes=[],planned=new Map()
   for(const u of this.units){
@@ -660,7 +715,7 @@ class Battle {
     }
     // Focus vulnerable threats. Reserve damage already due this frame.
     const hp=v.hp-(planned.get(v)||0)
-    const priority=(hp<=0?-1000:hp<=damage(u.kind,v.kind)?100:0)
+    const priority=(hp<=0?-1000:hp<=hit(u,v)?100:0)
      +stats[v.kind].hit/stats[v.kind].interval-hp*.12-d
      -(u.kind===4&&v.kind===3?20:0)
     if(priority>best){best=priority;gap=d;target=v}
@@ -672,24 +727,24 @@ class Battle {
      u.cool=Math.round(s.interval*60)
      u.strike=this.frame
      u.aim=target?{x:target.x,lane:target.lane}:{x:castle,lane:2}
-     if(target&&u.side)planned.set(target,(planned.get(target)||0)+damage(u.kind,target.kind))
+     if(target&&u.side)planned.set(target,(planned.get(target)||0)+hit(u,target))
      strikes.push([u,target])
     }
    }else if(back||advance){
-    u.x+=u.direction*s.speed/60
+    u.x+=u.direction*s.speed*tactics[u.side].speed/60
     if(back)u.x=u.side?Math.min(u.home,u.x):Math.max(u.home,u.x)
     u.moving=true
     u.walk+=.19
    }
   }
   for(const [u,v] of strikes){
-   if(v){v.hp-=damage(u.kind,v.kind);v.hurt=this.frame}
-   else this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-stats[u.kind].hit)
+   if(v){v.hp-=hit(u,v);v.hurt=this.frame}
+   else this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-Math.round(stats[u.kind].hit*tactics[u.side].attack))
   }
   this.arrows=this.arrows.filter(({target,start})=>{
    if(target.hp<=0)return false
    if(this.frame-start<tower.flight)return true
-   target.hp-=target.kind===3?tower.hit/2:tower.hit
+   target.hp-=Math.round((target.kind===3?tower.hit/2:tower.hit)*tactics[target.side].taken)
    target.hurt=this.frame
    return false
   })
@@ -968,7 +1023,7 @@ function modal(html,actions,locked=false){
  if(!dialog.open)dialog.showModal()
 }
 $('close').onclick=()=>dialog.close()
-$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw your soldier any way you like. The equipment tells us the class. Legs are optional. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Difficulty changes how fast the enemy draws. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
+$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw your soldier any way you like. The equipment tells us the class. Legs are optional. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. Line restores normal stats. Wall protects troops, Wedge boosts attacks, and Column moves faster. Difficulty changes how fast the enemy draws. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
@@ -1223,6 +1278,27 @@ $('start').onclick=()=>{
  if(editing>=0||strokes.length)modal('<h2>Unsaved drawing</h2><p>Only soldiers in your army will fight. Your current sketch will still be here after battle.</p>',[['Start with saved army',start,'gold'],['Keep drawing',()=>{}]])
  else start()
 }
+// Miniature ranks face the enemy castle, just like the player's army.
+const ranksByForm=[
+ [[10,3],[10,9],[10,15],[10,21]],
+ [[8,4],[8,12],[8,20],[16,4],[16,12],[16,20]],
+ [[5,3],[12,7],[19,12],[12,17],[5,21]],
+ [[3,12],[9,12],[15,12],[21,12]]
+]
+const formButtons=formations.map(({name,tip},i)=>{
+ const btn=document.createElement('button')
+ btn.id='form'+name
+ btn.title=tip
+ btn.setAttribute('aria-description',tip)
+ btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ranksByForm[i].map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="2.4"/>').join('')+'</svg>'+name
+ btn.onclick=()=>{
+  if(window.duel?.active)window.duel.form(i)
+  else battle.form(i)
+  beep(420+i*85);hud()
+ }
+ $('formations').append(btn)
+ return btn
+})
 for(const id of ['charge','retreat'])$(id).onclick=()=>{if(window.duel?.active)window.duel.order(id);else battle.order(id);beep(id==='charge'?770:330);hud()}
 function hud(){
  const b=battle,prep=b.frame<1800
@@ -1254,9 +1330,15 @@ function hud(){
   $(id).disabled=prep||b.winner!==undefined
   $(id).setAttribute('aria-pressed',b.mode===id)
  }
+ const current=b.formation[0]
+ if(formButtons[current].getAttribute('aria-pressed')!=='true'){
+  formButtons.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===current))
+  $('formationTip').textContent=formations[current].tip
+ }
  const allies=b.units.filter(u=>!u.side).length
  const action=b.mode==='hold'?'Tap Charge to attack':b.mode==='charge'?'Charging':'Regrouping'
- $('next').textContent=action+' · You '+allies+' · Enemy '+(b.units.length-allies)
+ const status='<span>'+action+' · </span>You '+allies+' · Enemy '+(b.units.length-allies)
+ if($('next').innerHTML!==status)$('next').innerHTML=status
 }
 function drawBattle(){
  const c=field,w=c.canvas.clientWidth,h=c.canvas.clientHeight,b=battle
@@ -1264,7 +1346,7 @@ function drawBattle(){
  const size=Math.min(w/11,h*.089)
  const X=x=>w*(.132+.736*x/16)
  const spacing=Math.min(h*.087,size*1.32)
- const Y=l=>h*(w<h?.552:.61)+(l-2)*spacing
+ const Y=(l,side)=>h*(w<h?.552:.61)+(l-2)*spacing*[1,.78,1,.54][b.formation[side]]
  const now=performance.now(),effects=[]
  const positions=new Map()
  const ranks=[new Map(),new Map()]
@@ -1272,7 +1354,9 @@ function drawBattle(){
   // Stagger soldiers sharing a lane without changing their combat distance.
   const elapsed=u.seenAt==null?0:Math.max(0,now-u.seenAt)
   u.displayX=u.seenAt==null?u.x:u.fromX+(u.x-u.fromX)*Math.min(1,elapsed/u.blendMs)
-  const row=ranks[u.side],last=row.get(u.lane),base=X(u.displayX)
+  const form=b.formation[u.side]
+  const offset=form===2?Math.abs(u.lane-2)*.47:form===3?u.lane*.48:0
+  const row=ranks[u.side],last=row.get(u.lane),base=X(u.displayX)+(u.side?1:-1)*offset*size
   let x=base
   if(last!==undefined&&Math.abs(last-base)<size*.76)x=last+(u.side?1:-1)*size*.76
   x=Math.max(size*.4,Math.min(w-size*.4,x))
@@ -1288,17 +1372,17 @@ function drawBattle(){
   const motion=reducedMotion.matches?0:1
   // The lunge and knockback are visual only. Never move a unit's hitbox.
   x+=face*size*((ranged?.04:.18)*thrust-.21*recoil)*motion
-  const y=Y(u.lane)-size*.055*recoil*motion
+  const y=Y(u.lane,u.side)-size*.055*recoil*motion
   positions.set(u,[x,y-size*.52])
   oval(c,x,y,size*.4,size*.08,'#24333330')
   puppet(c,u.rig||models[u.kind],x,y,size,impact?'#ff7537':u.color||ink,gait*motion,swing,face,col)
   if(ranged&&attack<.4){
-   arrow(c,x,y-size*.52,X(u.aim.x),Y(u.aim.lane)-size*.52,attack/.4,size*.55,size*.54,col)
+   arrow(c,x,y-size*.52,X(u.aim.x),Y(u.aim.lane,1-u.side)-size*.52,attack/.4,size*.55,size*.54,col)
   }
   if(motion&&attack<.65){
    const atCastle=u.aim.x===0||u.aim.x===16
    const tx=ranged||atCastle?X(u.aim.x):x+face*size*.45
-   const ty=ranged?Y(u.aim.lane)-size*.52:y-size*.75
+   const ty=ranged?Y(u.aim.lane,1-u.side)-size*.52:y-size*.75
    effects.push([tx,ty,size,attack-(ranged?.4:.16)])
   }
   if(motion&&hurt<.22)effects.push([x-face*size*.25,y-size*.57,size,hurt])
@@ -1503,7 +1587,7 @@ roster();resize()
  function state(m){
   if(!active)return
   if(side){
-   m.hp.reverse();m.count.reverse()
+   m.hp.reverse();m.count.reverse();m.formation?.reverse()
    if(m.winner!==undefined&&m.winner<2)m.winner=1-m.winner
    for(const u of m.units){
     u.side=1-u.side;u.x=16-u.x;u.home=16-u.home
@@ -1608,6 +1692,7 @@ roster();resize()
  })
  window.duel={
   get active(){return active},
+  form:value=>send({type:'formation',value}),
   order:value=>send({type:'order',value}),
   recruit(kind,lines,color,joined){
    const packed=lines.filter(l=>l.length>1).map(l=>l.map(p=>p.map(Math.round)))
