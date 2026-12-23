@@ -23,9 +23,10 @@ CREATE TABLE IF NOT EXISTS scores (
   city TEXT,
   ended_at INTEGER NOT NULL,
   counted INTEGER NOT NULL CHECK (counted IN (0, 1)), -- a duel counts once both reports agree
-  best INTEGER NOT NULL DEFAULT 0 CHECK (best IN (0, 1)) -- the player's best on this board
+  best INTEGER NOT NULL DEFAULT 0 CHECK (best IN (0, 1)),          -- the player's best on this board
+  best_local INTEGER NOT NULL DEFAULT 0 CHECK (best_local IN (0, 1)) -- and their best in this city
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX IF NOT EXISTS scores_by_player ON scores (player_id, realm, board);
 CREATE INDEX IF NOT EXISTS scores_world ON scores (realm, board, kills DESC, frames, ended_at) WHERE best = 1;
-CREATE INDEX IF NOT EXISTS scores_city ON scores (realm, board, country, region, city, kills DESC, frames, ended_at) WHERE best = 1;
+CREATE INDEX IF NOT EXISTS scores_city ON scores (realm, board, country, region, city, kills DESC, frames, ended_at) WHERE best_local = 1;

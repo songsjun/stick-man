@@ -145,7 +145,7 @@ FROM matches m JOIN rulesets s ON s.hash = m.ruleset;
 两个榜：人机（`solo`）和联机（`duel`）。金币模式不上榜。
 
 - **谁能上榜：** 摧毁了对方城堡的一局。时间到才赢、输了、平局和中途离开都不算。联机要两边都交上记录并且一致，同一个浏览器自己打自己不算。
-- **怎么排：** 杀敌多的在前；一样多，开战后用时短的在前；再一样，先打出来的在前。每人只占一个位置，用自己最好的一局。
+- **怎么排：** 杀敌多的在前；一样多，开战后用时短的在前；再一样，先打出来的在前。每人只占一个位置，用自己最好的一局；本地榜用在这个城市里最好的一局，所以出门打出更好的成绩也不会从家里的榜上消失。
 - **本地还是全网：** 同一个城市有 3 个人以上（含 3 个，包括自己）就排本地，否则排全网。城市是打那一局时 Cloudflare 按连接估算的。
 - **新纪录：** 只有超过榜上所有人和自己以前的成绩，并且榜上还有别人时才显示。
 
@@ -157,6 +157,11 @@ FROM matches m JOIN rulesets s ON s.hash = m.ruleset;
 UPDATE scores SET best = (report_id = (
   SELECT s.report_id FROM scores s
   WHERE s.player_id = scores.player_id AND s.realm = scores.realm AND s.board = scores.board AND s.counted = 1
+  ORDER BY s.kills DESC, s.frames, s.ended_at LIMIT 1)),
+best_local = (report_id = (
+  SELECT s.report_id FROM scores s
+  WHERE s.player_id = scores.player_id AND s.realm = scores.realm AND s.board = scores.board AND s.counted = 1
+    AND s.country IS scores.country AND s.region IS scores.region AND s.city IS scores.city
   ORDER BY s.kills DESC, s.frames, s.ended_at LIMIT 1));
 ```
 
@@ -168,7 +173,7 @@ UPDATE names SET name = NULL WHERE name = '要去掉的名字';
 
 加上 `listed = 0` 就整个人都不上榜。玩家也可以自己在排行榜页面选择不上榜。
 
-**去掉一局可疑的成绩：** 先 `UPDATE scores SET counted = 0, best = 0 WHERE report_id = '…'`，再运行上面重选最好成绩的语句。
+**去掉一局可疑的成绩：** 先 `UPDATE scores SET counted = 0, best = 0, best_local = 0 WHERE report_id = '…'`，再运行上面重选最好成绩的语句。
 
 | 接口 | 用途 |
 | --- | --- |
@@ -220,7 +225,7 @@ FROM practice GROUP BY reader, meant;
 
 - **IP 和位置**由 Worker 从连接上读取，网页说了不算，接口也从不返回。但它不等于身份：同一家庭、学校或手机网络的人会共用 IP，VPN 会换掉 IP 和位置。所以适合当线索，不适合单凭 IP 封人。
 - **位置是估算。** Cloudflare 自己说明 IP 定位只是估计，不保证准确，字段也可能为空。经纬度只存到 0.1 度。
-- **比赛内容可以伪造。** 战斗在浏览器里算，懂技术的人能直接提交一份假报告。排行榜只查数字对不对得上：用时不能比真实时间快，敌军数量不能超过 AI 的出兵速度，每个兵都要有一张画，同一个兵不能死两次。这能挡住随手改数字的人，挡不住照着规则编一整场的人。记录里有每个兵的出场时间和阵型，真出现可疑的第一名时，可以用同一版战斗代码在本地重放核对（AI 出什么兵是随机的，要按记录里的来）。
+- **比赛内容可以伪造。** 战斗在浏览器里算，懂技术的人能直接提交一份假报告。排行榜只查数字对不对得上：用时不能比真实时间快，敌军数量不能超过 AI 的出兵速度（改 `aiPaces` 时 `scores.js` 里的 `paces` 也要改，有测试会提醒），联机两边的出兵数要一样，每个兵都要有一张画，同一个兵不能死两次。这能挡住随手改数字的人，挡不住照着规则编一整场的人。记录里有每个兵的出场时间和阵型，真出现可疑的第一名时，可以用同一版战斗代码在本地重放核对（AI 出什么兵是随机的，要按记录里的来）。
 - **随机编号跟着浏览器走。** 清除网站数据或换设备就会变成新玩家。
 - **限流挡不住决心刷量的人。** 每个玩家每 24 小时最多 200 份比赛、2000 张练习的画，每个 IP 每分钟 60 次请求，但计数是近似的。额度用完时只是记录暂停，游戏照常能玩，没送出的记录会留在浏览器里等下次。
 

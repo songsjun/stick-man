@@ -17,6 +17,11 @@ const ranking = {
 // A city needs this many players for a board of its own.
 const LOCAL = 3
 const PREPARATION = 1800, LONGEST = 12_600
+// Seconds between recruits of the AI: aiPaces in index.html. Not taken from the
+// report, where anyone could write another number.
+export const paces = { Relaxed: 7, Steady: 5, Quick: 3, Blitz: 2 }
+// Nobody draws more than one soldier a second for long.
+const believable = (recruits, frames) => recruits <= 5 + frames / 60
 
 // Kills of a match that may go on a board, otherwise null: only a win that
 // destroyed the castle counts. The battle runs in the browser, so a forged report
@@ -40,13 +45,12 @@ export function countKills(r) {
       if (side === foe) lost++
     }
   }
-  if (r.drawings.filter(d => d.used >= 0).length < r.recruits[own]) return null
+  if (r.drawings.filter(d => d.used >= 0).length < r.recruits[own] || !r.recruits.every(n => believable(n, r.frames))) return null
   // A soldier that falls in the very step it arrives, or between two answers of the
   // server of a duel, is in the count of recruits but not in the timeline.
   if (seen.some((n, side) => n > r.recruits[side] || n + 8 < r.recruits[side])) return null
   // The AI starts with as many soldiers as the player, then recruits on a clock.
-  const every = r.rules.aiPaces?.[r.pace]
-  if (r.mode === 'solo' && !(every >= 1 && r.recruits[foe] <= 5 + r.frames / 60 / every)) return null
+  if (r.mode === 'solo' && !(r.recruits[foe] <= 5 + r.frames / 60 / paces[r.pace])) return null
   return lost + r.recruits[foe] - seen[foe]
 }
 
@@ -63,26 +67,44 @@ export async function saveScore(db, id, r, v, player, kills, endedAt, env) {
   if (r.mode === 'solo') await markBest(db, player, realm, 'solo')
 }
 
+// What the two reports of a duel say about each other. match_id is read first and
+// bound, because SQLite would work out every match there is for a subquery.
+async function agreementOf(db, id) {
+  const { match_id: match } = await db.prepare('SELECT match_id FROM reports WHERE id = ?').bind(id).first()
+  return db.prepare('SELECT match_id, agreement FROM matches WHERE match_id = ?').bind(match).first()
+}
+
 // Called for every report of a duel: the loser's may arrive last. Both must tell
-// the same story, and one browser playing itself does not count.
+// the same story and hold a drawing for every soldier of their own, and one
+// browser playing itself does not count.
 export async function settleDuel(db, id) {
+  const { match_id: match, agreement } = await agreementOf(db, id)
+  if (agreement !== 'agreed') return
   const { results } = await db.prepare(
-    `UPDATE scores SET counted = 1 WHERE counted = 0 AND report_id IN (
-       SELECT r.id FROM reports r WHERE r.match_id = (SELECT match_id FROM reports WHERE id = ?1)
-         AND (SELECT COUNT(DISTINCT player_id) FROM reports WHERE match_id = r.match_id) = 2
-         AND (SELECT agreement FROM matches WHERE match_id = r.match_id) = 'agreed')
+    `UPDATE scores SET counted = 1 WHERE counted = 0 AND report_id IN (SELECT id FROM reports WHERE match_id = ?1) AND (
+       SELECT COUNT(DISTINCT player_id) = 2 AND MIN(recruits0) = MAX(recruits0) AND MIN(recruits1) = MAX(recruits1)
+         AND SUM((SELECT COUNT(*) FROM json_each(drawings) d WHERE json_extract(d.value, '$.used') >= 0)
+           >= CASE seat WHEN 0 THEN recruits0 ELSE recruits1 END) = 2
+       FROM reports WHERE match_id = ?1)
      RETURNING player_id, realm`
-  ).bind(id).all()
+  ).bind(match).all()
   for (const row of results) await markBest(db, row.player_id, row.realm, 'duel')
 }
 
+// One best match for everywhere and one for each city, so that a better match on a
+// trip does not take the player off the board at home.
 function markBest(db, player, realm, board) {
-  const top = `(SELECT s.report_id FROM scores s WHERE s.player_id = ?1 AND s.realm = ?2 AND s.board = ?3 AND s.counted = 1
+  const top = city => `(SELECT s.report_id FROM scores s
+    WHERE s.player_id = ?1 AND s.realm = ?2 AND s.board = ?3 AND s.counted = 1${city}
     ORDER BY ${ranking.order} LIMIT 1)`
-  return db.prepare(
-    `UPDATE scores SET best = (report_id = ${top})
-     WHERE player_id = ?1 AND realm = ?2 AND board = ?3 AND (best = 1 OR report_id = ${top})`
-  ).bind(player, realm, board).run()
+  const mark = (flag, best) => db.prepare(
+    `UPDATE scores SET ${flag} = (report_id = ${best})
+     WHERE player_id = ?1 AND realm = ?2 AND board = ?3 AND ${flag} <> (report_id = ${best})`
+  ).bind(player, realm, board)
+  return db.batch([
+    mark('best', top('')),
+    mark('best_local', top(' AND s.country IS scores.country AND s.region IS scores.region AND s.city IS scores.city'))
+  ])
 }
 
 // The best score of every other player who wants to be seen, in one place.
@@ -90,7 +112,7 @@ function others(where, player) {
   const city = where.city ? ' AND s.country IS ? AND s.region IS ? AND s.city = ?' : ''
   return {
     from: `FROM scores s LEFT JOIN names n ON n.player_id = s.player_id
-      WHERE s.realm = ? AND s.board = ? AND s.best = 1${city} AND s.player_id <> ? AND COALESCE(n.listed, 1) = 1`,
+      WHERE s.realm = ? AND s.board = ? AND s.${where.city ? 'best_local' : 'best'} = 1${city} AND s.player_id <> ? AND COALESCE(n.listed, 1) = 1`,
     bind: [where.realm, where.board, ...(where.city ? [where.country, where.region, where.city] : []), player ?? 0]
   }
 }
@@ -108,8 +130,7 @@ export async function standing(db, player, id) {
      WHERE s.report_id = ? AND s.player_id = ?`).bind(id, player).first()
   if (!run) return { counted: false, reason: 'unranked' }
   if (!run.counted) {
-    const { agreement } = await db.prepare(
-      'SELECT agreement FROM matches WHERE match_id = (SELECT match_id FROM reports WHERE id = ?)').bind(id).first()
+    const { agreement } = await agreementOf(db, id)
     return { counted: false, reason: agreement === 'single' ? 'waiting' : 'unranked' }
   }
   const world = others({ realm: run.realm, board: run.board }, player)
@@ -149,17 +170,18 @@ export async function standing(db, player, id) {
 // The first places of a board, with the asking player's own best among them.
 export async function topScores(db, player, where, size = 20) {
   const group = others(where, null)
+  const place = where.city ? ' AND s.best_local = 1 AND s.country IS ? AND s.region IS ? AND s.city = ?' : ' AND s.best = 1'
   const [rows, total, own] = (await db.batch([
     db.prepare(`SELECT s.player_id, ${columns} ${group.from} ORDER BY ${ranking.order} LIMIT ${size}`).bind(...group.bind),
     db.prepare('SELECT COUNT(*) AS n ' + group.from).bind(...group.bind),
     db.prepare(
-      `SELECT ${columns}, s.country, s.region, s.city, COALESCE(n.listed, 1) AS listed
-       FROM scores s LEFT JOIN names n ON n.player_id = s.player_id
-       WHERE s.player_id = ? AND s.realm = ? AND s.board = ? AND s.best = 1`).bind(player ?? 0, where.realm, where.board)
+      `SELECT ${columns}, COALESCE(n.listed, 1) AS listed FROM scores s LEFT JOIN names n ON n.player_id = s.player_id
+       WHERE s.player_id = ? AND s.realm = ? AND s.board = ?${place}`)
+      .bind(player ?? 0, where.realm, where.board, ...(where.city ? [where.country, where.region, where.city] : []))
   ])).map(r => r.results)
-  const here = own[0] && (!where.city || ['country', 'region', 'city'].every(k => own[0][k] === where[k]))
-  const above = here && !rows.some(r => r.player_id === player) && own[0].listed &&
-    await countAhead(db, group, own[0]).first()
+  // The page says how many are missing.
+  if (where.city && total[0].n < LOCAL) return { total: total[0].n, needed: LOCAL, rows: [], own: null }
+  const above = own[0]?.listed && !rows.some(r => r.player_id === player) && await countAhead(db, group, own[0]).first()
   return {
     total: total[0].n,
     rows: rows.map((row, i) => shown(row, i + 1, row.player_id === player)),

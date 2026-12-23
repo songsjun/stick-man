@@ -31,7 +31,13 @@
    arrows:b.arrows.filter(a=>twins.has(a.target)).map(a=>({side:a.side,start:a.start,target:a.target.id??a.target}))
   }
  }
+ // Runs inside the battle, so nothing that goes wrong here may stop it.
+ let broken=false
  function watch(b){
+  if(broken)return
+  try{remember(b)}catch(error){broken=true;take=null;console.error(error)}
+ }
+ function remember(b){
   if(take?.battle!==b)take={battle:b,ring:[],best:[],most:0,due:0,next:0,low:500,form:0,since:0,army:new Map()}
   if(take.over||b.frame<1800)return
   take.low=Math.min(take.low,b.hp[1])
@@ -81,6 +87,12 @@
   return c
  }
  const fonts=',"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif'
+ // Rounded where the browser can.
+ function plate(c,x,y,w,h,r,color){
+  c.fillStyle=color;c.beginPath()
+  if(c.roundRect)c.roundRect(x,y,w,h,r);else c.rect(x,y,w,h)
+  c.fill()
+ }
  // One line of text, made smaller until it fits.
  function write(c,text,x,y,size,{color=ink,align='left',width=1000,edge,font='Show'}={}){
   c.textAlign=align;c.textBaseline='alphabetic'
@@ -136,7 +148,7 @@
    }
   }
  }
- const counted=(kills,big)=>say('杀敌 '+kills,kills+(kills===1?' kill':' kills'))
+ const counted=kills=>say('杀敌 '+kills,kills+(kills===1?' kill':' kills'))
  // The final words, for the picture and for the end of the video.
  function verdict(s,y,info,army){
   const {c,H}=s,room=H-y
@@ -146,8 +158,7 @@
   write(c,counted(info.kills),54,y+212,128,{width:560})
   write(c,say('用时 ','in ')+window.scores.lasting(info.frames),W-54,y+206,62,{align:'right',width:400,color:'#516077'})
   if(info.rank){
-   c.fillStyle='#ffda54'
-   c.beginPath();c.roundRect(40,y+242,W-80,86,20);c.fill()
+   plate(c,40,y+242,W-80,86,20,'#ffda54')
    write(c,info.rank,W/2,y+303,52,{align:'center',width:W-130})
   }
   const line=y+(info.rank?350:262),size=170
@@ -155,8 +166,8 @@
   write(c,home.replace(/^https:..|\/$/g,''),W-54-size-26,H-66,38,{align:'right',width:480,color:'#205adb'})
   write(c,say('你能超过我吗？','Can you beat me?'),W-54-size-26,H-122,44,{align:'right',width:600})
   // The soldiers this player drew: a row of their own, or beside the address.
-  const row=room>700,some=row?army:army.slice(-4),span=row?W-108:460,foot=row?H-54-size-40:H-54
-  const each=Math.min(165,span/Math.max(1,some.length)),tall=Math.min(185,foot-line)
+  const row=room>700,some=row?army:army.slice(-3),span=row?W-108:390,foot=row?H-54-size-40:H-54
+  const each=Math.min(150,span/Math.max(1,some.length)),tall=Math.min(185,foot-line)
   some.forEach((u,i)=>puppet(c,u.rig,54+each*(i+.5),foot,tall*.9,u.color||ink,0,0,1,blue))
  }
  const drawn=()=>[...(take?.army.values()??[])].slice(-7)
@@ -206,8 +217,8 @@
   write(c,counted(shot.fall===undefined?b.kills:info.kills),54,y+300,170,{width:W-108})
   const bar=(z,hp,color,name)=>{
    write(c,name,54,z-14,36,{color:'#516077'})
-   c.fillStyle='#dfe6ee';c.beginPath();c.roundRect(54,z,W-108,38,19);c.fill()
-   c.fillStyle=color;c.beginPath();c.roundRect(54,z,Math.max(0,(W-108)*hp/500),38,19);c.fill()
+   plate(c,54,z,W-108,38,19,'#dfe6ee')
+   if(hp)plate(c,54,z,Math.max(38,(W-108)*hp/500),38,19,color)
   }
   bar(y+400,b.hp[0],'#2867ec',say('我的城堡','My castle'))
   bar(y+520,b.hp[1],'#ee5943',say('敌方城堡','Enemy castle'))
@@ -327,10 +338,12 @@
   btn.onclick=()=>open(describe())
   return btn
  }
+ let urls=[]
  // Takes the place of the result in the same dialog and gives it back afterwards.
  function open(info){
-  const box=$('dialogBody'),kept=[...box.childNodes],made={},urls=[]
-  let kind='picture',closed=false,serial=0
+  const box=$('dialogBody'),kept=[...box.childNodes],made={}
+  urls.forEach(u=>URL.revokeObjectURL(u));urls=[]
+  let kind='picture',closed=false,failed=false,serial=0
   const root=document.createElement('div')
   root.className='share'
   // The first line of a dialog is where a friend's wish for a rematch appears.
@@ -340,7 +353,8 @@
   const gone=()=>closed||!root.isConnected||battle!==match
   function leave(){
    closed=true
-   urls.forEach(u=>URL.revokeObjectURL(u))
+   const news=root.firstChild.textContent
+   if(news)kept.find(el=>el.tagName==='P').textContent=news
    if(root.isConnected)box.replaceChildren(...kept)
   }
   const act=(text,style,fn)=>{
@@ -350,7 +364,7 @@
   }
   function tabs(){
    nav.replaceChildren(...[['picture',say('图片','Picture')],['video',say('短视频','Video')]].map(([value,text])=>{
-    const btn=act(text,'',()=>{if(kind!==value){kind=value;show()}})
+    const btn=act(text,'',()=>{if(kind!==value||failed){kind=value;show()}})
     btn.setAttribute('aria-pressed',kind===value)
     return btn
    }))
@@ -370,6 +384,7 @@
   }
   async function show(){
    const turn=++serial,mine=()=>turn===serial&&!gone()
+   failed=false
    tabs();actions.replaceChildren(back())
    if(!made[kind]){
     const bar=document.createElement('progress')
@@ -383,9 +398,10 @@
      made[kind]={url,blob,file:new File([blob],'ink-siege.'+(kind==='picture'?'png':'mp4'),{type:blob.type})}
     }catch(error){
      if(!mine())return
+     failed=true
      const p=document.createElement('p')
      p.textContent=error.message==='No encoder'?say('这个浏览器做不了视频，请分享图片。','This browser can’t make videos. Share the picture instead.')
-      :say('没做出来，请再试一次。','That didn’t work. Please try again.')
+      :say('没做出来，点上面的按钮再试一次。','That didn’t work. Tap the button above to try again.')
      stage.replaceChildren(p)
      return
     }

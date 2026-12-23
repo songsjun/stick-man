@@ -3484,6 +3484,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  function screen(name,html){
   view=name
+  window.scores?.pause()
   document.body.classList.add('lobby')
   panel.innerHTML=html+'<div id="notice" role="status"></div>'
   window.scrollTo(0,0)

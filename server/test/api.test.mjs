@@ -3,6 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { cleanName } from '../src/names.js'
+import { paces } from '../src/scores.js'
 
 const base = process.env.API || 'http://localhost:8787'
 // Every page in ALLOWED_ORIGINS. The other tests call from the first one.
@@ -322,7 +324,7 @@ test('a duel counts once both players report the same end', async () => {
   const room = code(), ticket = { mode: 'duel', difficulty: null, pace: null }
   const winner = await play('Win', won(9, 60, { ...ticket, side: 1, seat: 1, room: room + ':1' }))
   assert.deepEqual(await winner.at(), { counted: false, reason: 'waiting' })
-  const loser = await play('Lose', won(9, 60, { ...ticket, side: 1, seat: 0, room: room + ':1' }))
+  const loser = await play('Lose', won(9, 60, { ...ticket, side: 1, seat: 0, room: room + ':1', drawings: [...Array(10)].map(() => solo.drawings[0]) }))
   const s = await winner.at()
   assert.deepEqual([s.counted, s.board, s.rank, s.near[0].kills], [true, 'duel', 1, 9])
   assert.equal((await loser.at()).counted, false)
@@ -333,6 +335,50 @@ test('a duel counts once both players report the same end', async () => {
   const y = await play(null, won(9, 60, { ...ticket, seat: 0, room: room + ':3' }))
   await play(null, won(9, 60, { ...ticket, seat: 1, room: room + ':3' }), { token: y.token })
   assert.equal((await y.at()).counted, false)
+})
+
+test('a duel needs the same numbers and drawings from both sides', async () => {
+  clearBoards()
+  const ticket = { mode: 'duel', difficulty: null, pace: null }
+  const pairUp = async (mine, theirs) => {
+    const room = code() + ':1', a = await play(null, won(9, 60, { ...ticket, seat: 0, room, ...mine }))
+    await play(null, won(9, 60, { ...ticket, seat: 1, room, ...theirs }))
+    return (await a.at()).counted
+  }
+  const drawn = [...Array(10)].map(() => solo.drawings[0])
+  assert.equal(await pairUp({}, { drawings: drawn }), true)
+  assert.equal(await pairUp({ recruits: [1, 12] }, { drawings: drawn }), false)
+  assert.equal(await pairUp({}, {}), false) // ten soldiers, one drawing
+})
+
+test('a better match elsewhere leaves the place at home', async () => {
+  clearBoards()
+  const place = 'Edmonton', a = await play('Ann', won(10, 60), { place })
+  await play('Bob', won(9, 60), { place })
+  const c = await play('Cat', won(8, 60), { place })
+  await play(null, won(20, 60), { token: a.token, place: 'Calgary' })
+  // The place is only known after the score was saved, so choose the best again as the README says.
+  sql(readFileSync(new URL('../README.md', import.meta.url), 'utf8').match(/UPDATE scores SET best = \(report_id[^`]*/)[0])
+  assert.deepEqual(brief((await c.at()).near), ['1 Ann 10', '2 Bob 9', '3 Cat 8 me'])
+  const world = (await call(visit(), 'GET', '/v1/boards/solo/world')).body
+  assert.deepEqual(brief(world.rows), ['1 Ann 20', '2 Bob 9', '3 Cat 8'])
+})
+
+test('the Worker and the page agree on the AI and on names', async () => {
+  const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  assert.deepEqual(paces, new Function('return ' + page.match(/const aiPaces=(\{.*?\})/)[1])())
+  const script = readFileSync(new URL('../../scores.js', import.meta.url), 'utf8')
+  const cities = [...script.match(/const cityNames=[^]*?\.matchAll/)[0].matchAll(/([A-Z][A-Za-z.' \\]+)([\u4e00-\u9fff]+)/g)]
+  const animals = [...script.match(/const dinosaurs=.*/)[0].matchAll(/([\u4e00-\u9fff]+)([\w-]+)/g)]
+  assert.ok(cities.length > 200 && animals.length === 50)
+  const bad = []
+  const extra = ["St. John's", 'St. Louis', 'St. Catharines', 'Fukushima', 'Sault Ste. Marie', 'Penistone', 'Scunthorpe']
+  for (const [, zh, en] of animals) {
+    for (const [, city, chinese] of cities) for (const name of [chinese + zh, city.replace(/[.\\]/g, '') + ' ' + en]) if (!cleanName(name)) bad.push(name)
+    for (const city of extra) if (!cleanName(city.replace(/\./g, '') + ' ' + en)) bad.push(city + ' ' + en)
+  }
+  // Names that are too wide are never made: the page then uses the dinosaur alone.
+  assert.deepEqual(bad.filter(name => name.length <= 32), [])
 })
 
 test('the test site has boards of its own', async () => {
@@ -360,11 +406,11 @@ test('names are cleaned, refused, changed and hidden', async () => {
   clearBoards()
   const ip = visit(), token = await join(ip)
   const set = body => call(ip, 'PUT', '/v1/name', { token, body })
-  for (const [given, kept] of [['  埃德蒙顿双脊龙 ', '埃德蒙顿双脊龙'], ['A\u200bnn\u202e  Lee', 'Ann Lee'], ["O'Neil-2", "O'Neil-2"], ['Scunthorpe', 'Scunthorpe'], ['Cassandra', 'Cassandra'], ['Zoë', 'Zoë']]) {
+  for (const [given, kept] of [['  埃德蒙顿双脊龙 ', '埃德蒙顿双脊龙'], ['A\u200bnn\u202e  Lee', 'Ann Lee'], ["O'Neil-2", "O'Neil-2"], ['Scunthorpe', 'Scunthorpe'], ['Takashi Fukuda', 'Takashi Fukuda'], ['你妈妈好', '你妈妈好'], ['St. Albert Rex', 'St. Albert Rex'], ['J R R', 'J R R'], ['Cassandra', 'Cassandra'], ['Zoë', 'Zoë']]) {
     const { status, body } = await set({ name: given })
     assert.deepEqual([status, body.name], [200, kept], given)
   }
-  for (const bad of ['', '   ', '<b>x</b>', 'a@b.ca', 'www.x.com', 'QQ 123456', '1234', 'F-u c-k', 'sh1t', '傻 逼', 'x'.repeat(33), '龙'.repeat(17), 7, null]) {
+  for (const bad of ['', '   ', '<b>x</b>', 'a@b.ca', 'www.x.com', 'QQ 123456', '1234', 'F-u c-k', 'sh1t', 'fuuuck', 's e x', 'cunts', 'f\u0443ck', '傻 逼', '傻B', '\u3164', 'a.b', 'x'.repeat(33), '龙'.repeat(17), 7, null]) {
     assert.equal((await set({ name: bad })).status, 422, String(bad))
   }
   assert.equal((await call(ip, 'PUT', '/v1/name', { body: { name: 'x' } })).status, 401)

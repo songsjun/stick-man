@@ -69,7 +69,8 @@
  }
  const pick=list=>list[Math.floor(Math.random()*list.length)]
  function usual(city){
-  const animal=pick(dinosaurs),place=cityName(city)
+  // The Worker takes no dots, which could make a web address.
+  const animal=pick(dinosaurs),place=cityName(city).replace(/\./g,'')
   const gap=chinese&&/[\u4e00-\u9fff]$/.test(place)?'':' '
   // The Worker accepts 32 Latin letters, and a Chinese character counts as two.
   const name=place?place+gap+animal:animal
@@ -82,8 +83,8 @@
   for(const f of fields){if(!f.isConnected)fields.delete(f);else f.update()}
  }
  if(me.draft&&recorder)recorder.look('/v1/place').then(({city})=>{
-  const given=usual(city)
-  keep({given,draft:!city,...(!me.chosen&&{name:given})});refresh()
+  const given=city?usual(city):me.given
+  keep({given,draft:false,...(!me.chosen&&{name:given})});refresh()
  },()=>{})
  // True once the Worker has the name.
  async function send(){
@@ -95,12 +96,23 @@
   }catch(error){
    if(error.status===422&&me.name===name){
     // Back to the last good one. A typed name that is refused never shows anywhere.
-    refused=true
-    keep({name:me.sent??me.given,chosen:!!me.sent&&me.sent!==me.given})
+    refused=me.chosen
+    // Even a name made up here could be refused, because of a city. A dinosaur alone is not.
+    if(!me.chosen)keep({given:usual()})
+    keep({name:me.chosen&&me.sent||me.given,chosen:me.chosen&&!!me.sent&&me.sent!==me.given})
     refresh()
    }
    return false
   }
+ }
+ // The page around the field can change while somebody types, for example when a
+ // friend is ready. pause() keeps what is there and field() goes on with it.
+ let unfinished=null
+ function pause(){
+  const input=document.activeElement
+  if(!input?.closest('.nameField'))return
+  unfinished=input.value
+  input.onblur=null
  }
  function field(){
   const label=make('label','nameField',say('你的名字','Your name'))
@@ -127,6 +139,11 @@
    input.value=me.name;label.update()
   }
   fields.add(label);label.update()
+  if(unfinished!==null){
+   const text=unfinished
+   unfinished=null
+   queueMicrotask(()=>{input.focus();input.value=text})
+  }
   return label
  }
 
@@ -253,6 +270,7 @@
     const b=await recorder.look('/v1/boards/'+board+'/'+scope)
     if(n!==asked)return
     if(b.city&&!city){city=b.city;root.querySelector('.scope button').textContent=cityName(city)}
+    if(b.needed&&b.total)return line(say(cityName(b.city)+'已有 '+b.total+' 人上榜，再来 '+(b.needed-b.total)+' 人就开本地榜。',b.city+' has '+b.total+' of the '+b.needed+' players it needs for a board of its own.'))
     if(!b.rows.length)return line(say('还没有人上榜。摧毁红色城堡，你就是第一！','Nobody is here yet. Destroy the red castle and be the first!'))
     const ol=rows(b.rows)
     if(b.own)ol.append(make('li','gap','⋯'),...rows([b.own]).children)
@@ -275,5 +293,5 @@
   show()
  }
  const title=say('排行榜','Leaderboard')
- window.scores={field,result,open,title,ranked:!!recorder,chinese,lasting}
+ window.scores={field,pause,result,open,title,ranked:!!recorder,chinese,lasting}
 })()
