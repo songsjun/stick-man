@@ -193,7 +193,7 @@ test('unknown paths are 404', async () => {
 
 test('the same address serves the game, but not the files behind it', async () => {
   const file = path => readFileSync(new URL('../..' + path, import.meta.url), 'utf8')
-  const pages = { '/': '/index.html', '/economy/': '/economy/index.html', '/recorder.js': '/recorder.js' }
+  const pages = { '/': '/index.html', '/economy/': '/economy/index.html', '/recorder.js': '/recorder.js', '/battle.js': '/battle.js' }
   for (const [path, source] of Object.entries(pages)) {
     const response = await fetch(base + path)
     assert.equal(response.status, 200, path)
@@ -201,7 +201,7 @@ test('the same address serves the game, but not the files behind it', async () =
   }
   const hidden = [
     '/wrangler.jsonc', '/.assetsignore', '/.gitignore', '/.git/config', '/.wrangler/', '/server/README.md',
-    '/server/src/index.js', '/server/migrations/0001_init.sql', '/server/test/api.test.mjs', '/nothing'
+    '/server/src/index.js', '/server/src/room.js', '/server/migrations/0001_init.sql', '/server/test/api.test.mjs', '/nothing'
   ]
   for (const path of hidden) assert.equal((await fetch(base + path)).status, 404, path)
 })
@@ -365,8 +365,8 @@ test('a better match elsewhere leaves the place at home', async () => {
 })
 
 test('the Worker and the page agree on the AI and on names', async () => {
-  const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
-  assert.deepEqual(paces, new Function('return ' + page.match(/const aiPaces=(\{.*?\})/)[1])())
+  const rules = readFileSync(new URL('../../battle.js', import.meta.url), 'utf8')
+  assert.deepEqual(paces, new Function('return ' + rules.match(/const aiPaces=(\{.*?\})/)[1])())
   const script = readFileSync(new URL('../../scores.js', import.meta.url), 'utf8')
   const cities = [...script.match(/const cityNames=[^]*?\.matchAll/)[0].matchAll(/([A-Z][A-Za-z.' \\]+)([\u4e00-\u9fff]+)/g)]
   const animals = [...script.match(/const dinosaurs=.*/)[0].matchAll(/([\u4e00-\u9fff]+)([\w-]+)/g)]
