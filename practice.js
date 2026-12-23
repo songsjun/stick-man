@@ -52,7 +52,8 @@
  let active=false,meant=0,mixed=false,guide=true,bag=[],held
  // The sketch on the paper: when the pen first touched it, and what a pause has
  // already said about it. started is null once the time would mean nothing.
- let started=null,pen=null,refused=null
+ // downs holds when the pen came down for each line.
+ let started=null,pen=null,refused=null,downs=[]
 
  // ---- Best and latest times, in this browser ----
  const key='ink-siege-practice-v1'
@@ -96,7 +97,7 @@
   return bag.splice(Math.max(0,i),1)[0]
  }
  function wipe(){
-  stopAuto()
+  stopAuto();forget()
   strokes=[];pencil=null;penDown=false;problem=null;pointer=null
   started=null
  }
@@ -136,13 +137,24 @@
   started=performance.now();pen=type
  }
  // These run after the paper's own handlers, so the new line is there already.
+ function lineBegins(type){
+  if(strokes.length===1)begin(type)
+  downs.length=strokes.length-1
+  downs.push(performance.now())
+ }
  pad.addEventListener('pointerdown',e=>{
-  if(active&&pointer===e.pointerId&&strokes.length===1)begin(e.pointerType||'mouse')
+  if(active&&pointer===e.pointerId)lineBegins(e.pointerType||'mouse')
  })
  pad.addEventListener('keydown',()=>{
-  if(active&&penDown&&strokes.length===1&&strokes[0].length===1)begin('keyboard')
+  if(active&&penDown&&strokes.at(-1).length===1)lineBegins('keyboard')
  })
- const interrupt=()=>{started=null}
+ const interrupt=()=>{started=null;downs=[]}
+ // The lines from number n on turned out to be a new soldier, over one that was
+ // not read.
+ function restart(n){
+  if(!active)return
+  settle();started=downs[n]??null
+ }
  $('help').addEventListener('click',interrupt)
  document.addEventListener('visibilitychange',()=>{
   if(!active||!document.hidden)return
@@ -167,9 +179,7 @@
   const done=attempt(result)
   if(result.error){
    refused=done
-   problem=result;paint()
-   window.verdict?.refuse()
-   say('Not read yet. Go on, or clear it.',meant,'wrong')
+   say('Not read. Go on, or start again.',meant,'wrong')
    return
   }
   finish(done);wipe()
@@ -214,5 +224,5 @@
   lineExample(c,meant,w*.18,h*.16,w*.64,h*.68,'#7890ac',5)
   c.restore()
  }
- window.practice={open,close,judge,underlay,get active(){return active}}
+ window.practice={open,close,judge,restart,underlay,get active(){return active}}
 })()

@@ -171,13 +171,17 @@
  // ---- Drawings ----
  // One entry per sketch. Pausing mid-drawing submits it early, so refused
  // attempts at the same sketch are counted instead of stored again.
- let sketches=new WeakMap(),loose=[],firstTouch=null,pen=null
+ let sketches=new WeakMap(),loose=[],firstTouch=null,pen=null,touches=[]
  const pad=document.getElementById('pad')
  pad.addEventListener('pointerdown',e=>{
   pen=e.pointerType||pen
   // The game's own handler has already added this line.
   if(strokes.length<=1)firstTouch=performance.now()
+  touches.length=Math.max(0,strokes.length-1)
+  touches.push(performance.now())
  })
+ // A new soldier was drawn over one that was not read, from line number n on.
+ function restart(n){firstTouch=touches[n]??null}
  pad.addEventListener('keydown',()=>{
   if(!strokes.length){pen='keyboard';firstTouch=performance.now()}
  })
@@ -305,7 +309,7 @@
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stash(false)})
  window.addEventListener('pagehide',e=>stash(!e.persisted))
 
- window.recorder={watch,sketch,practice,sendPractice,notice:'Matches, drawings, practice, your IP address and rough location are saved to improve the game, stop cheating and match nearby players.'}
+ window.recorder={watch,sketch,restart,practice,sendPractice,notice:'Matches, drawings, practice, your IP address and rough location are saved to improve the game, stop cheating and match nearby players.'}
  flush()
  if(waiting().length)flushPractice()
 })()

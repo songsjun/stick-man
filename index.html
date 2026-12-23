@@ -2494,9 +2494,14 @@ let pencil=null,penDown=false
 // Moving a mouse to the next line takes longer than lifting a finger.
 const pauses={mouse:[900,1900],other:[500,1200]}
 let autoTimer,pause=pauses.mouse
+// A drawing that was not read fades for this long, in ms, and is then cleared.
+// The pen on the paper keeps it. Undo brings back a cleared one.
+const fadeTime=2000
+// refusal remembers how many lines the drawing had when it was not read.
+let fadeStart=null,refusal=null,cleared=null
 function stopAuto(){
  clearTimeout(autoTimer)
- autoTimer=null
+ autoTimer=fadeStart=null
  $('autoLabel').classList.remove('sending')
 }
 function scheduleAuto(){
@@ -2507,7 +2512,7 @@ function scheduleAuto(){
  const label=$('autoLabel')
  // One line that is a whole troop with a weapon or shield needs no pause for
  // more. A Stickman drawn from its front hand needs a short one.
- const whole=strokes.length===1&&read(strokes)
+ const lines=freshLines()||strokes,whole=lines.length===1&&read(lines)
  const first=whole.oneLine&&whole.whole&&!whole.uncertain?Math.min(whole.kind?350:500,pause[0]):pause[0]
  label.style.animationDuration=first+'ms'
  label.classList.add('sending')
@@ -2515,7 +2520,7 @@ function scheduleAuto(){
   if(battle!==match||strokes!==sketch||match?.winner!==undefined||pointer!=null||penDown)return stopAuto()
   if(dialog.open||document.hidden){autoTimer=setTimeout(deploy,350,last);return}
   if(!last){
-   const result=window.sketchBook?.check(strokes)??read(strokes)
+   const {result}=readPaper()
    // A free hand may still get a weapon or a shield, unless one line drew it all.
    if(!result.error&&result.kind<4&&!result.uncertain&&!result.whole&&first<pauses.mouse[0]){
     label.classList.remove('sending')
@@ -2534,6 +2539,46 @@ function scheduleAuto(){
  }
  autoTimer=setTimeout(deploy,first)
 }
+// Lines drawn since the drawing was not read, if there are any.
+function freshLines(){
+ return refusal?.sketch===strokes&&strokes.length>refusal.count?strokes.slice(refusal.count):null
+}
+// After a refusal the new lines may finish the old drawing or be a new soldier
+// drawn over it. When both would do, the old lines are a drawing of their own if
+// they hold at least half as much ink. A weapon drawn first mostly holds less.
+function readPaper(){
+ const check=lines=>window.sketchBook?.check(lines)??read(lines)
+ const fresh=freshLines(),result=check(strokes)
+ if(fresh){
+  const alone=check(fresh),ink=lines=>lines.reduce((n,s)=>n+s.reduce((n,p,i)=>i?n+dist(s[i-1],p):0,0),0)
+  if(!alone.error&&(result.error||!alone.uncertain&&(result.uncertain||ink(strokes.slice(0,refusal.count))>ink(fresh)*.5)))return {result:alone,lines:fresh}
+ }
+ return {result,lines:strokes}
+}
+function refuse(result){
+ const sketch=strokes
+ refusal={sketch,count:sketch.length}
+ problem=result;paint();window.verdict?.refuse()
+ fadeStart=performance.now()
+ function fade(){
+  if(fadeStart===null||strokes!==sketch)return
+  paint();requestAnimationFrame(fade)
+ }
+ requestAnimationFrame(fade)
+ autoTimer=setTimeout(function clear(){
+  if(strokes!==sketch||pointer!=null||penDown)return
+  if(dialog.open||document.hidden){
+   fadeStart=performance.now()
+   autoTimer=setTimeout(clear,fadeTime)
+   return
+  }
+  stopAuto()
+  strokes=[];refusal=null;cleared=sketch
+  problem={error:'Cleared · Undo brings it back'}
+  paint()
+ },fadeTime)
+}
+function forget(){refusal=cleared=null}
 pad.onkeydown=e=>{
  if(pointer!=null||e.altKey||e.metaKey||e.ctrlKey)return
  const step=e.shiftKey?24:8
@@ -2550,7 +2595,7 @@ pad.onkeydown=e=>{
   if(penDown)strokes.at(-1).push(pencil)
   else{pause=pauses.mouse;scheduleAuto()}
  }else if(!e.repeat){
-  if(!penDown)strokes.push([pencil])
+  if(!penDown){cleared=null;strokes.push([pencil])}
   else if(strokes.at(-1).length<2)strokes.pop()
   penDown=!penDown
   scheduleAuto()
@@ -2614,7 +2659,8 @@ function paint(){
  $('ghost').hidden=!!strokes.length
  $('hint').hidden=!problem
  if(problem)$('hint').textContent=problem.error
- $('undo').disabled=$('clear').disabled=!strokes.length
+ $('clear').disabled=!strokes.length
+ $('undo').disabled=!strokes.length&&!cleared
  for(let [i,b] of [...$('colors').children].entries())b.setAttribute('aria-pressed',[ink,blue,red,'#2c9e67'][i]===color)
  if(window.practice?.active)window.practice.underlay(c,w,h)
  else if(!strokes.length){
@@ -2622,7 +2668,9 @@ function paint(){
   lineExample(c,Math.max(0,chosenType),w*.18,h*.16,w*.64,h*.68,'#7890ac',5)
  }
  c.translate(w/2,h/2);c.scale(scale,scale)
+ if(fadeStart!==null)c.globalAlpha=Math.max(.1,1-(performance.now()-fadeStart)/fadeTime)
  for(const s of strokes)path(c,s,null,color,5)
+ c.globalAlpha=1
  if(pencil){
   c.globalAlpha=1;c.setLineDash([])
   oval(c,...pencil,6,6,penDown?color:'#ffda54',ink)
@@ -2639,6 +2687,7 @@ function addPoint(e){
 pad.onpointerdown=e=>{
  if(pointer!=null||e.button!==0)return
  stopAuto()
+ cleared=null
  pencil=null;penDown=false
  pause=pauses[e.pointerType]||pauses.other
  pointer=e.pointerId;pad.setPointerCapture(pointer);problem=null;strokes.push([]);addPoint(e)
@@ -2652,8 +2701,15 @@ pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
  paint()
  if(e.type==='pointerup')scheduleAuto()
 }
-$('undo').onclick=()=>{stopAuto();strokes.pop();problem=null;paint();scheduleAuto()}
-$('clear').onclick=()=>{stopAuto();strokes=[];problem=null;paint()}
+$('undo').onclick=()=>{
+ stopAuto()
+ const back=!strokes.length&&cleared
+ forget();problem=null
+ // A drawing that came back rests until the player goes on with it.
+ if(back){strokes=back;paint();return}
+ strokes.pop();paint();scheduleAuto()
+}
+$('clear').onclick=()=>{stopAuto();forget();strokes=[];problem=null;paint()}
 function reset(){
  strokes=[];editing=-1;problem=null;color=ink
  roster();paint()
@@ -2687,14 +2743,19 @@ $('check').onclick=()=>submitSketch(false)
 function submitSketch(automatic){
  stopAuto()
  if(window.sketchBook?.teaching||pointer!=null||$('paper').inert||battle?.winner!==undefined)return
- const result=window.sketchBook?.check(strokes)??read(strokes)
- if(window.practice?.active){window.practice.judge(result);return}
+ const {result,lines}=readPaper()
+ if(lines!==strokes){
+  window.recorder?.restart?.(refusal.count);window.practice?.restart(refusal.count)
+  strokes=lines
+ }
+ if(window.practice?.active){
+  window.practice.judge(result)
+  if(result.error)refuse(result)
+  return
+ }
  if(result.error){
   window.recorder?.sketch(strokes,result,-1)
-  // Never erase an unfinished drawing when its author pauses.
-  if(automatic){problem=result;paint();window.verdict?.refuse();return}
-  if(!window.sketchBook){strokes=[];pencil=null;penDown=false}
-  problem=result;paint();window.verdict?.refuse();return
+  refuse(result);return
  }
  const rig=result.rig,kind=!battle||preparing||chosenType<0?result.kind:chosenType
  window.recorder?.sketch(strokes,result,kind)
@@ -2746,7 +2807,7 @@ function endPrep(){
 function restoreDraft(){
  window.sketchBook?.exit()
  window.verdict?.clear()
- stopAuto()
+ stopAuto();forget()
  chosenType=-1
  typeButtons.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===0))
  $('help').disabled=false
