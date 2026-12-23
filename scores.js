@@ -11,6 +11,9 @@
  #lounge .nameField input{margin-top:4px;-webkit-user-select:text;user-select:text}
  #lounge .nameField small{display:block;margin-top:3px;color:#516077;font-size:12px}
  #lounge .nameField .bad{color:#b3480f}
+ #lounge:has(.nameField) button{margin-top:11px}
+ #lounge:has(.nameField) #notice{font-size:13px;line-height:1.35;margin-top:11px}
+ @media(max-width:500px){.lobby #lounge:has(.nameField){padding:14px 20px 16px}}
  .result{text-align:center}
  .result .tally{font:clamp(20px,5.6vw,25px)/1.2 Show,sans-serif;color:var(--ink);margin:2px 0 4px}
  .result .place{font:clamp(18px,5vw,22px)/1.25 Show,sans-serif;color:#1c55c9;margin:0 0 4px}
