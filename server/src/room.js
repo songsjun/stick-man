@@ -23,8 +23,9 @@ const CLOSED = 4000, REPLACED = 4001
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env)
-    // seats: { key, ready, taken, away }. taken is the number of the last soldier
-    // from that seat, away the time since when its player is gone.
+    // seats: { key, ready, taken, away, asked }. taken is the number of the last
+    // soldier from that seat, away the time since when its player is gone, asked the
+    // last visit of a page that cannot open a WebSocket.
     const saved = ctx.storage.kv.get('room')
     this.room = saved?.room ?? null
     // Storage keeps a plain copy, in which arrows still point at the same soldiers.
@@ -47,26 +48,51 @@ export class Room extends DurableObject {
   }
 
   async fetch(request) {
-    const key = new URL(request.url).searchParams.get('key'), { room } = this
-    if (!room || room.closed) return refuse('This room is closed. Ask your friend for a new invite.')
-    let side = room.seats.findIndex(s => s.key === key)
-    if (side < 0) {
-      // Before the first match, a guest who is gone does not keep the seat. It may be
-      // the same guest, who went back and joined once more.
-      if (room.seats.length === 2 && !room.round && room.seats[1].away) room.seats.length = 1
-      if (room.seats.length === 2) return refuse('This room already has two players.')
-      side = room.seats.push(seat(key)) - 1
-    }
+    const { side, refusal } = this.sit(new URL(request.url).searchParams.get('key'))
+    if (refusal) return refuse(refusal)
     const { 0: page, 1: socket } = new WebSocketPair()
     // The same player again, after a lost connection or in a second tab.
     for (const old of this.sockets(side)) old.close(REPLACED, 'Replaced')
     this.ctx.acceptWebSocket(socket, [String(side)])
     socket.serializeAttachment({ side, heard: Date.now() })
-    room.seats[side].away = 0
-    room.touched = Date.now()
+    this.arrive(side)
+    return new Response(null, { status: 101, webSocket: page })
+  }
+
+  // For networks that let no WebSocket through: the page calls this over and over.
+  // Only a page that joins may take a seat, because the Worker counts those visits.
+  visit(key, joins, messages) {
+    const { side, refusal } = this.sit(key, !joins)
+    if (refusal) return [{ closed: refusal }]
+    const own = this.room.seats[side], answers = []
+    own.asked = Date.now()
+    if (joins || own.away) this.arrive(side)
+    for (const m of messages) this.hear(side, m, answer => answers.push(answer))
+    // The room may be gone by now, or the seat of this page.
+    const state = this.room && !this.room.closed && this.room.seats[side] === own && this.view(side)
+    return [...answers, ...(state ? [state] : [])]
+  }
+
+  sit(key, onlySeated) {
+    const { room } = this
+    let side = room ? room.seats.findIndex(s => s.key === key) : -1
+    if (!room || room.closed) return { refusal: side < 0 ? 'This room is closed. Ask your friend for a new invite.' : room.farewell }
+    if (side < 0) {
+      if (onlySeated) return { refusal: 'This room is closed. Ask your friend for a new invite.' }
+      // Before the first match, a guest who is gone does not keep the seat. It may be
+      // the same guest, who went back and joined once more.
+      if (room.seats.length === 2 && !room.round && room.seats[1].away) room.seats.length = 1
+      if (room.seats.length === 2) return { refusal: 'This room already has two players.' }
+      side = room.seats.push(seat(key)) - 1
+    }
+    return { side }
+  }
+
+  arrive(side) {
+    this.room.seats[side].away = 0
+    this.room.touched = Date.now()
     if (!this.start()) this.save()
     this.tell()
-    return new Response(null, { status: 101, webSocket: page })
   }
 
   // What happened in one round, for the player with this key. Nobody can make up a
@@ -88,11 +114,21 @@ export class Room extends DurableObject {
     return this.ctx.getWebSockets(side === undefined ? undefined : String(side)).filter(s => s.readyState === WebSocket.OPEN)
   }
 
+  // The last sign of life from a page, 0 if it has no connection.
+  heard(side) {
+    return Math.max(this.room.seats[side].asked, ...this.sockets(side).map(s =>
+      Math.max(s.deserializeAttachment().heard, this.ctx.getWebSocketAutoResponseTimestamp(s)?.getTime() ?? 0)))
+  }
+
+  // An open connection is enough, except in a battle.
+  here(side) {
+    return this.sockets(side).length > 0 || Date.now() - this.room.seats[side].asked < SILENT
+  }
+
   webSocketMessage(socket, text) {
     // Someone who was sent away can still talk until they hear about it.
     if (socket.readyState !== WebSocket.OPEN) return
-    const { room, battle } = this, mine = socket.deserializeAttachment(), { side } = mine
-    const now = Date.now()
+    const mine = socket.deserializeAttachment(), now = Date.now()
     // No hand is this fast.
     if (now - mine.heard >= SECOND) { mine.heard = now; mine.sent = 0 }
     mine.sent = (mine.sent ?? 0) + 1
@@ -100,6 +136,11 @@ export class Room extends DurableObject {
     socket.serializeAttachment(mine)
     let m
     try { m = JSON.parse(text) } catch { return }
+    this.hear(mine.side, m, answer => socket.send(JSON.stringify(answer)))
+  }
+
+  hear(side, m, answer) {
+    const { room, battle } = this
     if (!room || room.closed) return
     if (m?.type === 'leave') {
       // A guest who leaves early makes place for another one.
@@ -108,20 +149,20 @@ export class Room extends DurableObject {
     }
     if (m?.type === 'ready' && m.round === room.round && !(battle && battle.winner === undefined)) {
       room.seats[side].ready = true
-      room.touched = now
+      room.touched = Date.now()
       if (!this.start()) this.save()
       return this.tell()
     }
-    if (m?.type === 'recruit' && m.round === room.round && battle?.winner === undefined) this.recruit(side, m, socket)
+    if (m?.type === 'recruit' && m.round === room.round && battle?.winner === undefined) this.recruit(side, m, answer)
   }
 
   // A number that was already used comes from a page that did not hear the answer.
-  recruit(side, { number, kind }, socket) {
+  recruit(side, { number, kind }, answer) {
     const { battle } = this, own = this.room.seats[side]
     if (!battle || !Number.isInteger(number) || !Number.isInteger(kind) || !stats[kind]) return
     if (number > own.taken) {
       // The leaderboard believes the same number, see scores.js.
-      if (battle.count[side] >= 5 + battle.frame / 60) return socket.send(JSON.stringify({ refused: 'That was too fast. Try again.', number }))
+      if (battle.count[side] >= 5 + battle.frame / 60) return answer({ refused: 'That was too fast. Try again.', number })
       battle.spawn(side, { kind })
       battle.units.at(-1).id = side + '-' + number
       own.taken = number
@@ -142,7 +183,7 @@ export class Room extends DurableObject {
 
   gone(socket) {
     const { side } = socket.deserializeAttachment(), own = this.room?.seats[side]
-    if (!own || this.room.closed || own.away || this.sockets(side).some(s => s !== socket)) return
+    if (!own || this.room.closed || own.away || this.here(side)) return
     own.away = Date.now()
     this.save()
     this.tell()
@@ -183,9 +224,7 @@ export class Room extends DurableObject {
     for (; this.due <= now && battle.winner === undefined; this.due += step) battle.step()
     if (battle.winner !== undefined) return this.finish()
     for (const [side, own] of room.seats.entries()) {
-      const heard = Math.max(0, ...this.sockets(side).map(s =>
-        Math.max(s.deserializeAttachment().heard, this.ctx.getWebSocketAutoResponseTimestamp(s)?.getTime() ?? 0)))
-      if (now - heard < SILENT) own.away = 0
+      if (now - this.heard(side) < SILENT) own.away = 0
       else own.away ||= now
       if (own.away && now - own.away >= AWAY) return this.close('Your friend is gone. Create another room to play again.')
     }
@@ -197,8 +236,7 @@ export class Room extends DurableObject {
   finish() {
     const { battle, room } = this
     clearInterval(this.timer)
-    // Outside a battle, an open connection is enough to count as here.
-    for (const [side, own] of room.seats.entries()) if (this.sockets(side).length) own.away = 0
+    for (const [side, own] of room.seats.entries()) if (this.here(side)) own.away = 0
     const alive = [0, 1].map(side => battle.units.filter(u => u.side === side).length)
     room.results.push({
       round: room.round, winner: battle.winner, hp: battle.hp, recruits: battle.count, frames: battle.frame,
@@ -211,16 +249,18 @@ export class Room extends DurableObject {
 
   // ---- What the pages see ----
 
-  tell() {
-    const { room, battle } = this
-    this.told = Date.now()
-    const shared = {
-      code: room.code, round: room.round, ready: room.seats.map(s => s.ready), away: room.seats.map(s => !!s.away),
+  view(side) {
+    const { room: { code, round, seats }, battle } = this
+    return {
+      side, taken: seats[side].taken, code, round, ready: seats.map(s => s.ready), away: seats.map(s => !!s.away),
       ...(battle && { game: picture(battle) })
     }
-    const text = JSON.stringify(shared).slice(1)
-    for (const [side, { taken }] of room.seats.entries()) {
-      for (const socket of this.sockets(side)) socket.send(`{"side":${side},"taken":${taken},${text}`)
+  }
+
+  tell() {
+    this.told = Date.now()
+    for (const side of this.room.seats.keys()) {
+      for (const socket of this.sockets(side)) socket.send(JSON.stringify(this.view(side)))
     }
   }
 
@@ -233,7 +273,9 @@ export class Room extends DurableObject {
     const times = room.closed ? [room.closed + KEEP]
       // Only in case the object goes away in a battle and nobody comes back.
       : battle && battle.winner === undefined ? [Date.now() + 5 * MINUTE]
-      : [room.touched + IDLE, ...room.seats.filter((s, side) => s.away && (room.round || side)).map(s => s.away + AWAY)]
+      : [room.touched + IDLE, ...room.seats.filter((s, side) => s.away && (room.round || side)).map(s => s.away + AWAY),
+        // A page without a WebSocket does not say goodbye.
+        ...room.seats.filter((s, side) => !s.away && s.asked && !this.sockets(side).length).map(s => s.asked + SILENT)]
     const next = Math.min(...times)
     // Each change of the alarm counts as a write. One that rings early only sets the next.
     if (!this.alarmAt || next < this.alarmAt) {
@@ -248,6 +290,9 @@ export class Room extends DurableObject {
     if (!room || room.closed && now >= room.closed + KEEP) return this.forget()
     if (room.closed || battle && battle.winner === undefined) return this.save()
     if (now >= room.touched + IDLE) return this.close('This room was closed because nothing happened for a while.')
+    const silent = room.seats.filter((s, side) => !s.away && !this.here(side))
+    for (const s of silent) s.away = now
+    if (silent.length) this.tell()
     const lost = room.seats.findIndex((s, side) => s.away && now >= s.away + AWAY && (room.round || side))
     if (lost < 0) return this.save()
     if (room.round) return this.close('Your friend is gone. Create another room to play again.')
@@ -276,6 +321,8 @@ export class Room extends DurableObject {
     this.battle = null
     if (!room.results.length) return this.forget()
     room.closed = Date.now()
+    // For a player who only hears about it later.
+    room.farewell = message
     this.save()
   }
 
@@ -287,7 +334,7 @@ export class Room extends DurableObject {
   }
 }
 
-const seat = key => ({ key, ready: false, taken: 0, away: 0 })
+const seat = key => ({ key, ready: false, taken: 0, away: 0, asked: 0 })
 
 const newBattle = () => new Battle([], null, 'Duel')
 

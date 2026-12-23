@@ -24,6 +24,24 @@ export async function open(ip = visit()) {
   const key = crypto.randomUUID(), { body } = await call(ip, 'POST', '/v1/rooms', { body: { key } })
   return enter(body.code, key, ip)
 }
+// A player whose network lets no WebSocket through.
+export function visitor(code, key = crypto.randomUUID(), ip = visit()) {
+  let joins = true
+  const player = {
+    code, key, at: undefined, closed: undefined, refused: undefined,
+    async ask(...messages) {
+      const { body } = await call(ip, 'POST', '/v1/rooms/' + code, { body: { key, joins, messages } })
+      joins = false
+      for (const m of body) {
+        if (m.closed || m.busy) player.closed = m.closed ?? m.busy
+        else if (m.refused) player.refused = m.refused
+        else player.at = m
+      }
+      return player
+    }
+  }
+  return player
+}
 export async function enter(code, key = crypto.randomUUID(), ip = visit()) {
   const socket = new WebSocket(`${base.replace(/^http/, 'ws')}/v1/rooms/${code}?key=${key}`, { headers: { Origin: origin, 'CF-Connecting-IP': ip } })
   // at is the last state, closed the last words of the room, ended the close code.

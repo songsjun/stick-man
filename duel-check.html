@@ -60,7 +60,7 @@ async function run(){
  let last=0;const watch=setInterval(()=>{if(performance.now()-last>10000){last=performance.now();log('a '+a.state()+(b.f.isConnected?' · b '+b.state():''))}},500)
  if(job==='drop'){
   for(const [p,ms] of [[a,3000],[b,9000]]){
-   await until(()=>p.ev('battle.frame>400'),'some battle',60000);p.w.__down=true;p.w.__socket.close();await sleep(800)
+   await until(()=>p.ev('battle.frame>400'),'some battle',60000);p.w.__down=true;p.w.__socket?.close();await sleep(800)
    log(p.who+' without a line: '+p.d.getElementById('linkNote').textContent+' · other: '+(p===a?b:a).d.getElementById('linkNote').textContent)
    await sleep(ms);const f=p.ev('battle.frame');p.w.__down=false
    await until(()=>p.d.getElementById('linkNote').hidden,'back',20000);log(p.who+' back, frame '+f+' to '+p.ev('battle.frame')+' '+p.state())

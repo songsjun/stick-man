@@ -604,6 +604,7 @@ Object.defineProperty(window,'localStorage',{value:own});Element.prototype.setPo
 const S=window.sessionStorage;Object.defineProperty(window,'sessionStorage',{value:{getItem:k=>S.getItem(p+k),setItem:(k,v)=>S.setItem(p+k,v),removeItem:k=>S.removeItem(p+k)}});
 // __down breaks the line of this player only.
 const W=window.WebSocket;window.WebSocket=function(u){const s=new W(window.__down?u.replace(location.host,'127.0.0.1:9'):u);window.__socket=s;return s};
+const F=window.fetch.bind(window);window.fetch=(u,o)=>window.__down&&String(u).includes('/v1/rooms')?Promise.reject(new TypeError('no line')):F(u,o);
 Object.defineProperty(navigator,'language',{value:'zh-CN'})})()</script><script>// Model weights and recognition code by songsjun, wrapped for Ink Siege.
 // https://github.com/songsjun/StickMan/tree/b2a9a32998eb743595dd4c3054bae5dfeef83176/game
 const soldierModel=(()=>{
@@ -3236,6 +3237,8 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  // What this tab needs to come back to its seat after a reload. key proves whose
  // seat it is, and reports holds the recorder's report for each round.
  const seatKey='ink-siege-seat-v1'
+ // plain: this network seems to let no WebSocket through, see plainSocket().
+ let plain=false,open=false,blocked=0
  let key,reports={},round=0,number=0,socket=null,generation=0,tries=0,met=false,heard=0,asked=0,retry,previous='',finished=false,wantsReady=false,askedAgain=false,farewell=''
  const own=new Map()
  function remember(){
@@ -3285,11 +3288,12 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  function connect(){
   clearTimeout(retry)
-  const ws=new WebSocket(rooms.replace(/^http/,'ws')+'/'+room+'?key='+key)
-  let fresh=true
+  const ws=plain?plainSocket():new WebSocket(rooms.replace(/^http/,'ws')+'/'+room+'?key='+key)
+  let fresh=true,opened=false
   socket=ws;heard=asked=Date.now()
   ws.onmessage=({data})=>{
    if(socket!==ws)return
+   opened=true;open||=!plain
    heard=Date.now()
    if(data==='pong')return
    const m=JSON.parse(data)
@@ -3311,8 +3315,45 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    if(socket!==ws)return
    if(e.code===roomReplaced)return over('This room went on in another tab.')
    if(e.code===roomClosed)return over('This room is closed. Create another to play again.')
+   if(!open&&!opened&&++blocked%2===0)plain=!plain
    lost()
   }
+ }
+ // Some networks, at schools for example, let no WebSocket through. This looks like
+ // one to the rest of the page, but asks the room over and over instead.
+ function plainSocket(){
+  let waiting=[],joins=true,busy=false,timer
+  const post=(messages,more)=>fetch(rooms+'/'+room,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,joins,messages}),...more})
+  const s={
+   readyState:0,
+   // Every visit is a sign of life already.
+   send(text){if(text!=='ping'){waiting.push(JSON.parse(text));ask()}},
+   close(){
+    if(s.readyState===3)return
+    s.readyState=3;clearTimeout(timer)
+    if(waiting.length)post(waiting,{keepalive:true}).catch(()=>{})
+   }
+  }
+  async function ask(){
+   if(busy||s.readyState===3)return
+   clearTimeout(timer);busy=true
+   const messages=waiting
+   waiting=[]
+   try{
+    const response=await post(messages,{signal:AbortSignal.timeout(8000)})
+    if(!response.ok)throw Error(response.status)
+    const answers=await response.json()
+    if(s.readyState===3)return
+    joins=false;s.readyState=1
+    for(const m of answers)s.onmessage({data:JSON.stringify(m)})
+   }catch(error){
+    if(s.readyState!==3){s.readyState=3;s.onclose({code:1006})}
+    return
+   }finally{busy=false}
+   timer=setTimeout(ask,waiting.length?0:active&&!finished?200:1000)
+  }
+  timer=setTimeout(ask)
+  return s
  }
  function lost(wait=0){
   const old=socket

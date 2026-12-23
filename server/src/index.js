@@ -44,7 +44,7 @@ export default {
       }
       const room = new URL(request.url).pathname.match(/^\/v1\/rooms\/([A-Z0-9]{6})$/)
       if (room && request.headers.get('Upgrade') === 'websocket') return await enterRoom(request, env, room[1])
-      const [status, body] = await route(request, env)
+      const [status, body] = room && request.method === 'POST' ? await visitRoom(request, env, room[1]) : await route(request, env)
       return Response.json(body, { status, headers })
     } catch (error) {
       if (error instanceof Refusal) {
@@ -155,6 +155,19 @@ async function enterRoom(request, env, code) {
   // Also keeps anyone from trying codes until one fits.
   const { success } = await env.ROOM_VISITS.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' })
   return success ? env.ROOMS.getByName(code).fetch(request) : refuse('Too many tries. Wait a minute and try again.', true)
+}
+
+// The same without a WebSocket, several times a second.
+async function visitRoom(request, env, code) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
+  await limit(env.ROOM_POLLS, ip)
+  const { key, joins, messages } = await readJson(request) ?? {}
+  if (!UUID.test(key) || !Array.isArray(messages) || messages.length > 20) throw new Refusal(400, 'Invalid visit')
+  if (joins) {
+    const { success } = await env.ROOM_VISITS.limit({ key: ip })
+    if (!success) return [200, [{ busy: 'Too many tries. Wait a minute and try again.' }]]
+  }
+  return [200, await env.ROOMS.getByName(code).visit(key, !!joins, messages)]
 }
 
 async function limit(limiter, key) {

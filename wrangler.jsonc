@@ -50,6 +50,8 @@
     { "name": "REQUESTS", "namespace_id": "7301", "simple": { "limit": 60, "period": 60 } },
     { "name": "SIGNUPS", "namespace_id": "7302", "simple": { "limit": 10, "period": 60 } },
     // Creating, joining and coming back to a room.
-    { "name": "ROOM_VISITS", "namespace_id": "7303", "simple": { "limit": 40, "period": 60 } }
+    { "name": "ROOM_VISITS", "namespace_id": "7303", "simple": { "limit": 40, "period": 60 } },
+    // Players whose network lets no WebSocket through ask four times a second.
+    { "name": "ROOM_POLLS", "namespace_id": "7304", "simple": { "limit": 3000, "period": 60 } }
   ]
 }

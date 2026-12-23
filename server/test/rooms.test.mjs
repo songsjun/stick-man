@@ -2,7 +2,7 @@
 //   npx wrangler@4 dev --test-scheduled --var ROOM_SPEED:20
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { call, enter, open, until, visit } from './rooms.mjs'
+import { call, enter, open, until, visit, visitor } from './rooms.mjs'
 
 const friends = async () => {
   const a = await open(), b = await enter(a.code)
@@ -108,6 +108,33 @@ test('a guest who went away gets the seat again, even as somebody new', async ()
   // Once a match has begun, the seat waits for its player.
   c.drop(); await until(() => a.at.away[1], 'gone again')
   const d = await enter(a.code); await until(() => d.closed, 'refused'); assert.match(d.closed, /two players/)
+  a.leave()
+})
+
+test('it also works without a WebSocket', async () => {
+  const a = await open(), b = visitor(a.code)
+  await b.ask()
+  assert.equal(b.at.side, 1)
+  a.send({ type: 'ready', round: 0 }); await until(() => a.at.ready[0], 'ready'); await b.ask({ type: 'ready', round: 0 })
+  assert.equal(b.at.round, 1)
+  await b.ask({ type: 'recruit', round: 1, number: 1, kind: 2 }, { type: 'recruit', round: 1, number: 1, kind: 2 }, 'x')
+  assert.deepEqual([b.at.taken, b.at.game.count], [1, [0, 1]])
+  await until(() => a.at.game.count[1] === 1, 'seen by the other')
+  // Without a seat, a page learns nothing about a room.
+  const c = visitor(a.code); await c.ask()
+  assert.match(c.closed, /two players/)
+  c.closed = undefined; await c.ask(); assert.match(c.closed, /closed/)
+  await b.ask({ type: 'recruit', round: 1, number: 2, kind: 2 })
+  await until(async () => (await b.ask()).at.game.winner !== undefined, 'the end')
+  assert.deepEqual([b.at.game.winner, b.at.away], [1, [false, false]])
+  await b.ask({ type: 'leave' }); await until(() => a.closed, 'closed'); assert.match(a.closed, /left/)
+})
+
+test('a silent page without a WebSocket counts as away', { timeout: 40_000 }, async () => {
+  const a = await open(), b = visitor(a.code)
+  await b.ask(); await until(() => a.at.ready.length === 2 && !a.at.away[1], 'here')
+  await until(() => a.at.away[1], 'away', 25_000)
+  await b.ask(); assert.deepEqual(b.at.away, [false, false])
   a.leave()
 })
 
