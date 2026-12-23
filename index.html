@@ -1379,6 +1379,7 @@ roster();resize()
  }
  const send=data=>{exchange(data);return true}
  function error(text){
+  if(view==='joining')multiplayer()
   if(active){$('hint').hidden=false;$('hint').textContent=text}
   else if($('notice'))$('notice').textContent=text
  }
@@ -1426,19 +1427,47 @@ roster();resize()
   panel.insertBefore(form,$('notice'))
   button('Back',home,'quiet')
  }
+ window.addEventListener('hashchange',()=>{
+  if(view==='home'||view==='multi')joinInvite()
+ })
+ function joinInvite(){
+  if(!location.hash.startsWith('#join='))return
+  const code=location.hash.slice(6).toUpperCase()
+  history.replaceState(null,'',location.pathname+location.search)
+  if(!/^[A-Z0-9]{6}$/.test(code)){
+   multiplayer()
+   error('Invalid invite. Ask your friend for a new link.')
+   return
+  }
+  screen('joining','<h2>Joining room…</h2>')
+  button('Back',home,'quiet')
+  send({type:'join',code})
+ }
  function waiting(m){
   room=m.code;side=m.side
   const joined=m.ready.length===2
   screen('waiting','<h2>'+(joined?'Two players joined':'Invite a friend')+'</h2><div id="roomCode">'+room+'</div><p id="instructions"></p>')
-  $('instructions').textContent=joined?'Both start with a blank page. Draw during 30s prep and keep recruiting in battle. Your opponent sees soldier types. Your sketches stay on this device.':'Open '+new URL('./',location.href).href+' on the other device. Choose Multiplayer and enter this code.'
+  $('instructions').textContent=joined?'Both start with a blank page. Draw during 30s prep and keep recruiting in battle. Your opponent sees soldier types. Your sketches stay on this device.':'Send your friend a link to join, or share the room code.'
   if(joined){
    const ready=button(m.ready[side]?'Waiting for friend…':'Ready',()=>send({type:'ready'}),'gold')
    ready.disabled=m.ready[side]
    if(m.ready[1-side])error('Your friend is ready!')
-  }else if(navigator.clipboard){
-   button('Copy invite',async()=>{
-    try{await navigator.clipboard.writeText(new URL('./',location.href).href+' · Multiplayer · '+room);error('Invite copied')}
-    catch{error('Share the address and code above.')}
+  }else{
+   const link=new URL('./',user.invite||location.href)
+   link.hash='join='+room
+   const copy=button('Copy invite link',async()=>{
+    try{
+     await navigator.clipboard.writeText(link.href)
+     if(copy.isConnected)error('Link copied!')
+    }catch{
+     if(!copy.isConnected)return
+     const field=$('inviteLink')||document.createElement('input')
+     field.id='inviteLink';field.readOnly=true;field.value=link.href
+     field.setAttribute('aria-label','Invite link')
+     panel.insertBefore(field,$('notice'))
+     field.focus();field.select()
+     error('Copy this link to invite your friend.')
+    }
    },'blue')
   }
   button('Leave room',home,'quiet')
@@ -1576,7 +1605,7 @@ roster();resize()
   },
   help:()=>modal('<h2>Room '+room+'</h2><p>Battle continues while you’re here. Draw soldiers, tap Recruit and charge together to overpower castle repairs.</p>',[['Resume',()=>{},'blue'],['Leave room',home]],true)
  }
- home()
+ home();joinInvite()
 })()
 </script></body></html>
 <!--Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com) Kalam-Regular.ttf: Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com) Kalam-Bold.ttf: Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)
