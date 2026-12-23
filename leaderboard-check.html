@@ -15,6 +15,11 @@ async function run(size){
  if(job==='home')return log(size+' home scroll '+d.documentElement.scrollHeight+' of '+h)
  if(job==='board'){click(q.get('lang')==='en'?'Leaderboard':'排行榜');return}
  const draw=k=>ev("pointer=null;strokes=[dense(lineSample("+k+")).map(([x,y])=>[x*2.1-110+Math.random()*2,y*2.1-105])];color=[ink,blue,red,'#2c9e67'][Math.floor(Math.random()*4)];submitSketch(false);problem&&problem.error||'ok'")
+ if(job==='fake'){
+  // Neighbours that do not exist, only on this page, to see a full result.
+  const row=(rank,name,kills,frames,me)=>({rank,name,kills,frames,difficulty:'Normal',pace:'Quick',...(me&&{me})})
+  g.recorder.call=async()=>({counted:true,board:'solo',scope:'city',city:'Edmonton',rank:98,total:320,listed:true,record:null,best:{kills:31,frames:4000,rank:12},goal:{name:'埃德蒙顿双脊龙',kills:2},near:[row(96,'A very long name of thirty-two ch',19,3600),row(97,'埃德蒙顿双脊龙',18,8940),row(98,'Edmonton Dilophosaurus',16,1700,true),row(99,'小明',16,2100),row(100,null,15,1900)]})
+ }
  click('Single player')
  const kinds=job==='lose'?[0]:[2,5,3,4,2],every=job==='lose'?20:2.4;let n=0
  for(let t=0;t<8;t++){
