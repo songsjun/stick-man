@@ -1,6 +1,9 @@
 // JSON API between the game page and D1. See server/README.md.
 import { cleanName } from './names.js'
+import { refuse } from './room.js'
 import { countKills, realmOf, saveScore, settleDuel, standing, topScores } from './scores.js'
+
+export { Room } from './room.js'
 
 const MAX_BODY = 300_000
 const DAILY_REPORTS = 200
@@ -39,6 +42,8 @@ export default {
           }
         })
       }
+      const room = new URL(request.url).pathname.match(/^\/v1\/rooms\/([A-Z0-9]{6})$/)
+      if (room && request.headers.get('Upgrade') === 'websocket') return await enterRoom(request, env, room[1])
       const [status, body] = await route(request, env)
       return Response.json(body, { status, headers })
     } catch (error) {
@@ -79,6 +84,10 @@ async function route(request, env) {
     const drawings = parsePractice(await readJson(request))
     return savePractice(env.DB, player, drawings, visitor(request).site)
   }
+  if (call === 'POST /v1/rooms') {
+    await limit(env.ROOM_VISITS, ip)
+    return createRoom(env, await readJson(request))
+  }
   const report = path.match(/^\/v1\/reports\/([^/]+)$/)
   if (report && request.method === 'PUT') {
     if (!UUID.test(report[1])) throw new Refusal(400, 'Invalid report id')
@@ -111,6 +120,26 @@ async function route(request, env) {
     return [200, { city, ...await topScores(env.DB, player, { ...where, country, region, city }) }]
   }
   throw new Refusal(404, 'Not found')
+}
+
+// ---- Rooms for two players, see room.js ----
+// Without letters and digits that look alike.
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+async function createRoom(env, data) {
+  if (!UUID.test(data?.key)) throw new Refusal(400, 'Invalid key')
+  for (let i = 0; i < 5; i++) {
+    const code = [...crypto.getRandomValues(new Uint8Array(6))].map(n => ALPHABET[n % 32]).join('')
+    if (await env.ROOMS.getByName(code).open(code, data.key)) return [201, { code }]
+  }
+  throw new Refusal(503, 'No free room code')
+}
+
+async function enterRoom(request, env, code) {
+  if (!UUID.test(new URL(request.url).searchParams.get('key'))) throw new Refusal(400, 'Invalid key')
+  // Also keeps anyone from trying codes until one fits.
+  const { success } = await env.ROOM_VISITS.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' })
+  return success ? env.ROOMS.getByName(code).fetch(request) : refuse('Too many tries. Wait a minute and try again.', true)
 }
 
 async function limit(limiter, key) {
