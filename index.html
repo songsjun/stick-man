@@ -267,11 +267,11 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
  body:not(.playing):not(.preparing) aside{gap:12px;margin-top:12px}
  body:not(.playing):not(.preparing) aside section{padding:10px 12px}
 }
-#level{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:15px;margin:0 0 13px}
-#difficulty{font:16px Text;color:var(--ink);background:#e6f1ff;border:2px solid;border-radius:10px;padding:6px 8px;cursor:pointer}
+:is(#level,#paceLevel){display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:15px;margin:0 0 13px}
+:is(#difficulty,#pace){font:16px Text;color:var(--ink);background:#e6f1ff;border:2px solid;border-radius:10px;padding:6px 8px;cursor:pointer}
 @media(max-width:500px),(max-height:650px){
- #level{font-size:13px;margin-bottom:8px}
- #difficulty{font-size:14px;padding:4px}
+ :is(#level,#paceLevel){font-size:13px;margin-bottom:8px}
+ :is(#difficulty,#pace){font-size:14px;padding:4px}
 }
 /* Keep the menu duel outside the drawing surface. */
 #skirmish{position:fixed;bottom:0;left:0;width:100%;height:clamp(66px,14svh,142px);pointer-events:none;z-index:-1}
@@ -302,7 +302,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media(max-width:500px) and (orientation:portrait){
  body:not(.playing):not(.preparing) #area{min-height:clamp(154px,24svh,300px)}
  body:not(.playing):not(.preparing) #note{display:none}
- body:not(.playing):not(.preparing) #level{margin-top:5px}
+ body:not(.playing):not(.preparing) :is(#level,#paceLevel){margin-top:5px}
 }
 
 /* Keep the formation strip clear of the drawing pad and command buttons. */
@@ -373,14 +373,14 @@ body.playing{--strip:60px;--stage:calc(100dvh - 94px - var(--strip))}
 #tacticList small{display:block;font:bold 13px Text;margin:3px 0}
 #tacticList svg{flex:0 0 40px;width:40px;height:40px;fill:currentColor;stroke:none}
 
-#check.sending{background-image:linear-gradient(#143997,#143997);background-repeat:no-repeat;animation:inkDeploy 1s linear forwards}
+#check.sending{background-image:linear-gradient(#143997,#143997);background-repeat:no-repeat;animation:inkDeploy .5s linear forwards}
 @keyframes inkDeploy{from{background-size:0% 100%}to{background-size:100% 100%}}
 body:not(.samples) #check,.samples #autoLabel,.samples #types{display:none}
 #types{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:6px 0}
 #types button{font:14px Show;padding:3px 0;min-height:28px;border-radius:8px;border-width:2px;box-shadow:0 1px var(--ink)}
 #types button[aria-pressed=true]{background:#205adb;color:white}
 #autoLabel{font:15px Show;color:#164cb8;border-radius:8px;padding:4px 7px}
-#autoLabel.sending{background-image:linear-gradient(#ffda54,#ffda54);background-repeat:no-repeat;animation:inkDeploy 1s linear forwards}
+#autoLabel.sending{background-image:linear-gradient(#ffda54,#ffda54);background-repeat:no-repeat;animation:inkDeploy .5s linear forwards}
 body.playing{--strip:91px}
 #formations{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;top:calc(var(--stage) + 4px)}
 #formations button{flex-direction:column;font-size:clamp(12px,1.35vw,17px);min-height:37px;gap:0;padding:1px 0;border-width:2px;border-radius:9px;line-height:1.05}
@@ -431,6 +431,8 @@ body:not(.playing) #types,body:not(.playing) #colors,.teaching #types,.teaching 
  .teaching #teachPanel{margin:0}
  .teaching #actions{margin:1px 0}
 }
+
+#formations button.counter{box-shadow:inset 0 0 0 3px #199653}
 #lounge,.lobby #studio,.lobby #menu,.playing #menu,.preparing #menu,.duel #opponent{display:none}
 #menu{min-height:38px;font-size:18px;padding:5px 10px;position:absolute;right:7%;top:10px}
 header{position:relative}
@@ -502,7 +504,7 @@ header{position:relative}
 <div id="hint" role="status" hidden></div>
 </div>
 <div id="actions" class="row"><div id="colors" class="row" aria-label="Ink color"></div>
-<span id="autoLabel" role="status">Auto · 1s</span><button id="check" class="blue"><i data-i="check"></i><span id="checkLabel">Check drawing</span></button></div>
+<span id="autoLabel" role="status">Auto · 0.5s</span><button id="check" class="blue"><i data-i="check"></i><span id="checkLabel">Check drawing</span></button></div>
 </section>
 <aside>
 <section id="book">
@@ -515,11 +517,12 @@ header{position:relative}
 <div class="grid" id="slots"></div>
 <p id="note"></p>
 <label id="level">AI strategy<select id="difficulty" aria-label="Difficulty"></select></label>
+<label id="paceLevel">AI speed<select id="pace"></select></label>
 <button id="start" class="gold" disabled><i data-i="swords"></i>Start 30s prep</button>
 </section>
 <section id="reserves" hidden>
 <h2><i data-i="flag"></i>Ready to fight</h2>
-<p>Draw one soldier at a time. Pause for one second and each soldier deploys automatically. Keep drawing during battle!</p>
+<p>Draw one soldier at a time. Pause for half a second and each soldier deploys automatically. Keep drawing during battle!</p>
 <div id="troops"></div>
 </section>
 </aside>
@@ -965,6 +968,9 @@ const formations=[
  {name:'ShieldWall',title:'Shield Wall',requires:[[3,1],[6,1]],description:'A shield front with supporting spears takes 45% less melee damage. Deal 10% less damage and move 30% slower.',attack:.9,taken:.55,missile:1,speed:.7,tip:'Shield Wall · −45% melee'},
  {name:'Hollow',title:'Hollow Square',requires:[[6,1],[5,1],[4,1]],description:'Protect archers in the center. Archers take half damage and gain 0.6 range against troops. The army moves 30% slower.',attack:1,taken:1,speed:.7,tip:'Hollow · Guard archers'}
 ]
+// Formation indices this stance counters in troop combat.
+const strongAgainst=[[],[3],[1,9],[],[2,3],[2,6],[4,8],[5,9],[10],[4,7],[5,7]]
+const aiPaces={Relaxed:7,Steady:5,Quick:3,Blitz:2}
 function protection(formation,kind,missile){
  if(formation===10&&kind===4)return .5
  const f=formations[formation]
@@ -983,7 +989,7 @@ const repairRate=50
 const tower={range:5,interval:90,flight:30,hit:12}
 const difficulties={Easy:'Fixed lineup',Normal:'Counters',Hard:'Formations',Expert:'Adaptive tactics'}
 class Battle {
- constructor(team,drawEnemy=kind=>({kind}),difficulty='Normal'){
+ constructor(team,drawEnemy=kind=>({kind}),difficulty='Normal',pace='Steady'){
   this.difficulty=difficulty
   this.drawEnemy=drawEnemy
   this.team=team
@@ -996,8 +1002,11 @@ class Battle {
   this.otherMode=drawEnemy?'charge':'hold'
   this.count=[0,0]
   this.formation=[0,0]
-  // Match the saved roster once. Later, only successful recruits advance
-  // the opponent's queue, regardless of difficulty or elapsed frames.
+  this.formReady=[0,0]
+  if(drawEnemy){
+   this.enemyInterval=60*(aiPaces[pace]||aiPaces.Steady)
+   this.enemyDue=this.enemyInterval
+  }
   for(const drawing of team)this.spawn(0,drawing)
   if(drawEnemy){
    for(let i=0;i<team.length;i++){
@@ -1010,10 +1019,6 @@ class Battle {
  recruit(drawing,side=0){
   if(this.winner!==undefined)return false
   this.spawn(side,drawing)
-  if(!side&&this.drawEnemy){
-   this.spawn(1,this.enemyDrawing)
-   this.planEnemy()
-  }
   return true
  }
  planEnemy(){
@@ -1093,7 +1098,10 @@ class Battle {
  }
  form(index,side=0){
   if(this.frame<1800||this.winner!==undefined||!Number.isInteger(index)||!formations[index])return
-  if(canForm(this.units,side,index))this.formation[side]=index
+  this.formReady??=[0,0]
+  if(this.frame<this.formReady[side]||index===this.formation[side]||!canForm(this.units,side,index))return
+  this.formation[side]=index
+  this.formReady[side]=this.frame+120
  }
  spawn(side,{kind,rig,color}){
   const i=this.count[side]++
@@ -1118,15 +1126,25 @@ class Battle {
  step(){
   if(this.winner!==undefined)return
   this.frame++
+  if(this.enemyDue!=null&&this.frame>=this.enemyDue){
+   this.spawn(1,this.enemyDrawing)
+   this.planEnemy()
+   this.enemyDue=this.frame+this.enemyInterval
+  }
   if(this.frame===1800)this.mode=this.otherMode='charge'
   if(this.frame<=1800)return
   if(this.drawEnemy&&(this.frame-1801)%60===0)this.commandEnemy()
   this.defend()
   const tactics=this.formation.map(i=>formations[i])
-  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*tactics[u.side].attack*protection(this.formation[v.side],v.kind,u.kind===4))
+  const bonus=this.formation.map((f,i)=>strongAgainst[f].includes(this.formation[1-i])?1.4:1)
+  const ranks=[stats.map(()=>0),stats.map(()=>0)]
+  const power=new Map()
+  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*power.get(u)*bonus[u.side]*protection(this.formation[v.side],v.kind,u.kind===4))
   // Resolve strikes together so neither castle wins by array order.
   const strikes=[],moves=[],planned=new Map()
   for(const u of this.units){
+   // Oldest surviving five of each type fight at full strength.
+   power.set(u,tactics[u.side].attack*(++ranks[u.side][u.kind]>5?.5:1))
    const s=stats[u.kind],advance=(u.side?this.otherMode:this.mode)==='charge'
    const back=!advance&&(u.side?u.x<u.home:u.x>u.home)
    u.cool=Math.max(0,u.cool-1)
@@ -1169,7 +1187,7 @@ class Battle {
   }
   for(const [u,v] of strikes){
    if(v){v.hp-=hit(u,v);v.hurt=this.frame}
-   else this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-Math.round(stats[u.kind].hit*tactics[u.side].attack))
+   else this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-Math.round(stats[u.kind].hit*power.get(u)))
   }
   this.arrows=this.arrows.filter(({target,start})=>{
    if(target.hp<=0)return false
@@ -1183,7 +1201,10 @@ class Battle {
   // before the next frame, even when reinforcements are due then.
   for(const side of [0,1]){
    const index=this.formation[side]
-   if(formations[index].requires&&!canForm(this.units,side,index))this.formation[side]=0
+   if(formations[index].requires&&!canForm(this.units,side,index)){
+    this.formation[side]=0
+    if(this.formReady)this.formReady[side]=0
+   }
   }
   // Score the final hits before a full repair can erase them.
   if(this.frame>=12600||this.hp.includes(0)){
@@ -1577,6 +1598,8 @@ for(const [level,strategy] of Object.entries(difficulties)){
  $('difficulty').add(new Option(level+' · '+strategy,level))
 }
 $('difficulty').value='Normal'
+for(const [name,seconds] of Object.entries(aiPaces))$('pace').add(new Option(name+' · '+seconds+'s',name))
+$('pace').value='Steady'
 for(const badge of document.querySelectorAll('.hp small'))badge.textContent='+'+repairRate+' HP/sec'
 const icons={
  pen:'M4 16L16 4Q18 2 20 4Q22 6 20 8L8 20L3 21Z M14 6L18 10M4 16L8 20',
@@ -1604,7 +1627,7 @@ function requiredTroops(f){
  return f.requires.map(([k,n])=>n+' '+(n===1?stats[k].name:['Stickmen','Spearmen','Swordsmen','Shieldmaids','Archers','Legionaries','Hoplites'][k])).join(' + ')
 }
 function formationGuide(){
- return '<div class="formationGuide">'+formations.map(f=>'<p><b>'+(f.title||f.name)+'</b> · '+(f.requires?requiredTroops(f):f.tip)+'<br>'+f.description+'</p>').join('')+'</div><p>Special formations return to Line if too few required soldiers survive.</p>'
+ return '<p>Switch every 2 seconds. Green outlines show counters, which deal 40% more damage to troops. Only the first five living soldiers of each type deal full damage. Extras deal half until a spot opens.</p><div class="formationGuide">'+formations.map((f,i)=>'<p><b>'+(f.title||f.name)+'</b> · '+(f.requires?requiredTroops(f):f.tip)+'<br>'+f.description+(strongAgainst[i].length?' Counters '+strongAgainst[i].map(j=>formations[j].title||formations[j].name).join(', ')+'.':'')+'</p>').join('')+'</div><p>Special formations return to Line if too few required soldiers survive.</p>'
 }
 $('formationTip').onclick=()=>modal('<h2>Army formations</h2>'+formationGuide(),[['Resume',()=>{},'blue']])
 function modal(html,actions,locked=false){
@@ -1621,7 +1644,7 @@ function modal(html,actions,locked=false){
  if(!dialog.open)dialog.showModal()
 }
 $('close').onclick=()=>dialog.close()
-$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body, two arms and two legs. Rough lines are fine. For a Legionary or Hoplite, add a shield opposite a sword or spear. Pause for one second to add a soldier. Teach saves examples without deploying them. All formations appear during combat.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers. Pause for a second after each sketch to deploy it automatically. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Your army charges automatically. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>The AI matches your starting army size and recruits one soldier each time you do. Easy repeats a lineup. Normal counters your troops. Hard also switches formations. Expert adapts its recruits and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
+$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body, two arms and two legs. Rough lines are fine. For a Legionary or Hoplite, add a shield opposite a sword or spear. Pause for half a second to add a soldier. Teach saves examples without deploying them. All formations appear during combat.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers. Pause for half a second after each sketch to deploy it automatically. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Your army charges automatically. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>The AI matches your starting army size then recruits on its own timer. Choose AI speed separately from strategy. Easy repeats a lineup. Normal counters your troops. Hard also switches formations. Expert adapts its recruits and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
@@ -1644,7 +1667,7 @@ function scheduleAuto(){
   stopAuto()
   if(!$('paper').inert)submitSketch(true)
  }
- autoTimer=setTimeout(deploy,1000)
+ autoTimer=setTimeout(deploy,500)
 }
 pad.onkeydown=e=>{
  if(pointer!=null||e.altKey||e.metaKey||e.ctrlKey)return
@@ -1679,7 +1702,7 @@ function miniature(canvas,rig,col=ink){
 function details(k,title){
  const s=stats[k]
  return '<h2>'+title+'</h2><canvas id="preview"></canvas><p>'+s.hint+'</p><p>Strong against '+counters[k].map(i=>stats[i].name).join(' and ')+'.</p><div class="details">'+
- [['Health',s.hp],['Damage',s.hit],['Attack',s.interval+'s'],['Range',s.range],['Speed',s.speed],['AI pace','1 for 1']].map(([l,v])=>'<span><b>'+v+'</b>'+l+'</span>').join('')+'</div>'
+ [['Health',s.hp],['Damage',s.hit],['Attack',s.interval+'s'],['Range',s.range],['Speed',s.speed],['Full power','First 5']].map(([l,v])=>'<span><b>'+v+'</b>'+l+'</span>').join('')+'</div>'
 }
 let chosenType=-1
 const typeButtons=['Auto',...stats.map(s=>s.name)].map((name,i)=>{
@@ -1789,7 +1812,7 @@ function roster(){
   $('slots').append(btn)
  }
  $('count').textContent=team.length+' / 5'
- $('note').textContent=editing>=0?'Editing soldier '+(editing+1)+' · Pause to save.':team.length===5?'Army ready. Start to draw reinforcements.':'Draw and pause for one second to add a soldier.'
+ $('note').textContent=editing>=0?'Editing soldier '+(editing+1)+' · Pause to save.':team.length===5?'Army ready. Start to draw reinforcements.':'Draw and pause for half a second to add a soldier.'
  $('start').disabled=!team.length
 }
 $('check').onclick=()=>submitSketch(false)
@@ -1877,10 +1900,8 @@ function enemySketch(kind){
 const enemyPen=surface($('enemyInk'),120,120)
 function previewEnemy(b){
  const lines=b.enemyDrawing.lines
- // Reveal the next sketch as the player's pen moves. Pen lifts, undo
- // and clearing the pad never advance recruitment.
- const travel=strokes.reduce((sum,s)=>sum+s.reduce((d,p,i)=>i?d+dist(s[i-1],p):d,0),0)
- const fraction=Math.min(.98,travel/740)
+ const remaining=b.enemyDue-b.frame
+ const fraction=b.enemyInterval?1-remaining/b.enemyInterval:1
  let left=Math.ceil(fraction*lines.reduce((n,l)=>n+l.length,0))
  enemyPen.clearRect(0,0,120,120)
  enemyPen.save()
@@ -1894,9 +1915,9 @@ function previewEnemy(b){
  const posture=formations[b.formation[1]]
  $('enemyPosture').textContent='AI · '+(posture.name==='ShieldWall'?'Shield Wall':posture.name)
  $('enemyPosture').title=posture.description
- $('enemyNext').textContent='Next · '+stats[b.enemyKind].name
+ $('enemyNext').textContent=stats[b.enemyKind].name+(b.enemyInterval?' · '+Math.ceil(remaining/60)+'s':'')
 }
-function start(){beginGame(new Battle(team,enemySketch,$('difficulty').value))}
+function start(){beginGame(new Battle(team,enemySketch,$('difficulty').value,$('pace').value))}
 function beginGame(game){
  restoreDraft()
  battle=game
@@ -1909,8 +1930,8 @@ function beginGame(game){
  document.body.classList.add('preparing')
  $('prepBar').hidden=$('reserves').hidden=false
  $('army').hidden=true
- $('autoLabel').textContent='Auto · 1s'
- $('event').textContent='Pause 1 second to deploy automatically.'
+ $('autoLabel').textContent='Auto · 0.5s'
+ $('event').textContent='Pause 0.5 seconds to deploy automatically.'
  showTroops()
  window.scrollTo(0,0);resize();previous=performance.now();carry=0;beep(660)
  if(!window.duel?.active)requestAnimationFrame(tick)
@@ -2003,8 +2024,11 @@ function hud(){
   $(id).setAttribute('aria-pressed',b.mode===id)
  }
  const current=b.formation[0]
+ const wait=Math.max(0,(b.formReady?.[0]||0)-b.frame)
  for(const [i,f] of formations.entries()){
   const btn=formButtons[i]
+  btn.disabled=wait>0&&i!==current
+  btn.classList.toggle('counter',strongAgainst[i].includes(b.formation[1])&&canForm(b.units,0,i))
   if(btn.getAttribute('aria-pressed')!==String(i===current))btn.setAttribute('aria-pressed',i===current)
   if(!f.requires)continue
   const missing=formationNeeds(b.units,0,i).filter(r=>!r.have)
@@ -2015,8 +2039,9 @@ function hud(){
   btn.querySelector('small').textContent=missing.length?(missing.length>1?missing.length+' needed':'+ '+progress):'Ready'
   btn.title=requiredTroops(f)+' · '+f.description
  }
- if($('formationTip').textContent!==formations[current].tip){
-  $('formationTip').textContent=formations[current].tip
+ const tip=wait?'Switch in '+(Math.ceil(wait/6)/10).toFixed(1)+'s':strongAgainst[current].includes(b.formation[1])?'Counter · +40% vs troops':formations[current].tip
+ if($('formationTip').textContent!==tip){
+  $('formationTip').textContent=tip
   $('formationTip').title=formations[current].description
  }
  const allies=b.units.filter(u=>!u.side).length
@@ -2345,7 +2370,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   document.body.classList.remove('teaching')
   toggle.textContent='Teach'
   toggle.setAttribute('aria-pressed','false')
-  $('autoLabel').textContent='Auto · 1s'
+  $('autoLabel').textContent='Auto · 0.5s'
   strokes=held.strokes;problem=held.problem;held=null
   pointer=null;pencil=null;penDown=false
   paint()
@@ -2634,7 +2659,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  function state(m){
   if(!active)return
   if(side){
-   m.hp.reverse();m.count.reverse();m.formation?.reverse()
+   m.hp.reverse();m.count.reverse();m.formation?.reverse();m.formReady?.reverse()
    if(m.winner!==undefined&&m.winner<2)m.winner=1-m.winner
    for(const u of m.units){
     u.side=1-u.side;u.x=16-u.x;u.home=16-u.home
@@ -2747,7 +2772,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
     $('paper').inert=true
    }
   },
-  help:()=>modal('<h2>Room '+room+'</h2><p>Battle continues while you’re here. Draw a soldier and pause for one second to deploy. Charge together to overpower castle repairs.</p>'+formationGuide(),[['Resume',()=>{},'blue'],['Leave room',home]],true)
+  help:()=>modal('<h2>Room '+room+'</h2><p>Battle continues while you’re here. Draw a soldier and pause for half a second to deploy. Charge together to overpower castle repairs.</p>'+formationGuide(),[['Resume',()=>{},'blue'],['Leave room',home]],true)
  }
  home();joinInvite()
 })()
