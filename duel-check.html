@@ -9,6 +9,27 @@ const q=new URLSearchParams(location.search),t0=performance.now()
 const log=t=>{document.getElementById('log').textContent+='\n'+((performance.now()-t0)/1000).toFixed(1)+' '+t}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 const until=async(f,what,ms=20000)=>{for(const end=performance.now()+ms;performance.now()<end;){try{if(await f())return}catch{}await sleep(100)}throw Error('timeout: '+what)}
+// Written from what the page expects of the game server. ?server=real uses the real one,
+// which answers only pages on its list of addresses. Battles run at normal speed here.
+const room={players:[],ready:[],round:0,b:null,uid:0,left:false,code:'QK'+Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('')}
+if(q.get('server')!=='real')window.gameServer=async m=>{
+ await sleep(40+Math.random()*80)
+ const R=room;let side=R.players.indexOf(m.key)
+ if(side<0){if(m.type==='leave')return '{}';side=R.players.push(m.key)-1;R.ready.push(false)}
+ if(m.type==='leave')R.left=true
+ if(R.left)return JSON.stringify({left:true})
+ if(m.type==='ready'){R.ready[side]=true;if(R.ready.length===2&&R.ready.every(Boolean)){
+  R.round++;R.ready=[false,false];const b=R.b=A.w.eval("new Battle([],null,'Duel')");let due=performance.now()
+  const timer=setInterval(()=>{if(R.b!==b||R.left)return clearInterval(timer);while(due<performance.now()&&b.winner===undefined){b.step();due+=1000/60}},16)}}
+ const b=R.b
+ if(b&&m.type==='recruit')b.spawn(side,{kind:m.kind,color:null})
+ if(b&&m.type==='formation')b.form(m.value,side)
+ if(b&&m.type==='order')b.order(m.value,side)
+ const r={side,code:R.code,round:R.round,ready:[...R.ready]}
+ if(b){for(const u of b.units)u.id??=(u.side===side&&m.type==='recruit'&&u===b.units.at(-1)?side+'-'+m.seq:'u'+R.uid++)
+  r.game={units:b.units.map(({rig,...u})=>u),arrows:b.arrows.map(a=>({...a,target:a.target.id})),hp:b.hp,count:b.count,formation:b.formation,formReady:b.formReady,hammerReady:b.hammerReady,mode:b.mode,otherMode:b.otherMode,frame:b.frame,winner:b.winner}}
+ return JSON.stringify(r)
+}
 async function player(who,search=''){
  const f=document.createElement('iframe');f.src='/duel-'+who+search;f.allow='clipboard-write; web-share'
  document.getElementById('f').append(f);await new Promise(r=>f.onload=r)

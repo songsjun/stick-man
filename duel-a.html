@@ -598,7 +598,10 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 <dialog><div id="dialogBody"></div><button id="close" aria-label="Close" class="icon">×</button></dialog>
 <script>(()=>{const real=window.localStorage,p='duel-check-a:'
 const own={getItem:k=>real.getItem(p+k),setItem:(k,v)=>real.setItem(p+k,v),removeItem:k=>real.removeItem(p+k)}
-Object.defineProperty(window,'localStorage',{value:own});Element.prototype.setPointerCapture=()=>{};Object.defineProperty(navigator,'language',{value:'zh-CN'})})()</script><script>// Model weights and recognition code by songsjun, wrapped for Ink Siege.
+Object.defineProperty(window,'localStorage',{value:own});Element.prototype.setPointerCapture=()=>{};
+// The stand-in game server of duel-check, unless that page wants the real one.
+const real2=window.fetch.bind(window);window.fetch=(u,o)=>String(u).includes('game-api')&&parent.gameServer?parent.gameServer(JSON.parse(o.body)).then(r=>({json:async()=>JSON.parse(r)})):real2(u,o)
+Object.defineProperty(navigator,'language',{value:'zh-CN'})})()</script><script>// Model weights and recognition code by songsjun, wrapped for Ink Siege.
 // https://github.com/songsjun/StickMan/tree/b2a9a32998eb743595dd4c3054bae5dfeef83176/game
 const soldierModel=(()=>{
 // 识别模型的权重，由 experiments/recognition/train.py 导出
