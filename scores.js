@@ -18,7 +18,10 @@
   #lounge:has(.nameField) button.quiet{min-height:36px}
   #lounge:has(.nameField) #notice{font-size:12px;line-height:1.3;margin-top:8px}
  }
- @media(max-width:500px) and (max-height:620px){.lobby #lounge:has(.nameField):not(:has(#roomCode)) h2{display:none}}
+ @media(max-width:500px) and (max-height:620px){
+  .lobby #lounge:has(.nameField){padding:4px 20px 10px}
+  .lobby #lounge:has(.nameField):not(:has(#roomCode)) h2{display:none}
+ }
  .result{text-align:center}
  .result .tally{font:clamp(20px,5.6vw,25px)/1.2 Show,sans-serif;color:var(--ink);margin:2px 0 4px}
  .result .place{font:clamp(18px,5vw,22px)/1.25 Show,sans-serif;color:#1c55c9;margin:0 0 4px}
