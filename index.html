@@ -929,22 +929,23 @@ if(typeof module!=='undefined')module.exports={read}
  ['Spearman',90,17,1,1.9,1.1,'Draw a long spear through one hand.'],
  ['Swordsman',100,20,1,.9,1.2,'Add a short blade and a small crossguard.'],
  ['Shieldmaid',150,8,1.05,.7,.8,'Draw a round or square shield at a hand. Blocks half of arrow damage.'],
- ['Archer',55,15,.9,4.9,1,'Draw a curved bow with an arrow across it.'],
+ ['Archer',52,13,1,4.6,1,'Draw a curved bow with an arrow across it.'],
  ['Legionary',120,15,1,.85,1,'Draw a short sword in one hand and a round or boxy shield in the other.'],
  ['Hoplite',110,15,1.1,1.65,.95,'Draw a long spear in one hand and a round or boxy shield in the other.']
 ].map(([name,hp,hit,interval,range,speed,hint])=>({name,hp,hit,interval,range,speed,hint}))
 // Matchup bonuses apply to troops only, never to castle damage.
 const counters=[[1,4],[2,3],[0,3],[0,4],[1,2],[0,4],[2,5]]
 const damage=(a,d)=>{
- if(a===4&&d===5)return 10
+ if(a===4&&d===1)return 15
+ if(a===4&&d===5)return 9
  if(a===6&&(d===2||d===5))return 21
  if(a===1&&d===5)return 22
  if(a===0&&d===6)return 23
- if(a===4&&d===6)return 19
+ if(a===4&&d===6)return 16
  if(a===4&&d===3)return Math.ceil(stats[a].hit/2)
  if(a===0&&d===1)return 24
  if(a===0&&d===3)return 8
- if(a===4&&d===2)return 18
+ if(a===4&&d===2)return 17
  if(a===4&&d===0)return 7
  if(a===0&&d===4)return 28
  if(a===1&&d===2)return 21
