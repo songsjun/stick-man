@@ -386,6 +386,8 @@ header{position:relative}
 #lounge form{margin-top:16px}
 #lounge input[name=code],#roomCode{text-align:center;font:30px Show;letter-spacing:.14em;text-transform:uppercase}
 #roomCode{color:#205adb;font-size:40px;margin-top:14px}
+#linkNote{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:3;max-width:92vw;padding:6px 14px;border-radius:14px;border:2px solid var(--ink);background:#ffda54;font-size:14px;line-height:1.2;text-align:center;pointer-events:none}
+#linkNote[hidden]{display:none}
 #notice:not(:empty){margin-top:15px;color:#984319}
 #lounge p{overflow-wrap:anywhere}
 @media(max-width:810px),(max-aspect-ratio:4/5){
@@ -2011,7 +2013,7 @@ $('sound').onclick=()=>{
  beep()
 }
 function tacticsGuide(){
- return '<h3>Your army fights by itself</h3><p>Soldiers charge when combat starts, and reinforcements follow them. You only draw. What you draw decides the formation.</p><p>The soldiers that make up the formation glow in gold and get its attack, armor and reach. Speed counts for the whole army. Armor +40% means 40% less damage taken. In multiplayer, every number still counts for the whole army.</p><div id="combos">'+
+ return '<h3>Your army fights by itself</h3><p>Soldiers charge when combat starts, and reinforcements follow them. You only draw. What you draw decides the formation.</p><p>The soldiers that make up the formation glow in gold and get its attack, armor and reach. Speed counts for the whole army. Armor +40% means 40% less damage taken.</p><div id="combos">'+
  formations.map((f,i)=>i===2||f.requires?'<p><b>'+(f.requires?f.requires.map(([k])=>stats[k].name).join(' + '):'Near the red castle')+'</b> · '+(f.title||f.name)+' · '+effectText(i)+'</p>':'').join('')+
  '</div><p>If several fit, the one with the most soldiers on the field forms. When enemies reach your own castle, the army does not switch to Wedge.</p>'+
  '<h3>What to draw</h3><p>Against the AI, a card on the battlefield shows its next soldier. Answer with a type that is strong against it. Only the first five living soldiers of each type deal full damage. Extras deal half until a spot opens.</p>'+
@@ -2478,21 +2480,19 @@ const layouts={
 // and so do the numbers. What counts for the whole army is plain.
 const gold='#ffbf1f'
 const shortTitle=f=>(f.title||f.name).replace(/^(Greek|Roman Infantry) | \(.*/g,'')
-// The outside server of a two-player match still gives every number to the whole army.
-const armyRules=()=>!!window.duel?.active
 // The army's formation, to read at a glance. Nothing here can be pressed.
 let shownFormation
 function showFormation(index){
- const key=index+' '+armyRules()+preparing
+ const key=index+' '+preparing
  if(shownFormation===key)return
  shownFormation=key
  const changed=$('tacticName').textContent,f=formations[index]
  document.body.classList.toggle('forming',preparing&&index>0)
  $('tacticName').textContent=shortTitle(f)
  $('tacticEffect').replaceChildren(...(index?formationEffects(index):[{text:'Everyone charges',army:true,good:true}]).map(e=>{
-  const el=document.createElement('span'),army=e.army||armyRules()
-  el.textContent=army&&!e.army?'Army '+e.text.toLowerCase():e.text
-  el.className=(army&&f.requires||!index?'':'member')+(e.good?'':' worse')
+  const el=document.createElement('span')
+  el.textContent=e.text
+  el.className=(e.army&&f.requires||!index?'':'member')+(e.good?'':' worse')
   return el
  }))
  if(changed&&!reducedMotion.matches)$('tactic').animate([{background:'#ffda54'},{background:'#ffda5400'}],{duration:1600})
@@ -3025,16 +3025,15 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  const menu=document.createElement('button')
  menu.id='menu';menu.textContent='Menu'
  $('brand').after(menu)
- let user={},room,side=0,active=false,view='home',lastCount=0
+ let room,side=0,active=false,view='home',lastCount=0
  const rigs=new Map()
- let pending,renderFrame,ordered=0
+ let pending
  function complete(ok){
-  const callback=pending
+  const callback=pending?.joined
   pending=null
   $('paper').inert=false
   if(ok&&callback)callback()
  }
- const send=data=>{exchange(data);return true}
  function error(text){
   if(view==='joining'){
    screen('inviteError','<h2>Couldn’t join room</h2>')
@@ -3046,9 +3045,8 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  function leave(){
   if(view==='waiting')clearInvite()
-  if(room)api({type:'leave',key,code:room}).catch(()=>{})
-  generation++;clearTimeout(poll);round=0;previous='';finished=false;key=crypto.randomUUID();own.clear()
-  complete(false);room=null;rigs.clear()
+  hangUp()
+  complete(false);rigs.clear()
   if(active){
    active=false
    if(dialog.open)dialog.close()
@@ -3086,7 +3084,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   nameField()
   button('Single player',()=>{view='solo';enter()},'gold')
   if(location.protocol==='file:'){
-   button('Multiplayer',()=>location.assign('https://stick-man.filda.workers.dev/'),'blue')
+   button('Multiplayer',()=>location.assign('https://stickman.kapy.bar/'),'blue')
    const note=document.createElement('p')
    note.textContent='Multiplayer opens the online game. Choose Multiplayer there to create or join a room.'
    panel.insertBefore(note,$('notice'))
@@ -3099,10 +3097,10 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  menu.onclick=home
  function multiplayer(){
   screen('multi','<h2>Multiplayer</h2><p>Create a room or enter your friend’s code.</p>')
-  button('Create room',()=>send({type:'create'}),'gold')
+  button('Create room',create,'gold')
   const form=document.createElement('form')
   form.innerHTML='<label>Room code<input name="code" maxlength="6" minlength="6" required placeholder="ABC234" autocomplete="off" autocapitalize="characters"></label><button class="blue">Join room</button>'
-  form.onsubmit=e=>{e.preventDefault();send({type:'join',code:form.elements.code.value.trim().toUpperCase()})}
+  form.onsubmit=e=>{e.preventDefault();join(form.elements.code.value.trim().toUpperCase())}
   panel.insertBefore(form,$('notice'))
   button('Back',home,'quiet')
  }
@@ -3115,8 +3113,9 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   if(url.hash.startsWith('#join='))url.hash=''
   if(url.href!==location.href)history.replaceState(null,'',url.href)
  }
+ const invited=()=>new URL(location.href).searchParams.get('join')??new URLSearchParams(location.hash.slice(1)).get('join')
  function joinInvite(){
-  const value=new URL(location.href).searchParams.get('join')??new URLSearchParams(location.hash.slice(1)).get('join')
+  const value=invited()
   if(value===null)return
   const code=value.trim().toUpperCase()
   if(!/^[A-Z0-9]{6}$/.test(code)){
@@ -3126,26 +3125,26 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    return
   }
   if(location.protocol==='file:'){
-   location.replace('https://stick-man.filda.workers.dev/?join='+code)
+   location.replace('https://stickman.kapy.bar/?join='+code)
    return
   }
   screen('joining','<h2>Joining room…</h2>')
   button('Back',()=>{clearInvite();home()},'quiet')
-  send({type:'join',code})
+  join(code)
  }
  function waiting(m){
   if(view==='joining'||view==='waiting')clearInvite()
-  room=m.code;side=m.side
   const joined=m.ready.length===2
   screen('waiting','<h2>'+(joined?'Two players joined':'Invite a friend')+'</h2><div id="roomCode">'+room+'</div><p id="instructions"></p>')
   nameField()
   $('instructions').textContent=joined?'Both start with a blank page. Draw during 30s prep and keep recruiting in battle. Your opponent sees soldier types. '+(window.recorder?.notice??'Your sketches stay on this device.'):'Send your friend a link to join, or share the room code.'
   if(joined){
-   const ready=button(m.ready[side]?'Waiting for friend…':'Ready',()=>send({type:'ready'}),'gold')
+   const ready=button(m.ready[side]?'Waiting for friend…':'Ready',askReady,'gold')
    ready.disabled=m.ready[side]
-   if(m.ready[1-side])error('Your friend is ready!')
+   if(m.away[1-side])error('Your friend is away. The battle starts once they are back and both of you are ready.')
+   else if(m.ready[1-side])error('Your friend is ready!')
   }else{
-   const link=new URL('./',user.invite||location.href)
+   const link=new URL('./',location.href)
    link.searchParams.set('join',room)
    // Sharing the waiting tab from a phone should send the same invite.
    if(link.origin===location.origin)history.replaceState(null,'',link.href)
@@ -3168,34 +3167,23 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  function begin(){
   if(dialog.open)dialog.close()
-  view='duel';active=true;lastCount=ordered=0;rigs.clear()
+  view='duel';active=true;lastCount=0;rigs.clear()
   enter();document.body.classList.add('duel')
   beginGame(new Battle([],null,'Duel'))
   const match=battle
   function render(){
    if(!active||match!==battle||battle.winner!==undefined)return
    if(!preparing&&!document.hidden)drawBattle()
-   renderFrame=requestAnimationFrame(render)
+   requestAnimationFrame(render)
   }
   render()
  }
- // The room's server runs the battle and takes orders for one side at a time, so
- // this page gives its own side the automatic orders. The reply shows whether an
- // order was taken. Ask again after a second at the earliest.
- function command(){
-  const {frame,mode,formation,formReady,units}=battle
-  if(battle.winner!==undefined||frame<=1800||frame<ordered)return
-  const wanted=autoFormation(units,0)
-  if(mode!=='charge')window.duel.order('charge')
-  else if(formation[0]!==wanted&&frame>=(formReady?.[0]??0))window.duel.form(wanted)
-  else return
-  ordered=frame+60
- }
- // Each player sees their own castle on the left. The host resolves all combat.
+ // Each player sees their own castle on the left. The room runs the battle, see
+ // server/src/room.js, and gives both armies their orders.
  function state(m){
   if(!active)return
   if(side){
-   m.hp.reverse();m.count.reverse();m.formation?.reverse();m.formReady?.reverse();m.hammerReady?.reverse()
+   m.hp.reverse();m.count.reverse();m.formation.reverse()
    if(m.winner!==undefined&&m.winner<2)m.winner=1-m.winner
    for(const u of m.units){
     u.side=1-u.side;u.x=16-u.x;u.home=16-u.home
@@ -3222,115 +3210,243 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    a.target=ids.get(a.target)
    a.seenAt=now
   }
-  Object.assign(battle,m,{mode:side?m.otherMode:m.mode})
-  window.recorder?.watch(battle,{seat:side,code:room,round,modes:side?[m.otherMode,m.mode]:[m.mode,m.otherMode]})
+  const mode=m.frame<1800?'hold':'charge'
+  Object.assign(battle,m,{mode,otherMode:mode})
+  window.recorder?.watch(battle,{seat:side,code:room,round,report:reports[round],proof:key})
   window.film?.watch(battle)
-  command()
   if(preparing&&m.count[0]!==lastCount){showTroops();lastCount=m.count[0]}
   hud()
   if(!preparing)drawBattle()
   if(m.winner!==undefined){
    complete(false)
-   finishBattle([['Rematch',()=>send({type:'ready'}),'gold'],['Main menu',home]])
+   finishBattle([['Rematch',askReady,'gold'],['Main menu',home]])
   }
  }
- // The room server answers only pages at addresses on its own list. The game's
- // newer address is not on it yet, so rooms open at the older one, which shows the
- // same game. Once the address is on the list, this is never reached.
- const roomServer='https://ink-siege.kapysfamily.chatgpt.site/game-api'
- async function openElsewhere({type,code}){
-  if(location.origin!=='https://stickman.kapy.bar'||type!=='create'&&type!=='join')return false
-  // Being offline looks the same to a page, except that this fails as well.
-  try{await fetch(roomServer,{mode:'no-cors'})}catch{return false}
-  location.assign('https://stick-man.filda.workers.dev/'+(type==='join'?'?join='+code:'#create'))
+ // ---- The connection to the room ----
+ // The Worker that serves the game also has the rooms. GitHub Pages cannot run them.
+ const rooms=(location.origin==='https://toktokfly.github.io'?'https://stickman.kapy.bar':location.origin)+'/v1/rooms'
+ // Close codes of the room. After any other end, this page connects again.
+ const roomClosed=4000,roomReplaced=4001
+ // What this tab needs to come back to its seat after a reload. key proves whose
+ // seat it is, and reports holds the recorder's report for each round.
+ const seatKey='ink-siege-seat-v1'
+ // plain: this network seems to let no WebSocket through, see plainSocket().
+ let plain=false,open=false,blocked=0
+ let key,reports={},round=0,number=0,socket=null,generation=0,tries=0,met=false,heard=0,asked=0,retry,previous='',finished=false,wantsReady=false,askedAgain=false,farewell=''
+ const own=new Map()
+ function remember(){
+  try{room?sessionStorage.setItem(seatKey,JSON.stringify({room,key,reports})):sessionStorage.removeItem(seatKey)}catch{}
+ }
+ function hangUp(){
+  // A room that is still being created is not wanted any more.
+  generation++
+  if(!room)return
+  send({type:'leave'})
+  const old=socket
+  socket=null;old?.close()
+  clearTimeout(retry)
+  room=null;round=number=0;previous='';finished=wantsReady=met=askedAgain=false;own.clear();link('')
+  remember()
+ }
+ function comeBack(){
+  let seat
+  try{seat=JSON.parse(sessionStorage.getItem(seatKey))}catch{}
+  // The host's own link names the same room. Any other one is a new invite.
+  if(!seat?.room||(invited()??seat.room)!==seat.room)return false
+  screen('returning','<h2>Back to your room…</h2>')
+  button('Back',()=>{clearInvite();home()},'quiet')
+  enterRoom(seat.room,seat.key,seat.reports)
   return true
  }
- let key=crypto.randomUUID(),seq=0,round=0,poll,previous='',finished=false,serial=Promise.resolve(),generation=0
- const own=new Map()
- async function api(data){
-  const response=await fetch(roomServer,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
-  const result=await response.json()
-  if(result.message)throw Error(result.message)
-  return result
- }
- function exchange(m){
-  const g=generation
-  clearTimeout(poll)
-  serial=serial.then(async()=>{
+ async function create(){
+  const g=++generation,mine=crypto.randomUUID()
+  error('Creating a room…')
+  try{
+   const response=await fetch(rooms,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:mine})})
    if(g!==generation)return
-   const data={...m,key,code:m.code||room,round,seq:++seq}
-   const local=data.lines
-   delete data.lines
-   try{
-    let r
-    for(let i=0;i<4;i++){
-     r=await api(data)
-     if(!r.busy)break
-    }
-    if(g!==generation)return
-    if(r.busy)throw Error('Room busy. Try again.')
-    if(r.left){room=null;home();error('Room closed. Create another to play again.');return}
-    side=r.side;room=r.code
-    if(!r.game){
-     const tag=r.ready.join()
-     if(previous!==tag){waiting(r);previous=tag}
-    }else{
-     if(round!==r.round){
-      round=r.round;own.clear();finished=false;begin()
-     }
-     if(local){
-      const id=side+'-'+data.seq
-      rigs.set(id,(window.sketchBook?.classify(local)??read(local)).rig);own.set(id,m.color);complete(true)
-     }
-     const b=r.game
-     for(const u of b.units)if(own.has(u.id))u.color=own.get(u.id)
-     const tag=r.ready.join()
-     if(!finished){
-      state(b)
-      if(b.winner!==undefined){finished=true}
-     }
-     if(finished&&tag!==previous){
-      if(r.ready[side])modal('<h2>Rematch requested</h2><p>Waiting for your friend…</p>',[['Main menu',home]],true)
-      else if(r.ready[1-side]&&dialog.open)$('dialogBody').querySelector('p').textContent='Your friend wants a rematch!'
-     }
-     previous=tag
-    }
-   }catch(e){
-    if(g!==generation)return
-    if(local)complete(false)
-    if(e instanceof TypeError&&await openElsewhere(data))return
-    if(g!==generation)return
-    error(e.message)
-   }finally{
-    if(g===generation&&room){
-     clearTimeout(poll)
-     poll=setTimeout(()=>exchange({type:'poll'}),active&&!finished?180:900)
-    }
-   }
-  })
+   if(response.status===429)return error('Too many tries. Wait a minute and try again.')
+   if(!response.ok)throw Error(response.status)
+   enterRoom((await response.json()).code,mine)
+  }catch{if(g===generation)error('Multiplayer can’t be reached now. Check your connection and try again.')}
  }
- window.addEventListener('pagehide',e=>{
-  if(room&&!e.persisted)fetch(roomServer,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'leave',key,code:room})}).catch(()=>{})
+ function join(code){
+  // Pressed twice.
+  if(room===code)return
+  hangUp()
+  enterRoom(code,crypto.randomUUID())
+ }
+ function enterRoom(code,mine,known={}){
+  room=code;key=mine;reports=known;tries=0
+  connect()
+ }
+ function connect(){
+  clearTimeout(retry)
+  const ws=plain?plainSocket():new WebSocket(rooms.replace(/^http/,'ws')+'/'+room+'?key='+key)
+  let fresh=true,opened=false
+  socket=ws;heard=asked=Date.now()
+  ws.onmessage=({data})=>{
+   if(socket!==ws)return
+   opened=true;open||=!plain
+   heard=Date.now()
+   if(data==='pong')return
+   const m=JSON.parse(data)
+   if(m.closed)return over(m.closed)
+   // Too many visits from this address. A player with a seat tries again later.
+   if(m.busy)return met||view==='returning'?lost(10000):over(m.busy)
+   if(m.refused){if(pending?.message.number===m.number){complete(false);error(m.refused)}return}
+   if(fresh&&!met)remember()
+   tries=0;met=true
+   receive(m)
+   // The room may have missed what was sent just before the line broke.
+   if(fresh&&socket===ws){
+    if(pending)send(pending.message)
+    if(wantsReady)askReady()
+   }
+   fresh=false
+  }
+  ws.onclose=e=>{
+   if(socket!==ws)return
+   if(e.code===roomReplaced)return over('This room went on in another tab.')
+   if(e.code===roomClosed)return over('This room is closed. Create another to play again.')
+   if(!open&&!opened&&++blocked%2===0)plain=!plain
+   lost()
+  }
+ }
+ // Some networks, at schools for example, let no WebSocket through. This looks like
+ // one to the rest of the page, but asks the room over and over instead.
+ function plainSocket(){
+  let waiting=[],joins=true,busy=false,timer
+  const post=(messages,more)=>fetch(rooms+'/'+room,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,joins,messages}),...more})
+  const s={
+   readyState:0,
+   // Every visit is a sign of life already.
+   send(text){if(text!=='ping'){waiting.push(JSON.parse(text));ask()}},
+   close(){
+    if(s.readyState===3)return
+    s.readyState=3;clearTimeout(timer)
+    if(waiting.length)post(waiting,{keepalive:true}).catch(()=>{})
+   }
+  }
+  async function ask(){
+   if(busy||s.readyState===3)return
+   clearTimeout(timer);busy=true
+   const messages=waiting
+   waiting=[]
+   try{
+    const response=await post(messages,{signal:AbortSignal.timeout(8000)})
+    if(!response.ok)throw Error(response.status)
+    const answers=await response.json()
+    if(s.readyState===3)return
+    joins=false;s.readyState=1
+    for(const m of answers)s.onmessage({data:JSON.stringify(m)})
+   }catch(error){
+    if(s.readyState!==3){s.readyState=3;s.onclose({code:1006})}
+    return
+   }finally{busy=false}
+   timer=setTimeout(ask,waiting.length?0:active&&!finished?200:1000)
+  }
+  timer=setTimeout(ask)
+  return s
+ }
+ function lost(wait=0){
+  const old=socket
+  socket=null;old?.close()
+  if(!met&&++tries>(view==='returning'?12:3))return over('Multiplayer can’t be reached now. Check your connection and try again.')
+  if(met){tries++;link('Connection lost. Reconnecting…')}
+  retry=setTimeout(connect,Math.max(wait,Math.min(4000,250*2**tries))*(.75+Math.random()/2))
+ }
+ // The room is gone, or this player is not in it.
+ function over(text){
+  if(view==='joining'||view==='multi'){hangUp();error(text);return}
+  if(finished&&!askedAgain&&!wantsReady){
+   // Leave the result on the screen. Rematch then says why there is none.
+   hangUp();farewell=text
+   const line=$('dialogBody').querySelector('p')
+   if(dialog.open&&line)line.textContent=text
+   return
+  }
+  if(view==='returning')clearInvite()
+  home();error(text)
+ }
+ function send(m){
+  if(socket?.readyState===1)socket.send(JSON.stringify(m))
+ }
+ function askReady(){
+  if(!room){const text=farewell;home();error(text);return}
+  wantsReady=true
+  send({type:'ready',round})
+ }
+ // A phone that slept or changed networks does not notice a dead connection by itself.
+ setInterval(()=>{
+  if(!socket)return
+  const now=Date.now(),fighting=active&&!finished
+  if(!document.hidden&&now-heard>(fighting?6000:26000))return lost()
+  if(now-asked>(fighting?3000:20000))ping()
+ },1000)
+ function ping(){
+  asked=Date.now()
+  if(socket.readyState===1)socket.send('ping')
+ }
+ window.addEventListener('online',()=>{if(room&&!socket)connect()})
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||!room)return
+  if(!socket)return connect()
+  // Three seconds for an answer.
+  heard=Math.max(heard,Date.now()-(active&&!finished?3000:23000));ping()
  })
+ // A line above everything that does not hide the drawing or the battle.
+ const linkNote=document.createElement('div')
+ linkNote.id='linkNote';linkNote.setAttribute('role','status');linkNote.hidden=true
+ document.body.append(linkNote)
+ function link(text){
+  if(linkNote.textContent!==text)linkNote.textContent=text
+  linkNote.hidden=!text
+ }
+ function receive(m){
+  side=m.side
+  const b=m.game,friend=1-side
+  link(m.away[friend]&&m.round?'Your friend lost the connection. Waiting for them…':'')
+  if(!b){
+   wantsReady&&=!m.ready[side]
+   const tag=JSON.stringify([m.ready,m.away])
+   if(previous!==tag){previous=tag;waiting(m)}
+   return
+  }
+  if(round!==m.round){
+   round=m.round;number=0;own.clear();finished=wantsReady=false;previous=''
+   reports[round]??=crypto.randomUUID();remember()
+   begin()
+  }
+  wantsReady&&=!m.ready[side]
+  askedAgain=finished&&m.ready[side]
+  number=Math.max(number,m.taken)
+  if(pending&&m.taken>=pending.message.number){
+   const id=side+'-'+pending.message.number
+   rigs.set(id,(window.sketchBook?.classify(pending.lines)??read(pending.lines)).rig);own.set(id,pending.color);complete(true)
+  }
+  for(const u of b.units)if(own.has(u.id))u.color=own.get(u.id)
+  if(!finished){
+   finished=b.winner!==undefined
+   state(b)
+  }
+  const tag=m.ready.join()
+  if(finished&&tag!==previous&&tag.includes('true')){
+   if(m.ready[side])modal('<h2>Rematch requested</h2><p>Waiting for your friend…</p>',[['Main menu',home]],true)
+   else if(dialog.open)$('dialogBody').querySelector('p').textContent='Your friend wants a rematch!'
+  }
+  previous=tag
+ }
  window.duel={
   get active(){return active},
-  form:value=>send({type:'formation',value}),
-  order:value=>send({type:'order',value}),
   recruit(kind,lines,color,joined){
-   const packed=lines.filter(l=>l.length>1).map(l=>l.map(p=>p.map(Math.round)))
-   if(packed.flat().length>900||packed.length>64){error('Try a simpler drawing.');return false}
-   if(send({type:'recruit',kind,lines:packed,color})){
-    pending=joined
-    $('paper').inert=true
-   }
+   pending={joined,lines,color,message:{type:'recruit',round,number:++number,kind}}
+   $('paper').inert=true
+   send(pending.message)
   },
   help:()=>instructions('Basics',home)
  }
  home()
- if(location.hash==='#create'){
-  history.replaceState(null,'',location.pathname+location.search)
-  multiplayer();send({type:'create'})
- }else joinInvite()
+ if(!comeBack())joinInvite()
 })()
 }</script></body></html>
 <!--Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com) Kalam-Regular.ttf: Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com) Kalam-Bold.ttf: Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)
