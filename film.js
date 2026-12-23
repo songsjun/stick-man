@@ -328,7 +328,7 @@
  .share .sites a{color:#174db1}
  .share .quiet{box-shadow:none;border-width:2px;min-height:38px;font-size:17px}
  .share small{display:block;margin-top:6px;font-size:12px;color:#516077}
- .share .how{font-size:14px;color:inherit}
+ .share .how{font-size:14px;color:inherit;margin:2px 0 8px;text-align:center}
  .share .how:empty{display:none}`
  document.head.append(style)
  function words(info){
@@ -356,8 +356,8 @@
   const root=document.createElement('div')
   root.className='share'
   // The first line of a dialog is where a friend's wish for a rematch appears.
-  root.innerHTML='<p></p><nav></nav><div class="stagePicture"></div><div class="actions"></div><small class="how" role="status"></small><div class="sites"></div><small></small>'
-  const [,nav,stage,actions,how,sites,note]=root.children
+  root.innerHTML='<p></p><nav></nav><div class="stagePicture"></div><div class="actions"></div><div class="sites"></div><small></small>'
+  const [,nav,stage,actions,sites,note]=root.children
   const match=battle
   const gone=()=>closed||!root.isConnected||battle!==match
   function leave(){
@@ -394,7 +394,7 @@
   async function show(){
    const turn=++serial,mine=()=>turn===serial&&!gone()
    failed=false
-   tabs();actions.replaceChildren(back());how.textContent=''
+   tabs();actions.replaceChildren(back())
    if(!made[kind]){
     const bar=document.createElement('progress')
     bar.setAttribute('aria-label',say('正在制作','Making it'))
@@ -422,6 +422,8 @@
    if(kind==='picture')view.alt=words(info)
    else Object.assign(view,{muted:true,loop:true,autoplay:true,playsInline:true,controls:true})
    stage.replaceChildren(view)
+   const how=document.createElement('small')
+   how.className='how';how.setAttribute('role','status')
    const still=kind==='picture',sheet=navigator.canShare?.({files:[file]})
    const download=()=>{
     const a=document.createElement('a')
@@ -431,26 +433,33 @@
    // Only the file: with a text or a title beside it, an iPhone leaves out Save Image and
    // some apps drop the picture. The picture itself shows the address. The buttons stay
    // usable, because iOS 15 never says that the sheet was closed after Save Image.
-   const share=()=>navigator.share({files:[file]}).catch(error=>{
-    if(error.name==='AbortError'||!root.isConnected)return
+   let tapped=-1e9
+   const share=()=>{
+    // A second tap while the sheet is still opening is refused by the browser. That is no failure.
+    if(performance.now()-tapped<1500)return
+    tapped=performance.now()
+    navigator.share({files:[file]}).catch(failure)
+   }
+   const failure=error=>{
+    if(error.name==='AbortError'||!how.isConnected)return
     how.textContent=!apple?say('没能打开分享，请先保存。','Sharing didn’t open. Save it instead.')
      :still?say('菜单没打开。长按上面的图片，也能存到相册。','The menu didn’t open. Touch and hold the picture to save it to Photos.')
      :say('菜单没打开，改存到“文件”。在那里点共享，再选“存储视频”。','The menu didn’t open, so it goes to Files. Tap Share there and choose Save Video.')
     if(apple&&!still)download()
-   })
+   }
    const pair=row()
    if(sheet)pair.append(act(say('发送到…','Share to…'),'gold',share))
    if(!apple)pair.append(act(say('保存','Save'),sheet?'':'gold',download))
    else if(sheet){
     pair.append(act(say('存到相册','Save to Photos'),'',share))
-    how.textContent=still?say('在弹出的菜单里选“存储图像”，或者长按上面的图片。','Choose Save Image in the menu, or touch and hold the picture.')
-     :say('在弹出的菜单里选“存储视频”。','Choose Save Video in the menu.')
+    how.textContent=still?say('点开后选“存储图像”，或长按图片。','Then choose Save Image, or touch and hold the picture.')
+     :say('点开后选“存储视频”。','Then choose Save Video.')
    }else{
     pair.append(act(say('存到“文件”','Save to Files'),'gold',download))
     how.textContent=still?say('想存到相册，请长按上面的图片。','To save it to Photos, touch and hold the picture.')
      :say('想存到相册：先存到“文件”，在那里点共享，再选“存储视频”。','For Photos: save it to Files, tap Share there and choose Save Video.')
    }
-   actions.replaceChildren(pair,row(copy(),back()))
+   actions.replaceChildren(pair,how,row(copy(),back()))
   }
   function row(...buttons){
    const div=document.createElement('div')
