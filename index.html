@@ -408,6 +408,29 @@ body.playing{--strip:91px}
  #formations button{min-height:31px}
  .playing #paper{padding:6px}
 }
+body:not(.playing) #types,body:not(.playing) #colors,.teaching #types,.teaching #colors{display:none}
+#teachInk,#teachPanel button,#teachPanel select{font:16px Show;min-height:32px;border-radius:9px;padding:4px 10px;box-shadow:1px 2px var(--ink)}
+#teachInk[aria-pressed=true]{background:#ffda54}
+#teachPanel{margin-top:8px}
+#teachPanel .row{gap:6px;margin:6px 0}
+#lesson{min-width:0;flex:1;border:2px solid var(--ink);background:white;color:var(--ink)}
+#inkCount{font:14px Text;color:#174db1}
+#teachPanel #lastInk,#teachPanel #exportInk{background:transparent;box-shadow:none;border:none;color:#174db1;font:14px Text;min-height:24px}
+.teaching #paper{border-color:#2867ec}
+.teaching #area{min-height:110px}
+@media(max-height:700px),(max-width:480px){
+ #teachInk,#teachPanel button,#teachPanel select{min-height:25px;font-size:13px;padding:3px 7px}
+ #inkCount{font-size:11px}
+ #teachPanel .row{margin:2px 0}
+ #teachPanel{margin-top:3px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ body.teaching:not(.playing) #paper{height:calc(100dvh - 62px);min-height:250px;padding:6px 10px}
+ body.teaching:not(.playing) #area{min-height:105px}
+ .teaching #inkCount{line-height:1.1}
+ .teaching #teachPanel{margin:0}
+ .teaching #actions{margin:1px 0}
+}
 #lounge,.lobby #studio,.lobby #menu,.playing #menu,.preparing #menu,.duel #opponent{display:none}
 #menu{min-height:38px;font-size:18px;padding:5px 10px;position:absolute;right:7%;top:10px}
 header{position:relative}
@@ -484,7 +507,7 @@ header{position:relative}
 <aside>
 <section id="book">
 <h2><i data-i="book"></i>Soldier guide</h2>
-<p>Choose a troop above the pad, or let the game recognize your drawing.</p>
+<p>Draw freely. Use Teach to correct a guess.</p>
 <div class="grid" id="guide"></div>
 </section>
 <section id="army">
@@ -1597,7 +1620,7 @@ function modal(html,actions,locked=false){
  if(!dialog.open)dialog.showModal()
 }
 $('close').onclick=()=>dialog.close()
-$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body, two arms and two legs. Rough lines are fine. For a Legionary or Hoplite, add a shield opposite a sword or spear. Choose Auto or a troop type. Pause for one second to add a soldier. All formations appear during combat.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers. Pause for a second after each sketch to deploy it automatically. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Your army charges automatically. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>The AI matches your starting army size and recruits one soldier each time you do. Easy repeats a lineup. Normal counters your troops. Hard also switches formations. Expert adapts its recruits and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
+$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body, two arms and two legs. Rough lines are fine. For a Legionary or Hoplite, add a shield opposite a sword or spear. Pause for one second to add a soldier. Teach saves examples without deploying them. All formations appear during combat.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers. Pause for a second after each sketch to deploy it automatically. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Your army charges automatically. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>The AI matches your starting army size and recruits one soldier each time you do. Easy repeats a lineup. Normal counters your troops. Hard also switches formations. Expert adapts its recruits and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
@@ -1610,6 +1633,7 @@ function stopAuto(){
 }
 function scheduleAuto(){
  stopAuto()
+ if(window.sketchBook?.teaching){window.sketchBook.guess();return}
  if(document.body.classList.contains('samples')||battle?.winner!==undefined||pointer!=null||penDown||!strokes.length)return
  const match=battle,sketch=strokes
  $('autoLabel').classList.add('sending')
@@ -1696,6 +1720,7 @@ function paint(){
  if(!pad.clientWidth)return
  const {w,h,scale}=coords()
  const c=surface(pad,w,h)
+ window.sketchBook?.refresh()
  $('ghost').hidden=!!strokes.length
  $('hint').hidden=!problem
  if(problem)$('hint').textContent=problem.error
@@ -1703,7 +1728,7 @@ function paint(){
  for(let [i,b] of [...$('colors').children].entries())b.setAttribute('aria-pressed',[ink,blue,red,'#2c9e67'][i]===color)
  if(!strokes.length){
   c.setLineDash([8,8]);c.globalAlpha=.42
-  puppet(c,models[Math.max(0,chosenType)],w*.47,h*.84,Math.min(w*.64,h*.7),'#7890ac')
+  puppet(c,models[battle&&!preparing?Math.max(0,chosenType):0],w*.47,h*.84,Math.min(w*.64,h*.7),'#7890ac')
  }
  c.translate(w/2,h/2);c.scale(scale,scale)
  for(const s of strokes)path(c,s,null,color,5)
@@ -1769,7 +1794,7 @@ function roster(){
 $('check').onclick=()=>submitSketch(false)
 function submitSketch(automatic){
  stopAuto()
- if(pointer!=null||$('paper').inert||battle?.winner!==undefined)return
+ if(window.sketchBook?.teaching||pointer!=null||$('paper').inert||battle?.winner!==undefined)return
  const result=window.sketchBook?.check(strokes)??read(strokes)
  if(result.error){
   // Never erase an unfinished drawing when its author pauses.
@@ -1777,7 +1802,7 @@ function submitSketch(automatic){
   if(!window.sketchBook){strokes=[];pencil=null;penDown=false}
   problem=result;paint();beep(190);return
  }
- const rig=result.rig,kind=chosenType<0?result.kind:chosenType
+ const rig=result.rig,kind=!battle||preparing||chosenType<0?result.kind:chosenType
  function recruit(kind){
   function joined(){
    $('event').textContent=stats[kind].name+' joined! Draw another.'
@@ -1797,7 +1822,7 @@ function submitSketch(automatic){
   problem={error:'Army full · Start to deploy this sketch.'}
   paint();return
  }
- if(window.sketchBook)window.sketchBook.teach(strokes,kind)
+
  team[editing>=0?editing:team.length]={kind,rig,strokes,color}
  pencil=null;penDown=false
  beep(740);reset()
@@ -1826,7 +1851,10 @@ function endPrep(){
  $('prepBar').hidden=$('reserves').hidden=true
 }
 function restoreDraft(){
+ window.sketchBook?.exit()
  stopAuto()
+ chosenType=-1
+ typeButtons.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===0))
  $('help').disabled=false
  $('arena').inert=$('studio').inert=false
  if(!draft)return
@@ -1887,6 +1915,7 @@ function beginGame(game){
  if(!window.duel?.active)requestAnimationFrame(tick)
 }
 $('start').onclick=()=>{
+ window.sketchBook?.exit()
  if(strokes.length&&editing>=0)submitSketch(true)
  const extra=editing<0?strokes:[]
  const extraColor=color
@@ -2069,6 +2098,7 @@ function drawBattle(){
  }
 }
 function finishBattle(actions){
+ window.sketchBook?.exit()
  stopAuto()
  const match=battle
  if(match.ending)return
@@ -2091,7 +2121,7 @@ function finishBattle(actions){
 }
 function tick(now){
  if(!battle)return
- if(!dialog.open&&!document.hidden)carry+=Math.min(250,now-previous)*.06
+ if(!dialog.open&&!document.hidden&&!window.sketchBook?.teaching)carry+=Math.min(250,now-previous)*.06
  previous=now
  while(carry>=1){battle.step();carry--;if(battle.frame===1800)beep(900)}
  hud();if(!preparing)drawBattle()
@@ -2201,7 +2231,7 @@ const strokeMatch=(()=>{
 if(typeof module!=='undefined')module.exports=strokeMatch
 </script><script>// Personal examples stay in the local game, outside public matches.
 ;(()=>{
- if(location.protocol!=='file:'||new URLSearchParams(location.search).has('samples'))return
+ if(new URLSearchParams(location.search).has('samples'))return
  const key='ink-siege-personal-v1'
  let entries=[],stored=true
  try{entries=JSON.parse(localStorage.getItem(key)||'[]')}catch{stored=false}
@@ -2209,24 +2239,32 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  let regular=[]
  try{regular=JSON.parse(localStorage.getItem(batchKey)||'[]')}catch{stored=false}
  const bar=document.createElement('div')
- bar.style.cssText='display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:12px;margin-top:5px'
- bar.innerHTML='<button id="teachInk">Teach</button><span role="status" id="inkCount"></span><button id="exportInk">Export</button>'
- for(const button of bar.querySelectorAll('button'))button.style.cssText='font:inherit;font-weight:bold;padding:3px 9px;min-height:26px;box-shadow:1px 2px'
+ bar.id='teachPanel'
+ bar.hidden=true
+ bar.innerHTML='<div id="inkCount" role="status"></div><div class="row"><select id="lesson" aria-label="Correct troop type"></select><button class="blue" id="saveLesson">Save example</button></div><div class="row"><button id="lastInk">Last sketch</button><button id="exportInk">Export</button></div>'
+ const toggle=document.createElement('button')
+ toggle.id='teachInk'
+ toggle.textContent='Teach'
+ toggle.setAttribute('aria-pressed','false')
+ $('actions').prepend(toggle)
  $('paper').append(bar)
- function status(){
-  $('inkCount').textContent=(entries.length+regular.length)+(stored?' local':' in memory · export now')+' · '+(regular.length+entries.filter(e=>e.kind!=null).length)+' taught'
+ stats.forEach((s,k)=>$('lesson').add(new Option(s.name,k)))
+ $('lesson').add(new Option('Not a soldier',-1))
+ let teaching=false,last=null,held=null
+ const hasInk=raw=>raw?.some(s=>s.length>1)
+ function status(message=''){
+  const count=entries.filter(e=>e.kind!=null).length+regular.length
+  $('inkCount').textContent=(message||count+' examples')+(stored?' · Saved in this browser':' · Memory only, export before closing')
+  $('exportInk').disabled=!count
+  $('lastInk').disabled=!last
  }
- function record(raw,action,kind,result){
-  if(!raw.some(s=>s.length>1))return
-  let e=entries.at(-1)
-  if(!e||JSON.stringify(e.strokes)!==JSON.stringify(raw)||action==='check'){
-   e={time:new Date().toISOString(),strokes:structuredClone(raw),color,action}
-   entries.push(e)
-  }
-  if(kind!=null)e.kind=kind
-  if(result)e.original=result.error??stats[result.kind].name
+ function record(raw,kind){
+  const example={time:new Date().toISOString(),strokes:structuredClone(raw),color,action:'teach',kind}
+  const original=read(raw)
+  example.original=original.error??stats[original.kind].name
+  entries.push(example)
   try{localStorage.setItem(key,JSON.stringify(entries));stored=true}catch{stored=false}
-  status()
+  status((stats[kind]?.name??'Not a soldier')+' saved')
  }
  // Compare ink in both directions. Requiring overlap in each vertical
  // third prevents a matching head from hiding missing arms or legs.
@@ -2247,7 +2285,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  function match(raw){
   const path=strokeMatch.describe(raw)
-  const examples=entries.concat(regular)
+  const examples=regular.concat(entries)
   let best={score:Infinity}
   for(let i=examples.length-1;i>=0;i--){
    const e=examples[i]
@@ -2270,13 +2308,17 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   return {}
  }
  function check(raw){
+  if(hasInk(raw))last=structuredClone(raw)
+  return classify(raw)
+ }
+ function classify(raw){
   const result=read(raw)
-  record(raw,'check',null,result)
-  if(!raw.length||window.duel?.active)return result
+  if(!hasInk(raw))return result
   const lines=drawingLines(raw)
   if(!lines.length)return result
   const {kind,score}=match(raw)
   if(kind==null)return result
+  if(kind===-1)return score<=.035?{error:'Marked invalid · Teach to correct'}:result
   // Only very close paths may change an already recognized troop.
   if(!result.error)return result.uncertain||score<.025?{...result,kind}:result
   const rig=fitDrawing(raw).rig
@@ -2285,19 +2327,58 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   const left=Math.min(...points.map(p=>p[0]))
   return {kind,rig:{lines,height:Math.max(w,h),bottom,center:left+w/2}}
  }
- function teach(raw,k){record(raw,'teach',k)}
- window.sketchBook={check,teach}
- $('teachInk').onclick=()=>{
-  if(!strokes.some(s=>s.length>1)){problem={error:'Draw a soldier first.'};paint();return}
-  modal('<h2>Teach this drawing</h2><p>Choose its type. Similar sketches can pass even if the game misses a limb. Saved in this browser only.</p>',
-   stats.map(({name},k)=>[name,()=>{teach(strokes,k);problem=null;paint();beep(660)},'blue']))
+ function guess(){
+  if(!teaching)return
+  if(!hasInk(strokes)){status();return}
+  const result=classify(strokes)
+  $('inkCount').textContent='Guess · '+(result.error?'Not a soldier':stats[result.kind].name)+' · Choose the correct label'
  }
- $('clear').addEventListener('click',()=>record(strokes,'clear'),true)
- window.addEventListener('pagehide',()=>record(strokes,'unfinished'))
+ function refresh(){
+  if(teaching)$('saveLesson').disabled=!hasInk(strokes)||pointer!=null||penDown
+ }
+ function exit(){
+  if(!teaching)return
+  stopAuto()
+  teaching=false
+  bar.hidden=true
+  document.body.classList.remove('teaching')
+  toggle.textContent='Teach'
+  toggle.setAttribute('aria-pressed','false')
+  $('autoLabel').textContent='Auto · 1s'
+  strokes=held.strokes;problem=held.problem;held=null
+  pointer=null;pencil=null;penDown=false
+  paint()
+ }
+ window.sketchBook={check,exit,refresh,guess,classify,get teaching(){return teaching}}
+ toggle.onclick=()=>{
+  if(teaching){exit();return}
+  if(pointer!=null)return
+  stopAuto()
+  held={strokes,problem}
+  strokes=structuredClone(strokes)
+  problem=null;pencil=null;penDown=false
+  teaching=true
+  document.body.classList.add('teaching')
+  toggle.textContent='Done'
+  toggle.setAttribute('aria-pressed','true')
+  $('autoLabel').textContent='Auto off'
+  bar.hidden=false
+  guess();paint();$('paper').scrollIntoView({block:'center'})
+ }
+ $('lastInk').onclick=()=>{
+  strokes=structuredClone(last);problem=null;guess()
+  paint()
+ }
+ $('saveLesson').onclick=()=>{
+  if(!teaching||!hasInk(strokes)||pointer!=null||penDown)return
+  record(strokes,Number($('lesson').value))
+  if(JSON.stringify(held.strokes)===JSON.stringify(strokes))held={strokes:[],problem:null}
+  strokes=[];problem=null;pencil=null;penDown=false
+  paint();beep(660)
+ }
  $('exportInk').onclick=()=>{
-  record(strokes,'draft')
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,classes:stats.map(s=>s.name),entries:entries.concat(regular)})],{type:'application/json'}))
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({version:2,classes:stats.map(s=>s.name),invalidKind:-1,entries:entries.filter(e=>e.kind!=null).concat(regular)})],{type:'application/json'}))
   a.download='my-ink-siege-drawings.json'
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
  }
@@ -2311,6 +2392,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   intro.innerHTML='<div><h2>Regular Stickmen</h2>Draw one without weapons. Each save counts as valid.</div><a href="#play">Play game</a>'
   $('paper').before(intro)
   $('teachInk').hidden=true
+  $('sampleIntro').append($('exportInk'))
   const play=()=>{location.hash='play';location.reload()}
   intro.querySelector('a').onclick=e=>{e.preventDefault();play()}
   function update(){
@@ -2622,7 +2704,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
      }
      if(local){
       const id=side+'-'+data.seq
-      rigs.set(id,read(local).rig);own.set(id,m.color);complete(true)
+      rigs.set(id,(window.sketchBook?.classify(local)??read(local)).rig);own.set(id,m.color);complete(true)
      }
      const b=r.game
      for(const u of b.units)if(own.has(u.id))u.color=own.get(u.id)
