@@ -3238,7 +3238,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  // seat it is, and reports holds the recorder's report for each round.
  const seatKey='ink-siege-seat-v1'
  // plain: this network seems to let no WebSocket through, see plainSocket().
- let plain=false,open=false,blocked=0
+ let plain=false,blocked=0
  let key,reports={},round=0,number=0,socket=null,generation=0,tries=0,met=false,heard=0,asked=0,retry,previous='',finished=false,wantsReady=false,askedAgain=false,farewell=''
  const own=new Map()
  function remember(){
@@ -3289,11 +3289,10 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  function connect(){
   clearTimeout(retry)
   const ws=plain?plainSocket():new WebSocket(rooms.replace(/^http/,'ws')+'/'+room+'?key='+key)
-  let fresh=true,opened=false
+  let fresh=true
   socket=ws;heard=asked=Date.now()
   ws.onmessage=({data})=>{
    if(socket!==ws)return
-   opened=true;open||=!plain
    heard=Date.now()
    if(data==='pong')return
    const m=JSON.parse(data)
@@ -3315,7 +3314,8 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    if(socket!==ws)return
    if(e.code===roomReplaced)return over('This room went on in another tab.')
    if(e.code===roomClosed)return over('This room is closed. Create another to play again.')
-   if(!open&&!opened&&++blocked%2===0)plain=!plain
+   // Try the other way as long as neither has worked. One that did only lost its line.
+   if(!met&&++blocked%2===0)plain=!plain
    lost()
   }
  }
