@@ -446,13 +446,58 @@ function dense(s){
  }
  return a
 }
-// Look for a rough head with ink below it. Scan from either end so a
-// single stroke can continue straight from the head into the body.
-function looksLikeSoldier(lines){
+// Sample at the same spacing for a mouse, a finger or a stylus.
+function drawingLines(raw){
+ return raw.filter(s=>s.length>1&&lineInfo(s).size>2).map(dense)
+}
+function looksLikeSoldier(raw){
+ return checkFigure(drawingLines(raw))===null
+}
+function checkFigure(lines){
  const points=lines.flat()
  const {h,bottom}=lineInfo(points)
- if(h<12)return false
+ const missingHead='Draw a round head and a body below it.'
+ if(h<12)return missingHead
+ let hint=missingHead
+ // A limb makes the drawing wider at some point below the head.
+ // Compare nearby heights so a sloping torso alone won't count.
+ function hasBody(cx,neck,headSize){
+  const length=bottom-neck
+  const reach=Math.max(headSize*.75,length*.36)
+  const spread=Math.max(4,Math.min(headSize*.4,length*.18),length*.09)
+  const rows=new Map()
+  let torso=false,limb=false
+  let hip
+  for(const stroke of lines){
+   let start,end
+   for(const [x,y] of stroke){
+    const dy=y-neck
+    if(dy<0||Math.abs(x-cx)>reach+dy*.8)continue
+    if(!start||y<start[1])start=[x,y]
+    if(!end||y>end[1])end=[x,y]
+    if(dy<Math.max(2,headSize*.12))continue
+    const row=Math.floor(dy/2)
+    for(let j=row-1;j<=row+1;j++){
+     const other=rows.get(j)
+     if(other&&Math.max(x-other.min,other.max-x)>=spread)limb=true
+    }
+    const band=rows.get(row)||{min:x,max:x}
+    band.min=Math.min(band.min,x);band.max=Math.max(band.max,x)
+    rows.set(row,band)
+   }
+   if(start&&start[1]-neck<=length*.35&&end[1]-start[1]>=length*.22){
+    torso=true
+    if(!hip||end[1]>hip[1])hip=end
+   }
+  }
+  // A single leg can start at the hip without overlapping the torso.
+  if(hip&&!limb)limb=lines.some(s=>s.some(p=>dist(p,hip)<length*.18)&&
+   s.some(([x,y])=>y>hip[1]+length*.12&&Math.abs(x-hip[0])>=spread))
+  if(torso&&!limb)hint='Add an arm or a leg to your soldier.'
+  return torso&&limb
+ }
  const minHead=Math.max(4,h*.07)
+ // Scan from both ends to allow a continuous head and body stroke.
  function startsWithHead(line){
   const start=line[0]
   let [left,top]=start,right=left,low=top
@@ -470,11 +515,12 @@ function looksLikeSoldier(lines){
    const far=cap.reduce((a,b)=>dist(start,a)>dist(start,b)?a:b)
    const dx=far[0]-start[0],dy=far[1]-start[1]
    const threshold=Math.hypot(dx,dy)*Math.max(2,Math.max(w,height)*.15)
-   return cap.some(([x,y])=>Math.abs(dx*(y-start[1])-dy*(x-start[0]))>threshold)
+   if(!cap.some(([x,y])=>Math.abs(dx*(y-start[1])-dy*(x-start[0]))>threshold))return false
+   return hasBody((left+right)/2,low,Math.max(w,height))
   }
   return false
  }
- return lines.some(s=>startsWithHead(s)||startsWithHead(s.slice().reverse()))
+ return lines.some(s=>startsWithHead(s)||startsWithHead(s.slice().reverse()))?null:hint
 }
 // If no skeleton fits, keep the complete sketch and let the player pick a class.
 function freeform(lines){
@@ -484,10 +530,11 @@ function freeform(lines){
  return {choose:true,rig:{lines,height:Math.max(w,h),center:(Math.min(...xs)+Math.max(...xs))/2,bottom}}
 }
 function read(raw){
- const lines=raw.filter(s=>s.length>1&&lineInfo(s).size>2).map(dense)
+ const lines=drawingLines(raw)
  const loops=lines.filter(s=>{const b=lineInfo(s);return dist(s[0],s.at(-1))<b.size*.68&&b.w>b.h*.27&&b.h>b.w*.27})
  if(!lines.length)return {error:'Draw a soldier first.'}
- if(!looksLikeSoldier(lines))return {error:'Draw a round head and a body below it.'}
+ const error=checkFigure(lines)
+ if(error)return {error}
  // Pair the head with a downward torso starting near its lower edge.
  let pair,score=Infinity
  for(const head of loops){
@@ -1023,7 +1070,7 @@ function modal(html,actions,locked=false){
  if(!dialog.open)dialog.showModal()
 }
 $('close').onclick=()=>dialog.close()
-$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw your soldier any way you like. The equipment tells us the class. Legs are optional. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. Line restores normal stats. Wall protects troops, Wedge boosts attacks, and Column moves faster. Difficulty changes how fast the enemy draws. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
+$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body and at least one arm or leg. Rough lines are fine. Equipment tells us the class. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. Line restores normal stats. Wall protects troops, Wedge boosts attacks, and Column moves faster. Difficulty changes how fast the enemy draws. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
