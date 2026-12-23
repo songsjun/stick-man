@@ -375,6 +375,39 @@ body.playing{--strip:60px;--stage:calc(100dvh - 94px - var(--strip))}
 
 #check.sending{background-image:linear-gradient(#143997,#143997);background-repeat:no-repeat;animation:inkDeploy 1s linear forwards}
 @keyframes inkDeploy{from{background-size:0% 100%}to{background-size:100% 100%}}
+body:not(.samples) #check,.samples #autoLabel,.samples #types{display:none}
+#types{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:6px 0}
+#types button{font:14px Show;padding:3px 0;min-height:28px;border-radius:8px;border-width:2px;box-shadow:0 1px var(--ink)}
+#types button[aria-pressed=true]{background:#205adb;color:white}
+#autoLabel{font:15px Show;color:#164cb8;border-radius:8px;padding:4px 7px}
+#autoLabel.sending{background-image:linear-gradient(#ffda54,#ffda54);background-repeat:no-repeat;animation:inkDeploy 1s linear forwards}
+body.playing{--strip:91px}
+#formations{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;top:calc(var(--stage) + 4px)}
+#formations button{flex-direction:column;font-size:clamp(12px,1.35vw,17px);min-height:37px;gap:0;padding:1px 0;border-width:2px;border-radius:9px;line-height:1.05}
+#formations button.locked{background:#dde8f1;color:#4d5d72}
+#formations button small{font:11px Text;line-height:1}
+#formations button:nth-child(4){grid-column:span 2}
+@media(max-width:1000px){#types button{font-size:12px}#formations button{font-size:12px}}
+@media(max-width:500px),(max-width:740px) and (orientation:landscape){
+ #formations{gap:3px}
+ #formations button{font-size:10px;white-space:normal;line-height:1}
+ #formations button small{font-size:9px}
+ #types button{font-size:11px;min-height:22px}
+}
+@media(max-height:700px){
+ #types button{font-size:11px;min-height:20px;padding:0}
+ #types{margin:3px 0}
+ .playing #actions{margin:4px 0 0}
+}
+@media(max-height:560px) and (orientation:landscape){
+ body.playing{--strip:67px}
+ #formations button{min-height:27px}
+}
+@media(max-height:690px) and (orientation:portrait){
+ body.playing{--stage:calc(38dvh - 24px);--strip:75px}
+ #formations button{min-height:31px}
+ .playing #paper{padding:6px}
+}
 #lounge,.lobby #studio,.lobby #menu,.playing #menu,.preparing #menu,.duel #opponent{display:none}
 #menu{min-height:38px;font-size:18px;padding:5px 10px;position:absolute;right:7%;top:10px}
 header{position:relative}
@@ -438,6 +471,7 @@ header{position:relative}
 <section id="paper">
 <div class="row"><h2><i data-i="pen"></i><span>Draw your soldier</span></h2>
 <div class="row tools"><button aria-label="Undo" id="undo" class="icon"></button><button aria-label="Clear drawing" class="icon" id="clear"></button></div></div>
+<div id="types" aria-label="Troop type"></div>
 <div id="area">
 <canvas id="pad" tabindex="0" aria-label="Draw a soldier. Arrow keys move the pencil. Space toggles drawing."></canvas>
 <div id="ghost">Draw here!<svg viewBox="0 0 70 55"><path d="M64 5Q80 43 7 40m12-10L6 40l12 10"/></svg></div>
@@ -445,12 +479,12 @@ header{position:relative}
 <div id="hint" role="status" hidden></div>
 </div>
 <div id="actions" class="row"><div id="colors" class="row" aria-label="Ink color"></div>
-<button id="check" class="blue"><i data-i="check"></i><span id="checkLabel">Check drawing</span></button></div>
+<span id="autoLabel" role="status">Auto · 1s</span><button id="check" class="blue"><i data-i="check"></i><span id="checkLabel">Check drawing</span></button></div>
 </section>
 <aside>
 <section id="book">
 <h2><i data-i="book"></i>Soldier guide</h2>
-<p>Tap a soldier to see how to draw it.</p>
+<p>Choose a troop above the pad, or let the game recognize your drawing.</p>
 <div class="grid" id="guide"></div>
 </section>
 <section id="army">
@@ -813,9 +847,26 @@ function fitDrawing(raw){
 
 // The network recognizes four troop types plus a rejection class. For a
 // long spear, check the underlying figure without its shaft and tip.
+// Preserve unconventional sketches as drawn, including incomplete limbs,
+// open heads and single continuous paths. Ignore dots and straight slashes.
+function looseSketch(raw,error){
+ const lines=drawingLines(raw)
+ if(!lines.length)return error
+ const points=lines.flat(),{w,h,size}=lineInfo(points)
+ if(size<12||Math.min(w,h)<size*.08)return error
+ let travel=0
+ for(const s of lines)for(let j=1;j<s.length;j++)travel+=dist(s[j-1],s[j])
+ if(travel>size*12||travel<size*1.12)return error
+ const marks=lines.filter(s=>lineInfo(s).size>=size*.09)
+ if(marks.length===1&&(lineInfo(marks[0]).loop||travel<size*1.6))return error
+ if(marks.length===2&&marks.every(s=>lineInfo(s).loop))return error
+ const a=points[0],b=points.reduce((best,q)=>dist(a,q)>dist(a,best)?q:best)
+ if(!points.some(q=>Math.abs((b[0]-a[0])*(q[1]-a[1])-(b[1]-a[1])*(q[0]-a[0]))>size*dist(a,b)*.08))return error
+ return {kind:0,uncertain:true,...freeform(lines,true)}
+}
 function read(raw){
  const fit=fitDrawing(raw)
- if(fit.error)return fit
+ if(fit.error)return looseSketch(raw,fit)
  const {rig,spear}=fit
  // Recognize paired equipment before the single-weapon classifier.
  if(rig.gear?.length>=2&&rig.arms.length>=2){
@@ -882,13 +933,13 @@ const formations=[
  {name:'Wall',description:'Use this to defend your castle or survive arrows. Soldiers take less damage but move more slowly.',attack:1,taken:.7,speed:.75,tip:'−30% damage taken · −25% speed'},
  {name:'Wedge',description:'Use this to break through defenders and smash a castle. Your soldiers hit harder but also take more damage.',attack:1.3,taken:1.2,speed:1,tip:'+30% damage dealt · +20% taken'},
  {name:'Column',description:'Use this to rush across the field or retreat quickly. Your soldiers move faster but hit less hard.',attack:.8,taken:1,speed:1.35,tip:'+35% speed · −20% damage dealt'},
- {name:'Phalanx',title:'Greek Phalanx',requires:[[1,3],[3,2]],description:'Spearmen reach 0.6 farther against troops. The army takes 20% less damage and moves 25% slower.',attack:1,taken:.8,speed:.75,tip:'Phalanx · +0.6 spear reach'},
- {name:'Square',title:'Roman Infantry Square',requires:[[2,2],[3,2]],description:'Close ranks to take 40% less damage. The army deals 10% less damage and moves 40% slower.',attack:.9,taken:.6,speed:.6,tip:'Square · −40% damage taken'},
- {name:'Maniple',requires:[[5,2],[2,1]],description:'Staggered groups move 15% faster and deal 12% more damage, but take 8% more damage.',attack:1.12,taken:1.08,speed:1.15,tip:'Maniple · +15% speed'},
- {name:'Triplex',title:'Triplex Acies',requires:[[2,2],[5,2],[1,1]],description:'Three lines deal 18% more damage and take 15% less, at the cost of 15% movement speed.',attack:1.18,taken:.85,speed:.85,tip:'Triplex · +18% damage'},
- {name:'Tortoise',title:'Tortoise (Testudo)',requires:[[5,3],[3,2]],description:'Overlapping shields reduce archer and tower hits by 75%. Move 55% slower and deal 20% less damage.',attack:.8,taken:1,missile:.25,speed:.45,tip:'Tortoise · −75% arrows'},
- {name:'ShieldWall',title:'Shield Wall',requires:[[3,2],[6,2]],description:'A shield front with supporting spears takes 45% less melee damage. Deal 10% less damage and move 30% slower.',attack:.9,taken:.55,missile:1,speed:.7,tip:'Shield Wall · −45% melee'},
- {name:'Hollow',title:'Hollow Square',requires:[[6,2],[5,2],[4,1]],description:'Protect archers in the center. Archers take half damage and gain 0.6 range against troops. The army moves 30% slower.',attack:1,taken:1,speed:.7,tip:'Hollow · Guard archers'}
+ {name:'Phalanx',title:'Greek Phalanx',requires:[[1,1],[3,1]],description:'Spearmen reach 0.6 farther against troops. The army takes 20% less damage and moves 25% slower.',attack:1,taken:.8,speed:.75,tip:'Phalanx · +0.6 spear reach'},
+ {name:'Square',title:'Roman Infantry Square',requires:[[2,1],[3,1]],description:'Close ranks to take 40% less damage. The army deals 10% less damage and moves 40% slower.',attack:.9,taken:.6,speed:.6,tip:'Square · −40% damage taken'},
+ {name:'Maniple',requires:[[5,1],[2,1]],description:'Staggered groups move 15% faster and deal 12% more damage, but take 8% more damage.',attack:1.12,taken:1.08,speed:1.15,tip:'Maniple · +15% speed'},
+ {name:'Triplex',title:'Triplex Acies',requires:[[2,1],[5,1],[1,1]],description:'Three lines deal 18% more damage and take 15% less, at the cost of 15% movement speed.',attack:1.18,taken:.85,speed:.85,tip:'Triplex · +18% damage'},
+ {name:'Tortoise',title:'Tortoise (Testudo)',requires:[[5,1],[3,1]],description:'Overlapping shields reduce archer and tower hits by 75%. Move 55% slower and deal 20% less damage.',attack:.8,taken:1,missile:.25,speed:.45,tip:'Tortoise · −75% arrows'},
+ {name:'ShieldWall',title:'Shield Wall',requires:[[3,1],[6,1]],description:'A shield front with supporting spears takes 45% less melee damage. Deal 10% less damage and move 30% slower.',attack:.9,taken:.55,missile:1,speed:.7,tip:'Shield Wall · −45% melee'},
+ {name:'Hollow',title:'Hollow Square',requires:[[6,1],[5,1],[4,1]],description:'Protect archers in the center. Archers take half damage and gain 0.6 range against troops. The army moves 30% slower.',attack:1,taken:1,speed:.7,tip:'Hollow · Guard archers'}
 ]
 function protection(formation,kind,missile){
  if(formation===10&&kind===4)return .5
@@ -1043,6 +1094,7 @@ class Battle {
  step(){
   if(this.winner!==undefined)return
   this.frame++
+  if(this.frame===1800)this.mode=this.otherMode='charge'
   if(this.frame<=1800)return
   if(this.drawEnemy&&(this.frame-1801)%60===0)this.commandEnemy()
   this.defend()
@@ -1545,7 +1597,7 @@ function modal(html,actions,locked=false){
  if(!dialog.open)dialog.showModal()
 }
 $('close').onclick=()=>dialog.close()
-$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body, two arms and two legs. Rough lines are fine. For a Legionary or Hoplite, add a shield opposite a sword or spear. Open Tactics in battle for special formations. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers. Pause for a second after each sketch to deploy it automatically. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>The AI matches your starting army size and recruits one soldier each time you do. Easy repeats a lineup. Normal counters your troops. Hard also switches formations. Expert adapts its recruits and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
+$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body, two arms and two legs. Rough lines are fine. For a Legionary or Hoplite, add a shield opposite a sword or spear. Choose Auto or a troop type. Pause for one second to add a soldier. All formations appear during combat.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers. Pause for a second after each sketch to deploy it automatically. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Your army charges automatically. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>The AI matches your starting army size and recruits one soldier each time you do. Easy repeats a lineup. Normal counters your troops. Hard also switches formations. Expert adapts its recruits and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
@@ -1554,15 +1606,15 @@ let autoTimer
 function stopAuto(){
  clearTimeout(autoTimer)
  autoTimer=null
- $('check').classList.remove('sending')
+ $('autoLabel').classList.remove('sending')
 }
 function scheduleAuto(){
  stopAuto()
- if(!battle||battle.winner!==undefined||pointer!=null||penDown||!strokes.length)return
+ if(document.body.classList.contains('samples')||battle?.winner!==undefined||pointer!=null||penDown||!strokes.length)return
  const match=battle,sketch=strokes
- $('check').classList.add('sending')
+ $('autoLabel').classList.add('sending')
  function deploy(){
-  if(battle!==match||strokes!==sketch||match.winner!==undefined||pointer!=null||penDown)return stopAuto()
+  if(battle!==match||strokes!==sketch||match?.winner!==undefined||pointer!=null||penDown)return stopAuto()
   if(dialog.open||document.hidden){autoTimer=setTimeout(deploy,350);return}
   stopAuto()
   if(!$('paper').inert)submitSketch(true)
@@ -1604,6 +1656,21 @@ function details(k,title){
  return '<h2>'+title+'</h2><canvas id="preview"></canvas><p>'+s.hint+'</p><p>Strong against '+counters[k].map(i=>stats[i].name).join(' and ')+'.</p><div class="details">'+
  [['Health',s.hp],['Damage',s.hit],['Attack',s.interval+'s'],['Range',s.range],['Speed',s.speed],['AI pace','1 for 1']].map(([l,v])=>'<span><b>'+v+'</b>'+l+'</span>').join('')+'</div>'
 }
+let chosenType=-1
+const typeButtons=['Auto',...stats.map(s=>s.name)].map((name,i)=>{
+ const btn=document.createElement('button')
+ btn.textContent=name
+ btn.title=i?stats[i-1].hint:'Recognize equipment automatically'
+ btn.setAttribute('aria-pressed',i===0)
+ btn.onclick=()=>{
+  chosenType=i-1
+  typeButtons.forEach((el,j)=>el.setAttribute('aria-pressed',j===i))
+  paint()
+  if(strokes.length)scheduleAuto()
+ }
+ $('types').append(btn)
+ return btn
+})
 stats.forEach((s,k)=>{
  const btn=document.createElement('button')
  btn.innerHTML='<canvas></canvas>'+s.name
@@ -1636,7 +1703,7 @@ function paint(){
  for(let [i,b] of [...$('colors').children].entries())b.setAttribute('aria-pressed',[ink,blue,red,'#2c9e67'][i]===color)
  if(!strokes.length){
   c.setLineDash([8,8]);c.globalAlpha=.42
-  puppet(c,models[0],w*.47,h*.84,Math.min(w*.64,h*.7),'#7890ac')
+  puppet(c,models[Math.max(0,chosenType)],w*.47,h*.84,Math.min(w*.64,h*.7),'#7890ac')
  }
  c.translate(w/2,h/2);c.scale(scale,scale)
  for(const s of strokes)path(c,s,null,color,5)
@@ -1668,7 +1735,7 @@ pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
  paint()
  if(e.type==='pointerup')scheduleAuto()
 }
-$('undo').onclick=()=>{stopAuto();strokes.pop();problem=null;paint()}
+$('undo').onclick=()=>{stopAuto();strokes.pop();problem=null;paint();scheduleAuto()}
 $('clear').onclick=()=>{stopAuto();strokes=[];problem=null;paint()}
 function reset(){
  strokes=[];editing=-1;problem=null;color=ink
@@ -1696,7 +1763,7 @@ function roster(){
   $('slots').append(btn)
  }
  $('count').textContent=team.length+' / 5'
- $('note').textContent=editing>=0?'Editing soldier '+(editing+1)+' · Check to save changes.':team.length?'Start now or draw another soldier.':'Draw one soldier, then check it.'
+ $('note').textContent=editing>=0?'Editing soldier '+(editing+1)+' · Pause to save.':team.length===5?'Army ready. Start to draw reinforcements.':'Draw and pause for one second to add a soldier.'
  $('start').disabled=!team.length
 }
 $('check').onclick=()=>submitSketch(false)
@@ -1710,11 +1777,11 @@ function submitSketch(automatic){
   if(!window.sketchBook){strokes=[];pencil=null;penDown=false}
   problem=result;paint();beep(190);return
  }
- const {rig,kind}=result
+ const rig=result.rig,kind=chosenType<0?result.kind:chosenType
  function recruit(kind){
   function joined(){
    $('event').textContent=stats[kind].name+' joined! Draw another.'
-   strokes=[];problem=null;paint();beep(740)
+   strokes=[];pencil=null;penDown=false;problem=null;paint();beep(740)
    if(preparing)showTroops()
    else{
     $('join').textContent=stats[kind].name+' joined!'
@@ -1725,23 +1792,16 @@ function submitSketch(automatic){
   if(window.duel?.active)window.duel.recruit(kind,strokes,color,joined)
   else if(battle.recruit({kind,rig,color}))joined()
  }
- function confirm(k){
-  const save=i=>{
-   window.sketchBook?.teach(strokes,k)
-   team[i]={kind:k,rig,strokes,color}
-   beep(740);reset();$('army').scrollIntoView({block:'nearest'})
-  }
-  const actions=[[editing>=0?'Save changes':'Add to army',()=>{
-   if(editing>=0||team.length<5)save(editing>=0?editing:team.length)
-   else modal('<h2>Replace a soldier</h2>',team.map((u,i)=>[(i+1)+' · '+stats[u.kind].name,()=>save(i)]))
-  },'gold']]
-  actions.push(['Edit drawing',()=>{}])
-  modal(details(k,stats[k].name),actions)
-  miniature($('preview'),rig,color)
+ if(battle){recruit(kind);return}
+ if(team.length>=5&&editing<0){
+  problem={error:'Army full · Start to deploy this sketch.'}
+  paint();return
  }
- if(battle)recruit(kind)
- else confirm(kind)
- beep()
+ if(window.sketchBook)window.sketchBook.teach(strokes,kind)
+ team[editing>=0?editing:team.length]={kind,rig,strokes,color}
+ pencil=null;penDown=false
+ beep(740);reset()
+ $('note').textContent=stats[kind].name+' joined · '+team.length+' / 5'
 }
 let preparing=false,draft
 function showTroops(){
@@ -1820,15 +1880,21 @@ function beginGame(game){
  document.body.classList.add('preparing')
  $('prepBar').hidden=$('reserves').hidden=false
  $('army').hidden=true
- $('checkLabel').textContent='Deploy now'
+ $('autoLabel').textContent='Auto · 1s'
  $('event').textContent='Pause 1 second to deploy automatically.'
  showTroops()
  window.scrollTo(0,0);resize();previous=performance.now();carry=0;beep(660)
  if(!window.duel?.active)requestAnimationFrame(tick)
 }
 $('start').onclick=()=>{
- if(editing>=0||strokes.length)modal('<h2>Unsaved drawing</h2><p>Only soldiers in your army will fight. Your current sketch will still be here after battle.</p>',[['Start with saved army',start,'gold'],['Keep drawing',()=>{}]])
- else start()
+ if(strokes.length&&editing>=0)submitSketch(true)
+ const extra=editing<0?strokes:[]
+ const extraColor=color
+ if(extra.length)strokes=[]
+ start()
+ if(extra.length){
+  strokes=extra;color=extraColor;paint();scheduleAuto()
+ }
 }
 // Miniature ranks face the enemy castle, just like the player's army.
 const ranksByForm=[
@@ -1861,27 +1927,18 @@ function rankIcon(points){
 const formButtons=formations.map((f,i)=>{
  const btn=document.createElement('button')
  btn.id='form'+f.name
- btn.title=f.description
- btn.onclick=()=>chooseForm(i)
- if(!f.requires){
-  btn.innerHTML=rankIcon(ranksByForm[i])+f.name
-  $('formations').append(btn)
- }else{
-  const dots=layouts[f.name].map(([,lane,depth])=>[20-depth*8,3+lane*4.5])
-  btn.innerHTML=rankIcon(dots)+'<span><b>'+(f.title||f.name)+'</b><small></small><span>'+f.description+'</span></span>'
+ btn.title=(f.title||f.name)+' · '+f.description
+ btn.onclick=()=>{
+  if(!canForm(battle.units,0,i)){
+   const missing=formationNeeds(battle.units,0,i).filter(r=>!r.have).map(r=>stats[r.kind].name)
+   modal('<h2>'+(f.title||f.name)+'</h2><p>Draw '+missing.join(' + ')+' to unlock.</p><p>'+f.description+'</p>',[['Resume',()=>{},'blue']])
+  }else chooseForm(i)
  }
+ btn.textContent=({ShieldWall:'Shield Wall',Hollow:'Hollow Sq.',Square:'Roman Sq.'})[f.name]||f.name
+ if(f.requires)btn.append(document.createElement('small'))
+ $('formations').append(btn)
  return btn
 })
-const tacticsButton=document.createElement('button')
-tacticsButton.id='tacticsMenu'
-tacticsButton.innerHTML='Tactics <small></small>'
-tacticsButton.onclick=()=>{
- modal('<h2>Special formations</h2><div id="tacticList"></div><p>Lose a required soldier and your army returns to Line.</p>',[['Resume',()=>{},'blue']])
- const list=$('tacticList')
- formButtons.slice(4).sort((a,b)=>Number(a.disabled)-Number(b.disabled)).forEach(btn=>list.append(btn))
- dialog.scrollTop=0
-}
-$('formations').append(tacticsButton)
 for(const id of ['charge','retreat'])$(id).onclick=()=>{if(window.duel?.active)window.duel.order(id);else battle.order(id);if(id==='charge')soundtrack.rally();else beep(330);hud()}
 function hud(){
  const b=battle,prep=b.frame<1800
@@ -1916,27 +1973,19 @@ function hud(){
   $(id).setAttribute('aria-pressed',b.mode===id)
  }
  const current=b.formation[0]
- let available=0
  for(const [i,f] of formations.entries()){
   const btn=formButtons[i]
   if(btn.getAttribute('aria-pressed')!==String(i===current))btn.setAttribute('aria-pressed',i===current)
   if(!f.requires)continue
-  const needs=formationNeeds(b.units,0,i)
-  const ready=needs.every(r=>r.have>=r.need)
-  if(ready)available++
-  const progress=needs.map(r=>stats[r.kind].name+' '+Math.min(r.have,r.need)+'/'+r.need).join(' · ')
+  const missing=formationNeeds(b.units,0,i).filter(r=>!r.have)
+  const progress=missing.map(r=>['Stick','Spear','Sword','Shield','Bow','Legion','Hop'][r.kind]).join('+')
   if(btn.dataset.progress===progress)continue
   btn.dataset.progress=progress
-  btn.disabled=!ready
-  btn.querySelector('small').textContent=(ready?'Ready · ':'')+progress
+  btn.classList.toggle('locked',!!missing.length)
+  btn.querySelector('small').textContent=missing.length?(missing.length>1?missing.length+' needed':'+ '+progress):'Ready'
+  btn.title=requiredTroops(f)+' · '+f.description
  }
- if(tacticsButton.dataset.count!==String(available)){
-  tacticsButton.dataset.count=available
-  tacticsButton.querySelector('small').textContent=available+'/'+(formations.length-4)
- }
- if(tacticsButton.dataset.current!==String(current)){
-  tacticsButton.dataset.current=current
-  tacticsButton.setAttribute('aria-pressed',current>=4)
+ if($('formationTip').textContent!==formations[current].tip){
   $('formationTip').textContent=formations[current].tip
   $('formationTip').title=formations[current].description
  }
