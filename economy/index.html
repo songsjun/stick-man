@@ -714,16 +714,16 @@ function fitDrawing(raw){
   const fork=Math.min(s[0][1],s.at(-1)[1])-top[1]>len*.14
   if(!fork&&Math.min(s[0][1],s.at(-1)[1])-top[1]>len*.06)continue
   const fraction=(top[1]-body[0][1])/len
-  if(len<lineInfo(head).h*1.3||fraction<.30||fraction>.86)continue
+  if(len<lineInfo(head).h*1.3||fraction<.20||fraction>.86)continue
   const i=body.reduce((j,p,k)=>dist(p,top)<dist(body[j],top)?k:j,0)
   // Measure the branch against the proposed hip, not the bottom of
   // the spine. A straight supporting leg may end above the other foot.
   const joint=body[i],drop=foot[1]-joint[1]
-  if(dist(joint,top)>len*.17||drop<len*.06||dist(joint,foot)<len*.15)continue
+  if(dist(joint,top)>len*.24||drop<len*.06||dist(joint,foot)<len*.15)continue
   if(dist(hip,foot)<len*.09)continue
   // A shoulder stroke must remain above the proposed joint.
   const shoulder=lines.some(other=>other!==stroke&&other!==head&&other!==s&&
-   other.some(p=>p[1]<joint[1]-len*.04&&p[1]>=body[0][1]-len*.08&&
+   other.some(p=>p[1]<joint[1]-len*.04&&p[1]>=body[0][1]-len*.15&&
     Math.abs(p[0]-body[0][0])<len*.22)&&lineInfo(other).size>len*.16)
   if(!shoulder)continue
   if(!fork)legs.push(body.slice(i))
@@ -946,6 +946,41 @@ function cutLine(line){
    keep(bodies[1],m,3+spine(m,a)+shield.cost[a]+off(gap(m,a),0,.3,.08)+off(Math.abs(way(m,n)),0,12,12)+tall(m,n),{n,on:[a,q]})
   }
  }
+ // An arm that leaves the line at k and comes back to s, where the line goes on for
+ // target.cost[s]. sweeps[1] has a shield, a loop at the far end.
+ const sweepTo=(target,limit)=>{
+  const home=Array.from({length:M},table),sweeps=[table(),table()]
+  for(let k=2;k<limit-6;k++)for(let q=k+2;q<limit-2;q++)for(let s=q+1;s<limit;s++){
+   if(target.cost[s]===Infinity||gap(k,s)>.2)continue
+   keep(home[k],q,.45*straight(q,s)+sq(gap(k,s)/.09)+target.cost[s],s)
+  }
+  for(let k=2;k<limit-6;k++)for(let r=k+2;r<limit-2;r++){
+   const side=Math.sign(x[r]-x[k]),l=gap(k,r)
+   if(l<.06||l>.5)continue
+   const out=.45*straight(k,r)
+   if(l>.12&&home[k].cost[r]<Infinity){
+    const s=home[k].cut[r]
+    keep(sweeps[0],k,2+out+off(l,.15,.42,.05)+off(Math.abs(way(k,r)),20,110,12)+home[k].cost[r]+off(area(k,s)/l/l,0,.15,.06),[r,r,s])
+   }
+   for(let q=r+8;q<limit-2;q++){
+    if(home[k].cost[q]===Infinity)continue
+    const cost=round(r,q,.34)
+    if(cost===Infinity)continue
+    const [cx,cy]=middle(r,q)
+    keep(sweeps[1],k,4+out+cost+home[k].cost[q]+off((cx-x[k])*side,.12,.6,.05)+off(cy-y[k],0,.4,.06),[r,q,home[k].cut[q]])
+   }
+  }
+  return sweeps
+ }
+ // The rear arm may also come after the head.
+ sweepTo(below,M-8).forEach((late,i)=>{
+  for(let m=6;m<M-12;m++)for(let k=m;k<M-14;k++){
+   if(late.cost[k]===Infinity||gap(m,k)>.3)continue
+   const rear=late.cut[k],n=below.cut[rear[2]]
+   if(y[n]-y[m]<.1)continue
+   keep(bodies[i],m,1+spine(m,k)+late.cost[k]+off(Math.abs(way(m,n)),0,12,12)+tall(m,n),{n,late:[k,...rear]})
+  }
+ })
  const heads=[table(),table()]
  for(let k=0;k<M-20;k++)for(let m=k+6;m<M-12;m++){
   if(bodies.every(b=>b.cost[m]===Infinity))continue
@@ -963,28 +998,7 @@ function cutLine(line){
   for(const s of [0,1])keep(necks[s],k,up+heads[s].cost[t],t)
  }
  // The rear arm: straight on from the shoulder at k, back to it, then the head.
- // Its shield is a loop at the far end.
- const home=Array.from({length:M},table),sweeps=[table(),table()]
- for(let k=2;k<M-26;k++)for(let q=k+2;q<M-22;q++)for(let s=q+1;s<M-20;s++){
-  if(necks[0].cost[s]===Infinity||gap(k,s)>.2)continue
-  keep(home[k],q,.45*straight(q,s)+sq(gap(k,s)/.09)+necks[0].cost[s],s)
- }
- for(let k=2;k<M-26;k++)for(let r=k+2;r<M-22;r++){
-  const side=Math.sign(x[r]-x[k]),l=gap(k,r)
-  if(l<.06||l>.5)continue
-  const out=.45*straight(k,r)
-  if(l>.12&&home[k].cost[r]<Infinity){
-   const s=home[k].cut[r]
-   keep(sweeps[0],k,2+out+off(l,.15,.42,.05)+off(Math.abs(way(k,r)),20,110,12)+home[k].cost[r]+off(area(k,s)/l/l,0,.15,.06),[r,r,s])
-  }
-  for(let q=r+8;q<M-22;q++){
-   if(home[k].cost[q]===Infinity)continue
-   const cost=round(r,q,.34)
-   if(cost===Infinity)continue
-   const [cx,cy]=middle(r,q)
-   keep(sweeps[1],k,4+out+cost+home[k].cost[q]+off((cx-x[k])*side,.12,.6,.05)+off(cy-y[k],0,.4,.06),[r,q,home[k].cut[q]])
-  }
- }
+ const sweeps=sweepTo(necks[0],M-20)
  // A small shape at the end of a part: a spearhead, an arrowhead or a crossguard.
  const knob=(i,j,size)=>{
   if(i===j)return 0
@@ -1103,14 +1117,14 @@ function cutLine(line){
     if(cost>=best[kind].cost)return
     const rear=swept?sweeps[s].cut[k]:null,behind=swept?0:s,top=necks[behind].cut[swept?rear[2]:k]
     const m=heads[behind].cut[top],body=bodies[behind].cut[m],[foot,hip]=legs.cut[body.n],at=i=>spots[i]
-    best[kind]={cost,kind,line,front,hand:at(found[1].hand),shoulder:at(k),rear:rear?.map(at),neck:at(top),chin:at(m),on:body.on?.map(at),hip:at(body.n),foot:at(foot),up:at(hip)}
+    best[kind]={cost,kind,line,front,hand:at(found[1].hand),shoulder:at(k),rear:rear?.map(at),neck:at(top),chin:at(m),on:body.on?.map(at),late:body.late?.map(at),hip:at(body.n),foot:at(foot),up:at(hip)}
    })
   }
  }
  return best
 }
 // Joints for the battle, from the player's own ink.
-function lineRig({line,front,hand,shoulder,rear,neck,chin,on,hip,up}){
+function lineRig({line,front,hand,shoulder,rear,neck,chin,on,late,hip,up}){
  const part=(i,j)=>line.slice(i,j+1),arms=[],gear=[],hands=[],hold=s=>{gear.push(s);hands.push(arms.length-1)}
  const middle=s=>s.reduce((t,p)=>t+p[0],0)/s.length
  if(front==='spear'){
@@ -1132,12 +1146,17 @@ function lineRig({line,front,hand,shoulder,rear,neck,chin,on,hip,up}){
   arms.push(part(chin,Math.max(on[0],chin+1)))
   hold(part(...on))
  }
+ if(late){
+  const [k,r,q,s]=late
+  arms.push(part(k,q>r?r:s))
+  if(q>r)hold(part(r,q))
+ }
  const turn=lead||(on?middle(gear[0])-line[chin][0]:1)
  const face=s=>turn<0?s.map(([x,y])=>[-x,y]):s
  const rig={
-  head:face(part(neck,chin)),body:face(on?[...part(chin,on[0]),...part(on[1],hip)]:part(chin,hip)),
+  head:face(part(neck,chin)),body:face(on?[...part(chin,on[0]),...part(on[1],hip)]:late?[...part(chin,late[0]),...part(late[3],hip)]:part(chin,hip)),
   arms:arms.map(face),legs:[part(hip,up),[line[hip],...part(up,line.length-1)]].map(face),gear:gear.map(face),
-  hip:face([line[hip]])[0],hand:0,hands
+  hip:face([line[hip]])[0],hand:0,hands,turn
  }
  rig.height=Math.max(rig.hip[1],...rig.legs.flat().map(p=>p[1]))-lineInfo(rig.head).top
  return rig
@@ -1193,20 +1212,119 @@ function crosses(a,b){
  const inner=s=>s.slice(Math.floor(s.length*.2),Math.ceil(s.length*.8))
  return inner(a).some(p=>inner(b).some(q=>dist(p,q)<3))
 }
-// The arm may go on into the sword without lifting. Take the upright end as gear.
-function raiseSword(rig){
+// The part of a line that goes round once, such as a shield at the end of an arm.
+function findRing(s){
+ const n=Math.min(s.length,56),p=Array.from({length:n},(_,i)=>s[Math.round(i*(s.length-1)/(n-1))])
+ let best,most=0
+ for(let i=0;i<n-6;i++){
+  let area=0,ink=0
+  for(let j=i+1;j<n;j++){
+   const a=p[j-1],b=p[j]
+   area+=(a[0]-p[i][0])*(b[1]-p[i][1])-(b[0]-p[i][0])*(a[1]-p[i][1])
+   ink+=dist(a,b)
+   const round=2*Math.PI*Math.abs(area)/ink/ink
+   if(j-i<6||dist(p[i],b)>ink*.2||round<.5||Math.abs(area)*round<=most)continue
+   most=Math.abs(area)*round
+   best=[i,j]
+  }
+ }
+ return best&&best.map(i=>Math.round(i*(s.length-1)/(n-1)))
+}
+// What the arms go on into without lifting: a blade that turns up at the hand, or
+// a shield. Moves that ink from the arm to the gear.
+function takeGear(rig){
  const length=dist(rig.body[0],rig.hip),along=s=>s.reduce((n,p,i)=>i?n+dist(s[i-1],p):0,0)
- return rig.arms.some((arm,k)=>{
+ const found={}
+ if(rig.gear.some(g=>findRing(g)&&lineInfo(g).size>length*.25))found.shield=true
+ const took=rig.arms.map((arm,k)=>{
+  const ring=!found.shield&&findRing(arm)
+  if(ring&&lineInfo(arm.slice(ring[0],ring[1]+1)).size>length*.3&&ring[0]>2){
+   found.shield=true
+   return [k,ring[0]]
+  }
   const tip=arm.at(-1),chord=dist(arm[0],tip)
   const away=([x,y])=>Math.abs((x-arm[0][0])*(tip[1]-arm[0][1])-(y-arm[0][1])*(tip[0]-arm[0][0]))/chord
-  const i=arm.reduce((best,p,j)=>away(p)>away(arm[best])?j:best,0),hand=arm[i],blade=arm.slice(i)
-  const up=hand[1]-tip[1]
-  if(up<length*.3||Math.abs(tip[0]-hand[0])>up*.7||dist(arm[0],hand)<length*.25||dist(hand,tip)<along(blade)*.85)return false
-  rig.arms[k]=arm.slice(0,i+1)
-  rig.gear.push(blade)
-  rig.hand=k
-  return true
- })
+  const i=arm.reduce((best,p,j)=>away(p)>away(arm[best])?j:best,0),hand=arm[i],up=hand[1]-tip[1]
+  if(up<length*.3||Math.abs(tip[0]-hand[0])>up*.7||dist(arm[0],hand)<length*.25||dist(hand,tip)<along(arm.slice(i))*.8)return
+  found.blade=true
+  return [k,i]
+ }).filter(Boolean)
+ return {...found,take(){
+  rig.hands=rig.gear.map(g=>rig.arms.map(a=>Math.min(...g.map(p=>dist(p,a.at(-1))))).reduce((b,d,i,all)=>d<all[b]?i:b,0))
+  for(const [k,i] of took){
+   rig.gear.push(rig.arms[k].slice(i))
+   rig.hands.push(k)
+   rig.arms[k]=rig.arms[k].slice(0,i+1)
+   rig.hand=k
+  }
+ }}
+}
+// Some players draw most of a soldier in one line and add the rest: the body, a leg,
+// a shield. Lead the long line on into the body and legs, and keep the other lines.
+function joinRest(lines){
+ const h=lineInfo(lines.flat()).h,ink=s=>s.reduce((n,p,i)=>i?n+dist(s[i-1],p):0,0)
+ const floor=Math.max(...lines.flat().map(p=>p[1]))-h*.35
+ const base=lines.reduce((a,b)=>ink(b)>ink(a)?b:a)
+ let whole=base[0][1]>base.at(-1)[1]?base.slice().reverse():base
+ const rest=[]
+ for(const s of lines){
+  if(s===base)continue
+  const t=s[0][1]<s.at(-1)[1]?s:s.slice().reverse(),foot=t.at(-1)
+  let joined
+  if(foot[1]>floor&&foot[1]-t[0][1]>h*.15&&!findRing(t)){
+   if(dist(t[0],whole.at(-1))<h*.1)joined=[...whole,...t]
+   else{
+    // Another leg. It leaves the line where the two are last close together.
+    const near=p=>whole.reduce((b,q,i)=>i>whole.length*.4&&dist(p,q)<=dist(p,whole[b])?i:b,whole.length-1)
+    let i=0
+    for(let k=1;k<t.length*.5;k++)if(dist(t[k],whole[near(t[k])])<h*.045)i=k
+    const j=near(t[i])
+    if(dist(t[i],whole[j])<h*.1)joined=[...whole,...whole.slice(j).reverse(),...t.slice(i)]
+   }
+  }
+  if(joined)whole=joined
+  else rest.push(s)
+ }
+ return {line:dense(whole),rest}
+}
+// Read such a soldier. The rest may add a shield or a weapon to what the line holds.
+function readWithRest(lines){
+ const {line,rest}=joinRest(lines),read=readLine(line),one=read&&{...read,oneLine:false}
+ if(!one)return null
+ if(!rest.length||one.kind>3)return {...one,armed:one.kind>0}
+ const h=lineInfo(line).h,sizes=rest.map(s=>lineInfo(s).size)
+ const rings=rest.map((s,i)=>sizes[i]>h*.12&&findRing(s)),shield=rings.findIndex(Boolean)
+ const poles=rest.filter((s,i)=>!rings[i]&&sizes[i]>h*.2&&Math.abs(s[0][1]-s.at(-1)[1])>Math.abs(s[0][0]-s.at(-1)[0]))
+ const weapon=poles.sort((a,b)=>lineInfo(b).size-lineInfo(a).size)[0]
+ const crossed=weapon&&rest.some(s=>s!==weapon&&crosses(s,weapon))
+ let kind=one.kind
+ if(!kind&&crossed)kind=4
+ else if(!kind&&weapon)kind=lineInfo(weapon).size>h*.6?1:2
+ else if(kind===3&&weapon&&!crossed)kind=lineInfo(weapon).size>h*.6?6:5
+ if(shield>=0&&kind<3)kind=[3,6,5][kind]
+ if(kind===one.kind)return {...one,armed:one.kind>0}
+ // readLine keeps its last result, so change a copy.
+ const rig=structuredClone(one.rig),turn=rig.turn
+ const hold=(s,back)=>{
+  const g=turn<0?s.map(([x,y])=>[-x,y]):s
+  // A free arm takes it, or a new one from the shoulder.
+  let k=rig.arms.findIndex((_,i)=>!rig.hands.includes(i)&&(!back||i))
+  if(k<0){
+   const root=rig.arms[0]?.[0]||rig.body[0],end=g.reduce((b,p)=>dist(p,root)<dist(b,root)?p:b)
+   k=rig.arms.push([root,end])-1
+  }
+  rig.gear.push(g);rig.hands.push(k)
+ }
+ if(shield>=0){
+  const s=rest[shield],[i,j]=rings[shield]
+  if(i>3&&dist(s[0],s[i])>h*.05)rig.arms.push(turn<0?s.slice(0,i+1).map(([x,y])=>[-x,y]):s.slice(0,i+1)),rig.hands.push(rig.arms.length-1),rig.gear.push(turn<0?s.slice(i).map(([x,y])=>[-x,y]):s.slice(i))
+  else hold(s,true)
+ }
+ if(weapon&&kind!==one.kind&&!(one.kind===1||one.kind===2)){
+  hold(weapon)
+  for(const s of rest)if(s!==weapon&&crosses(s,weapon))rig.gear.push(turn<0?s.map(([x,y])=>[-x,y]):s),rig.hands.push(rig.hands.at(-1))
+ }
+ return {...one,kind,rig,armed:one.kind>0}
 }
 // uncertain means that the player may still be drawing.
 function read(raw){
@@ -1225,6 +1343,13 @@ function read(raw){
   if(again?.rig?.head)fit=again
  }
  const {rig,spear}=fit
+ const mixed=main.length>1&&main.length<8&&readWithRest(main)
+ if(mixed?.armed&&(!mixed.uncertain||mixed.kind>3))return mixed
+ const more=rig?.arms&&takeGear(rig)
+ if(more?.shield&&(more.blade||rig.gear.some(g=>!findRing(g)&&lineInfo(g).size>dist(rig.body[0],rig.hip)*.48))&&!(rig.gear.length>1&&!more.blade)){
+  more.take()
+  return {kind:more.blade||!spear?5:6,rig}
+ }
  // Recognize paired equipment before the single-weapon classifier.
  if(rig?.gear?.length>=2&&rig.arms.length>=2){
   const length=dist(rig.body[0],rig.hip)
@@ -1252,8 +1377,14 @@ function read(raw){
  if(rig?.gear?.some(a=>rig.gear.some(b=>a!==b&&crosses(a,b)&&[a,b].every(s=>{const i=lineInfo(s);return !i.loop&&i.size>dist(rig.body[0],rig.hip)*.4}))))return {kind:4,rig}
  // For a long spear, check the figure without its shaft and tip.
  if(spear&&look([rig.head,rig.body,...rig.arms,...rig.legs]).type===0)return {kind:1,rig}
+ if(mixed?.kind>3&&!mixed.uncertain)return mixed
  const {type,conf}=look(raw)
- if(type===4&&main.length>1&&rig?.arms&&!rig.gear.length&&raiseSword(rig))return {kind:2,rig}
+ if(type===4&&main.length>1&&rig?.arms&&!rig.gear.length&&more.blade){
+  more.take()
+  return {kind:2,rig}
+ }
+ // Less sure than a weapon drawn into the line, so leave time for more.
+ if(type===4&&mixed?.kind>3)return {...mixed,uncertain:true}
  // The network takes a half-finished line with a weapon for a Swordsman. Trust
  // it with one line only for a Stickman, which may have arms drawn both ways.
  if(type===0||type<4&&main.length>1)return {kind:[0,2,3,4][type],rig:rig||freeform(lines,true).rig,uncertain:conf<.9}
