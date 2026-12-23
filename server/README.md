@@ -32,8 +32,11 @@ stick-man-fork.filda.workers.dev ── Worker stick-man-fork（测试站，代�
 | 根目录 | 仓库根目录 | 仓库根目录 |
 | 构建命令 | 留空 | 留空 |
 | 部署命令 | `npx wrangler deploy` | `npx wrangler deploy --name stick-man-fork` |
+| 预览命令 | 保持默认 | `npx wrangler deploy --name stick-man-fork` |
 
 测试站漏写 `--name` 也能部署，因为 Cloudflare 会自动换成后台里的名字，但它可能会在 fork 上开一个改名的 PR，不要合并。
+
+预览命令也写成部署后，fork 的任何分支一推送就会替换测试站，最后推送的那个生效。正式站的预览命令不要这样改。
 
 两边的比赛写进同一个 D1，用 `reports.site` 区分。清掉测试记录：
 
