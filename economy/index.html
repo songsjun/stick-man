@@ -1357,7 +1357,7 @@ function canForm(units,side,index){
 }
 const repairRate=50
 const tower={range:5,interval:90,flight:30,hit:12}
-const difficulties={Easy:'Fixed lineup',Normal:'Counters',Hard:'Formations',Expert:'Adaptive tactics'}
+const difficulties={Easy:'One plan',Normal:'Changes plans',Hard:'Counters you',Expert:'Adaptive tactics'}
 // Nobody commands an army by hand, so that a player only has to draw. It always
 // charges, and the soldiers on the field decide how: Wedge near the enemy castle,
 // unless the own castle is in the same danger. Otherwise the combination that the
@@ -1375,6 +1375,40 @@ function autoFormation(units,side){
   }
  }
  return best
+}
+// The AI builds an army towards one of these plans, in these shares of soldiers.
+// Harder opponents know more of them. A rush of Stickmen is not among them: they
+// are so cheap here that no other army has an answer to it.
+const plans=[
+ {name:'Tortoise',from:0,form:8,mix:[5,3,5]},
+ {name:'Maniple',from:0,form:6,mix:[5,2,5]},
+ {name:'Square',from:0,form:5,mix:[2,3]},
+ {name:'Shield Wall',from:1,form:9,mix:[3,6]},
+ {name:'Triplex',from:1,form:7,mix:[2,5,1]},
+ {name:'Phalanx',from:1,form:4,mix:[1,3,1,3,1]},
+ {name:'Archers behind shields',from:2,form:0,mix:[4,3,4]},
+ {name:'Hollow',from:1,form:10,mix:[5,6,4]}
+]
+// review: recruits between two looks at the player's army. guess: how wrong the AI
+// may judge a plan. stay: how much better another plan must look to change over.
+const planners={
+ Easy:{knows:0,review:Infinity,guess:9,stay:0,stray:.3},
+ Normal:{knows:1,review:5,guess:2,stay:.5,stray:.3},
+ Hard:{knows:2,review:4,guess:1.5,stay:.3,stray:.2},
+ Expert:{knows:3,review:2,guess:.8,stay:.2,stray:0}
+}
+// How well one army should do against another, above 0 is good. Reach counts for
+// a lot, because soldiers strike while the others are still walking up.
+function matchup(mix,form,foes,foeForm){
+ const rate=(A,fa,B,fb)=>{
+  let sum=0
+  for(const a of A)for(const b of B)sum+=damage(a,b)/stats[a].interval*stats[a].range**1.5*
+   attackBonus(fa,a)*protection(fb,b,a===4)/stats[b].hp
+  return sum
+ }
+ // The same gold buys more cheap soldiers, and numbers count twice.
+ const cost=mix.reduce((sum,k)=>sum+prices[k],0)/mix.length/65
+ return foes.length?Math.log(rate(mix,form,foes,foeForm)/rate(foes,foeForm,mix,form)/cost**2):0
 }
 class Battle {
  constructor(team,drawEnemy=kind=>({kind}),difficulty='Normal'){
@@ -1411,51 +1445,33 @@ class Battle {
   return true
  }
  planEnemy(){
-  // Choose the next recruit from visible troops, never an unfinished sketch.
-  const ours=stats.map(()=>0),theirs=ours.slice()
-  for(const u of this.units)(u.side?theirs:ours)[u.kind]++
-  const n=theirs.reduce((a,b)=>a+b,0)
-  const players=Math.max(1,this.units.length-n)
-  const ranged=ours[4]*3>=players
-  const armor=ours[3]*3>=players
-  let kind
-  if(this.difficulty==='Easy')kind=[2,0,1,3,4][this.count[1]%5]
-  else if((this.difficulty==='Hard'||this.difficulty==='Expert')&&n>=2&&ranged){
-   kind=[5,5,5,3,3][this.count[1]%5]
+  // Only what the player can see too: the soldiers on the field, never a sketch.
+  const foes=this.units.filter(u=>!u.side),own=stats.map(()=>0)
+  for(const u of this.units)if(u.side)own[u.kind]++
+  const {knows,review,guess,stay,stray}=planners[this.difficulty]
+  if(!this.plan||--this.planLeft<=0){
+   // The first plan is any one of them, so that matches start differently.
+   const form=autoFormation(this.units,0),seen=this.plan?foes.map(u=>u.kind):[]
+   let best=-Infinity,next
+   for(const plan of plans){
+    if(plan.from>knows)continue
+    const worth=matchup(plan.mix,plan.form,seen,form)+Math.random()*guess+(plan===this.plan?stay:0)
+    if(worth>best){best=worth;next=plan}
+   }
+   this.plan=next
+   this.planLeft=review
   }
-  else if((this.difficulty==='Hard'||this.difficulty==='Expert')&&ours[2]*2>=players){
-   kind=[1,2,5,5,2][this.count[1]%5]
-  }
-  else if(ours[5]+ours[6]>0&&this.difficulty!=='Normal'){
-   // Build shield ranks against spears and use reach against heavy infantry.
-   const plan=ours[6]>ours[5]?[5,5,4,6,6]:[6,3,6,3,1]
-   kind=plan[this.count[1]%plan.length]
-  }
-  else if(ours[5]*2>=players)kind=1
-  else if(ours[6]*2>=players)kind=4
-  else if(this.difficulty==='Expert'){
-   if(ours[3]*2>=players)kind=theirs[2]>theirs[1]?1:2
-   else if(ours[0]*2>=players)kind=theirs[3]>theirs[2]?2:3
-   else if(ours[4]*2>=players)kind=theirs[3]>theirs[0]?0:3
-   else if(!theirs[3]&&ours[4]+ours[0])kind=3
-   else if(theirs[4]*2<n)kind=4
-   else if(ours[2]+ours[3]>ours[0]+ours[4])kind=1
-   else kind=3
-  }
-  else if(ranged&&theirs[3]<Math.ceil((n+1)/3))kind=3
-  else if(armor&&theirs[2]<Math.ceil((n+1)/2))kind=2
-  else if(!n)kind=2
-  else if(ours[2]*2>=players&&theirs[1]*3<n)kind=1
-  else if(!theirs[4]||!armor&&theirs[4]*3<n)kind=4
-  else if(!theirs[1]&&ours[0]+ours[2]>0)kind=1
-  else if(!theirs[3]&&!armor)kind=3
-  else kind=2
+  // Fill the gap in the plan, so a broken combination is completed again first.
+  const {mix}=this.plan,share=k=>own[k]/mix.filter(m=>m===k).length
+  let kind=mix.reduce((a,k)=>share(k)<share(a)?k:a)
+  if(Math.random()<stray)kind=Math.floor(Math.random()*stats.length)
   this.enemyKind=kind
   this.enemyDrawing=this.drawEnemy(kind)
  }
  commandEnemy(){
   const expert=this.difficulty==='Expert'
-  if(!expert&&this.difficulty!=='Hard')return
+  // Easy and Normal line up by the same rule as the player's army.
+  if(!expert&&this.difficulty!=='Hard')return this.form(autoFormation(this.units,1),1)
   const army=this.units.filter(u=>u.side),opponents=this.units.filter(u=>!u.side)
   if(!army.length)return
   const front=Math.min(...army.map(u=>u.x))
@@ -2094,7 +2110,7 @@ function modal(html,actions,locked=false){
  window.helpScenes?.mount(box)
 }
 $('close').onclick=()=>dialog.close()
-$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>'+lineRule+' Tap a soldier in the guide to watch it being drawn. Several lines work too. Rough lines are fine. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. Your army charges by itself. The soldiers you send decide its formation.</p><p>The AI matches your starting army size and recruits one soldier each time you do. Easy repeats a lineup. Normal counters your troops. Hard also switches formations. Expert adapts its recruits and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
+$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>'+lineRule+' Tap a soldier in the guide to watch it being drawn. Several lines work too. Rough lines are fine. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. Your army charges by itself. The soldiers you send decide its formation.</p><p>The AI matches your starting army size and recruits one soldier each time you do. It builds towards a combination or another plan. Easy keeps one plan, Normal changes it when your army beats it, Hard judges better, and Expert checks most often and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
@@ -2669,7 +2685,7 @@ if(typeof module!=='undefined')module.exports={EconomyBattle,prices,upgrades}
   restart(level)
   requestAnimationFrame(tick)
  }
- $('help').onclick=()=>modal('<h2>Ink Siege Gold</h2>'+(window.recorder?'<p>'+window.recorder.notice+'</p>':'')+'<p>Buy troops to destroy the red castle. Each click spends the listed gold and sends one soldier. Your army charges by itself. Near the red castle it switches to Wedge.</p><p>Both sides start with 180 gold and earn 12 per second. Each mine upgrade adds 4 per second. The AI pays the same prices from its own treasury.</p><p>Both castles heal 50 HP each second. Lead on health after three minutes or destroy the enemy castle first.</p>'+'<p>The soldiers you send decide the formation. Those that make it up glow in gold and get its attack, armor and reach. Speed counts for the whole army. Armor +40% means 40% less damage taken.</p><div id="combos"></div><p>Restart on another difficulty</p>',
+ $('help').onclick=()=>modal('<h2>Ink Siege Gold</h2>'+(window.recorder?'<p>'+window.recorder.notice+'</p>':'')+'<p>Buy troops to destroy the red castle. Each click spends the listed gold and sends one soldier. Your army charges by itself. Near the red castle it switches to Wedge.</p><p>Both sides start with 180 gold and earn 12 per second. Each mine upgrade adds 4 per second. The AI pays the same prices from its own treasury.</p><p>The AI buys towards a combination or another plan. Easy keeps one plan. The others change it when your army has the better of it, and harder ones judge better.</p><p>Both castles heal 50 HP each second. Lead on health after three minutes or destroy the enemy castle first.</p>'+'<p>The soldiers you send decide the formation. Those that make it up glow in gold and get its attack, armor and reach. Speed counts for the whole army. Armor +40% means 40% less damage taken.</p><div id="combos"></div><p>Restart on another difficulty</p>',
   [['Resume',()=>{},'blue'],...Object.keys(difficulties).map(level=>[level,()=>restart(level)])])
  function restart(level){
   // The existing animation loop continues with the fresh battle.

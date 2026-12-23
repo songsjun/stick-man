@@ -1492,7 +1492,7 @@ function hammerMissing(units,side){
 }
 const repairRate=50
 const tower={range:5,interval:90,flight:30,hit:12}
-const difficulties={Easy:'Fixed lineup',Normal:'Counters',Hard:'Formations',Expert:'Adaptive tactics'}
+const difficulties={Easy:'One plan',Normal:'Changes plans',Hard:'Counters you',Expert:'Adaptive tactics'}
 // Nobody commands an army by hand, so that a player only has to draw. It always
 // charges, and the soldiers on the field decide how: Wedge near the enemy castle,
 // unless the own castle is in the same danger. Otherwise the combination that the
@@ -1510,6 +1510,38 @@ function autoFormation(units,side){
   }
  }
  return best
+}
+// The AI builds an army towards one of these plans, in these shares of soldiers.
+// Harder opponents know more of them.
+const plans=[
+ {name:'Rush',from:0,form:0,mix:[0,0,2]},
+ {name:'Square',from:0,form:5,mix:[2,3,2]},
+ {name:'Maniple',from:0,form:6,mix:[2,5]},
+ {name:'Tortoise',from:1,form:8,mix:[5,3,5]},
+ {name:'Phalanx',from:1,form:4,mix:[1,3,1]},
+ {name:'Shield Wall',from:2,form:9,mix:[6,3,6]},
+ {name:'Triplex',from:1,form:7,mix:[2,5,1]},
+ {name:'Archers behind shields',from:2,form:0,mix:[4,3,4]},
+ {name:'Hollow',from:3,form:10,mix:[5,6,4]}
+]
+// review: recruits between two looks at the player's army. guess: how wrong the AI
+// may judge a plan. stay: how much better another plan must look to change over.
+const planners={
+ Easy:{knows:0,review:Infinity,guess:9,stay:0,stray:.5},
+ Normal:{knows:1,review:5,guess:2,stay:.5,stray:.3},
+ Hard:{knows:2,review:4,guess:1.5,stay:.3,stray:.2},
+ Expert:{knows:3,review:2,guess:.8,stay:.2,stray:0}
+}
+// How well one army should do against another, above 0 is good. Reach counts for
+// a lot, because soldiers strike while the others are still walking up.
+function matchup(mix,form,foes,foeForm){
+ const rate=(A,fa,B,fb)=>{
+  let sum=0
+  for(const a of A)for(const b of B)sum+=damage(a,b)/stats[a].interval*stats[a].range**1.5*
+   attackBonus(fa,a)*troopModifier(fa,fb,a,b)/stats[b].hp
+  return sum
+ }
+ return foes.length?Math.log(rate(mix,form,foes,foeForm)/rate(foes,foeForm,mix,form)):0
 }
 class Battle {
  constructor(team,drawEnemy=kind=>({kind}),difficulty='Normal',pace='Steady'){
@@ -1546,62 +1578,38 @@ class Battle {
   return true
  }
  planEnemy(){
-  // Choose the next recruit from visible troops, never an unfinished sketch.
-  const ours=stats.map(()=>0),theirs=ours.slice()
-  for(const u of this.units)(u.side?theirs:ours)[u.kind]++
-  const n=theirs.reduce((a,b)=>a+b,0)
-  const players=Math.max(1,this.units.length-n)
-  const ranged=ours[4]*3>=players
-  const armor=ours[3]*3>=players
-  let kind
-  if(this.difficulty==='Easy')kind=[2,0,1,3,4][this.count[1]%5]
-  else if((this.difficulty==='Hard'||this.difficulty==='Expert')&&n>=2&&ranged){
-   kind=[5,5,5,3,3][this.count[1]%5]
+  // Only what the player can see too: the soldiers on the field, never a sketch.
+  const foes=this.units.filter(u=>!u.side),own=stats.map(()=>0)
+  for(const u of this.units)if(u.side)own[u.kind]++
+  const {knows,review,guess,stay,stray}=planners[this.difficulty]
+  if(!this.plan||--this.planLeft<=0){
+   // The first plan is any one of them, so that matches start differently.
+   const form=autoFormation(this.units,0),seen=this.plan?foes.map(u=>u.kind):[]
+   let best=-Infinity,next
+   for(const plan of plans){
+    if(plan.from>knows)continue
+    const worth=matchup(plan.mix,plan.form,seen,form)+Math.random()*guess+(plan===this.plan?stay:0)
+    if(worth>best){best=worth;next=plan}
+   }
+   this.plan=next
+   this.planLeft=review
   }
-  else if((this.difficulty==='Hard'||this.difficulty==='Expert')&&ours[2]*2>=players){
-   kind=[1,2,5,5,2][this.count[1]%5]
-  }
-  else if(ours[5]+ours[6]>0&&this.difficulty!=='Normal'){
-   // Build shield ranks against spears and use reach against heavy infantry.
-   const plan=ours[6]>ours[5]?[5,5,4,6,6]:[6,3,6,3,1]
-   kind=plan[this.count[1]%plan.length]
-  }
-  else if(ours[5]*2>=players)kind=1
-  else if(ours[6]*2>=players)kind=4
-  else if(this.difficulty==='Expert'){
-   if(ours[3]*2>=players)kind=theirs[2]>theirs[1]?1:2
-   else if(ours[0]*2>=players)kind=theirs[3]>theirs[2]?2:3
-   else if(ours[4]*2>=players)kind=theirs[3]>theirs[0]?0:3
-   else if(!theirs[3]&&ours[4]+ours[0])kind=3
-   else if(theirs[4]*2<n)kind=4
-   else if(ours[2]+ours[3]>ours[0]+ours[4])kind=1
-   else kind=3
-  }
-  else if(ranged&&theirs[3]<Math.ceil((n+1)/3))kind=3
-  else if(armor&&theirs[2]<Math.ceil((n+1)/2))kind=2
-  else if(!n)kind=2
-  else if(ours[2]*2>=players&&theirs[1]*3<n)kind=1
-  else if(!theirs[4]||!armor&&theirs[4]*3<n)kind=4
-  else if(!theirs[1]&&ours[0]+ours[2]>0)kind=1
-  else if(!theirs[3]&&!armor)kind=3
-  else kind=2
+  // Fill the gap in the plan, so a broken combination is completed again first.
+  const {mix}=this.plan,share=k=>own[k]/mix.filter(m=>m===k).length
+  let kind=mix.reduce((a,k)=>share(k)<share(a)?k:a)
+  if(Math.random()<stray)kind=Math.floor(Math.random()*stats.length)
   this.enemyKind=kind
   this.enemyDrawing=this.drawEnemy(kind)
  }
  commandEnemy(){
   const expert=this.difficulty==='Expert'
-  const normal=this.difficulty==='Normal'&&this.enemyInterval
-  if(!expert&&!normal&&this.difficulty!=='Hard')return
+  // Easy and Normal line up by the same rule as the player's army.
+  if(!expert&&this.difficulty!=='Hard')return this.form(autoFormation(this.units,1),1)
   const army=this.units.filter(u=>u.side),opponents=this.units.filter(u=>!u.side)
   if(!army.length)return
   const front=Math.min(...army.map(u=>u.x))
   const gap=opponents.length?front-Math.max(...opponents.map(u=>u.x)):Infinity
   const attacking=army.some(u=>u.x<=stats[u.kind].range)
-  // Normal gives players a predictable six-second window to respond.
-  if(normal){
-   if(this.frame>=1920)this.form(attacking||Math.floor((this.frame-1920)/360)%2?2:1,1)
-   return
-  }
   // Use Wall in contact and Wedge on an exposed castle. Expert can
   // close open ground in Column and regroup under its own tower.
   const regroup=expert&&army.length<=opponents.length&&front>10&&gap>3&&
@@ -2334,7 +2342,7 @@ function instructions(page='Basics',leave){
  const basics='<div id="intro"></div><h3>Draw and deploy</h3><p>'+lineRule+' Open Soldiers to watch each one being drawn. Several lines work too.</p><p>A finished soldier deploys when you pause. Anything else waits for you to go on. Teach saves examples without deploying them.</p>'+
  '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies.</p>'+
  '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. Both castles recover '+repairRate+' HP each second up to 500 and fire at nearby enemies. Attack together to overcome repairs.</p>'+
- '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. Easy repeats a lineup. Normal responds to your troops and alternates Wall and Wedge every six seconds after opening in Line. It uses Wedge at your castle. Hard chooses special formations based on the fight. Expert also answers your formation.</p>'+
+ '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. The AI builds towards a combination or another plan, one soldier at a time, and starts each match with a different one. It sees only the soldiers on the field, not your drawing. Easy keeps its plan for the whole match. Normal looks at your army every five recruits, may change its plan, and still sends a random soldier now and then. Hard knows more plans and judges better. Expert checks every two recruits, never strays, and also answers your formation.</p>'+
  '<h3>Keyboard drawing</h3><p>Tab to the paper. Use arrow keys to move and Space to start or stop a line.</p>'
  modal('<div id="manual"><h2>Instructions</h2>'+(duel?'<p>Multiplayer continues while you read.</p>':'')+
  '<nav aria-label="Instructions">'+['Basics','Soldiers','Tactics'].map(name=>'<button>'+name+'</button>').join('')+'</nav><div id="chapter"></div></div>',actions)
