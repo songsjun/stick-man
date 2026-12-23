@@ -386,7 +386,10 @@ body.playing{--strip:91px}
 #formations button{flex-direction:column;font-size:clamp(12px,1.35vw,17px);min-height:37px;gap:0;padding:1px 0;border-width:2px;border-radius:9px;line-height:1.05}
 #formations button.locked{background:#dde8f1;color:#4d5d72}
 #formations button small{font:11px Text;line-height:1}
-#formations button:nth-child(4){grid-column:span 2}
+#formations #hammer{background:#ffda54;font-size:clamp(9px,1.1vw,14px);white-space:normal}
+#formations #hammer.locked{background:#dde8f1}
+#formations #hammer.active{background:#15653c;color:white;opacity:1}
+@media(max-width:760px){#formations #hammer{font-size:9px}#formations #hammer small{font-size:8px}}
 @media(max-width:1000px){#types button{font-size:12px}#formations button{font-size:12px}}
 @media(max-width:500px),(max-width:740px) and (orientation:landscape){
  #formations{gap:3px}
@@ -433,6 +436,20 @@ body:not(.playing) #types,body:not(.playing) #colors,.teaching #types,.teaching 
 }
 
 #formations button.counter{box-shadow:inset 0 0 0 3px #199653}
+
+dialog:has(#manual){width:min(680px,95vw);padding:14px 20px 22px}
+#manual{text-align:left;font-size:15px;line-height:1.45}
+#manual nav{display:flex;gap:6px;position:sticky;top:-14px;background:var(--paper);padding:9px 0;z-index:1}
+#manual nav button{flex:1;min-width:0;margin:0;padding:4px;min-height:38px;font-size:17px}
+#manual [aria-pressed=true]{background:var(--blue);color:white}
+#manual h3{font:22px Show;color:#205adb;margin:16px 0 4px}
+#manual p{margin:6px 0}
+#manual article{display:flow-root;border-top:2px dashed #abc6d9;margin-top:16px}
+#manual canvas{float:right;width:85px;height:102px;margin:12px 0 4px 10px;background:#ebf6fc;border-radius:12px}
+#manual .unitStats{display:flex;gap:5px;flex-wrap:wrap;clear:both}
+#manual .unitStats span{font-size:13px;padding:4px 7px;border-radius:6px;background:#dfedff}
+#manual .formationGuide b{display:block}
+@media(max-width:500px){dialog:has(#manual){padding-inline:11px}#manual{font-size:14px}}
 #lounge,.lobby #studio,.lobby #menu,.playing #menu,.preparing #menu,.duel #opponent{display:none}
 #menu{min-height:38px;font-size:18px;padding:5px 10px;position:absolute;right:7%;top:10px}
 header{position:relative}
@@ -985,6 +1002,12 @@ function formationNeeds(units,side,index){
 function canForm(units,side,index){
  return formationNeeds(units,side,index).every(r=>r.have>=r.need)
 }
+const anvilKinds=[1,3,6],hammerKinds=[0,2,5]
+const hammerDuration=8*60,hammerCooldown=18*60
+function hammerMissing(units,side){
+ const alive=kinds=>units.some(u=>u.side===side&&u.hp>0&&kinds.includes(u.kind))
+ return !alive(anvilKinds)?'Defender':!alive(hammerKinds)?'Attacker':''
+}
 const repairRate=50
 const tower={range:5,interval:90,flight:30,hit:12}
 const difficulties={Easy:'Fixed lineup',Normal:'Counters',Hard:'Formations',Expert:'Adaptive tactics'}
@@ -1003,6 +1026,7 @@ class Battle {
   this.count=[0,0]
   this.formation=[0,0]
   this.formReady=[0,0]
+  this.hammerReady=[0,0]
   if(drawEnemy){
    this.enemyInterval=60*(aiPaces[pace]||aiPaces.Steady)
    this.enemyDue=this.enemyInterval
@@ -1093,6 +1117,13 @@ class Battle {
   }else if(formation===3&&canForm(army,1,6))formation=6
   this.form(formation,1)
  }
+ hammer(side=0){
+  this.hammerReady??=[0,0]
+  if(this.frame<1800||this.winner!==undefined||this.frame<this.hammerReady[side]||hammerMissing(this.units,side))return false
+  this.order('charge',side)
+  this.hammerReady[side]=this.frame+hammerCooldown
+  return true
+ }
  order(value,side=0){
   if(this.frame>=1800&&this.winner===undefined)this[side?'otherMode':'mode']=value
  }
@@ -1137,9 +1168,30 @@ class Battle {
   this.defend()
   const tactics=this.formation.map(i=>formations[i])
   const bonus=this.formation.map((f,i)=>strongAgainst[f].includes(this.formation[1-i])?1.4:1)
+  // Pin only opponents in reach of a living anvil. Both armies use the
+  // same pre-movement snapshot so simultaneous activations are symmetric.
+  const active=[0,1].map(side=>this.hammerReady?.[side]>this.frame+hammerCooldown-hammerDuration&&
+   (side?this.otherMode:this.mode)==='charge'&&!hammerMissing(this.units,side))
+  const pinned=new Set(),flanks=new Map()
+  for(const u of this.units){
+   u.anvil=active[u.side]&&anvilKinds.includes(u.kind)
+   if(u.anvil)for(const v of this.units){
+    if(v.side!==u.side&&Math.abs(u.x-v.x)<=stats[u.kind].range)pinned.add(v)
+   }
+  }
+  for(const u of this.units){
+   u.flanking=false
+   if(!active[u.side]||!hammerKinds.includes(u.kind))continue
+   let nearest=Infinity
+   for(const v of pinned){
+    if(v.side===u.side)continue
+    const gap=Math.abs(v.x-u.x)
+    if(gap<nearest){nearest=gap;flanks.set(u,v)}
+   }
+  }
   const ranks=[stats.map(()=>0),stats.map(()=>0)]
   const power=new Map()
-  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*power.get(u)*bonus[u.side]*protection(this.formation[v.side],v.kind,u.kind===4))
+  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*power.get(u)*bonus[u.side]*(v.anvil?.6:1)*(flanks.get(u)===v?1.6:1)*protection(this.formation[v.side],v.kind,u.kind===4))
   // Resolve strikes together so neither castle wins by array order.
   const strikes=[],moves=[],planned=new Map()
   for(const u of this.units){
@@ -1150,6 +1202,19 @@ class Battle {
    u.cool=Math.max(0,u.cool-1)
    u.direction=(u.side?-1:1)*(back?-1:1)
    u.moving=false
+   const flank=flanks.get(u)
+   if(flank){
+    const behind=Math.max(0,Math.min(16,flank.x+u.direction*.45))
+    if((behind-u.x)*u.direction>.04){
+     if(pinned.has(u))flanks.delete(u)
+     else{
+      u.flanking=u.moving=true
+      u.walk+=.32
+      moves.push(u)
+      continue
+     }
+    }
+   }
    const reach=s.range+((u.kind===1&&this.formation[u.side]===4)||(u.kind===4&&this.formation[u.side]===10) ? .6 : 0)
    let target,gap=Infinity,best=-Infinity
    for(const v of this.units){
@@ -1161,12 +1226,13 @@ class Battle {
     const priority=(hp<=0?-1000:hp<=hit(u,v)?100:0)
      +stats[v.kind].hit/stats[v.kind].interval-hp*.12-d
      -(u.kind===4&&v.kind===3?20:0)
-    const score=priority+(counters[u.kind].includes(v.kind)?7:0)
+    const score=priority+(flank===v?200:0)+(counters[u.kind].includes(v.kind)?7:0)
     if(score>best){best=score;gap=d;target=v}
    }
    const castle=u.side?0:16
    if(!back&&(gap<=reach||(advance&&Math.abs(castle-u.x)<=s.range))){
     if(gap>reach)target=null
+    if(target)u.direction=Math.sign(target.x-u.x)||u.direction
     if(!u.cool){
      u.cool=Math.round(s.interval*60)
      u.strike=this.frame
@@ -1174,7 +1240,7 @@ class Battle {
      if(target)planned.set(target,(planned.get(target)||0)+hit(u,target))
      strikes.push([u,target])
     }
-   }else if(back||advance){
+   }else if(!pinned.has(u)&&(back||advance)){
     moves.push(u)
     u.moving=true
     u.walk+=.19
@@ -1182,7 +1248,8 @@ class Battle {
   }
   // Everyone checks range from the same position snapshot.
   for(const u of moves){
-   u.x+=u.direction*stats[u.kind].speed*tactics[u.side].speed/60
+   u.x+=u.direction*stats[u.kind].speed*tactics[u.side].speed*(u.flanking?2.6:1)/60
+   u.x=Math.max(0,Math.min(16,u.x))
    if(u.direction===(u.side?1:-1))u.x=u.side?Math.min(u.home,u.x):Math.max(u.home,u.x)
   }
   for(const [u,v] of strikes){
@@ -1626,10 +1693,11 @@ $('sound').onclick=()=>{
 function requiredTroops(f){
  return f.requires.map(([k,n])=>n+' '+(n===1?stats[k].name:['Stickmen','Spearmen','Swordsmen','Shieldmaids','Archers','Legionaries','Hoplites'][k])).join(' + ')
 }
+const hammerGuide='<p><b>Hammer &amp; Anvil</b> · Tap the gold button as the armies meet to charge in your current formation. Spearmen, Shieldmaids and Hoplites pin enemies in reach and take 40% less troop damage. Stickmen, Swordsmen and Legionaries run behind pinned enemies and hit them 60% harder. Keep at least one soldier from each group alive. For example, use a Spearman and a Stickman. Lasts 8 seconds, recharges in 18 seconds. Retreat pauses the attack but the timer keeps running.</p>'
 function formationGuide(){
- return '<p>Switch every 2 seconds. Green outlines show counters, which deal 40% more damage to troops. Only the first five living soldiers of each type deal full damage. Extras deal half until a spot opens.</p><div class="formationGuide">'+formations.map((f,i)=>'<p><b>'+(f.title||f.name)+'</b> · '+(f.requires?requiredTroops(f):f.tip)+'<br>'+f.description+(strongAgainst[i].length?' Counters '+strongAgainst[i].map(j=>formations[j].title||formations[j].name).join(', ')+'.':'')+'</p>').join('')+'</div><p>Special formations return to Line if too few required soldiers survive.</p>'
+ return '<h3>Orders</h3><p>Combat starts with an automatic Charge. Press Retreat to return home and defend. Press Charge again to advance. Both commands are free and affect reinforcements.</p><h3>Active ability</h3>'+hammerGuide+'<h3>Formations</h3><p>After preparation, tap a formation to apply it to the whole army. You can switch every 2 seconds. Green outlines show counters, which deal 40% more damage to troops. Only the first five living soldiers of each type deal full damage. Extras deal half until a spot opens.</p><div class="formationGuide">'+formations.map((f,i)=>'<p><b>'+(f.title||f.name)+'</b> · '+(f.requires?'Requires '+requiredTroops(f):'Any army · '+f.tip)+'<br>'+f.description+(strongAgainst[i].length?' Counters '+strongAgainst[i].map(j=>formations[j].title||formations[j].name).join(', ')+'.':'')+'</p>').join('')+'</div><p>Special formations return to Line if too few required soldiers survive.</p>'
 }
-$('formationTip').onclick=()=>modal('<h2>Army formations</h2>'+formationGuide(),[['Resume',()=>{},'blue']])
+$('formationTip').onclick=()=>instructions('Tactics')
 function modal(html,actions,locked=false){
  const box=$('dialogBody')
  box.innerHTML=html
@@ -1644,7 +1712,46 @@ function modal(html,actions,locked=false){
  if(!dialog.open)dialog.showModal()
 }
 $('close').onclick=()=>dialog.close()
-$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body, two arms and two legs. Rough lines are fine. For a Legionary or Hoplite, add a shield opposite a sword or spear. Pause for half a second to add a soldier. Teach saves examples without deploying them. All formations appear during combat.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers. Pause for half a second after each sketch to deploy it automatically. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Your army charges automatically. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>The AI matches your starting army size then recruits on its own timer. Choose AI speed separately from strategy. Easy repeats a lineup. Normal counters your troops. Hard also switches formations. Expert adapts its recruits and can regroup near its tower for two seconds. Both armies coordinate attacks using the same targeting rules. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
+const soldierRoles=[
+ 'Your fastest runner. Rush exposed archers or flank a pinned enemy as the hammer.',
+ 'Fight from behind shields. Long reach makes this an anvil that can pin enemies before swords reach it.',
+ 'A hard-hitting melee attacker. Use as the hammer or switch to Wedge to damage a castle.',
+ 'Your toughest defender. Absorbs arrows and pins enemies as the anvil while allies close in.',
+ 'Shoot from behind the front line. Keep this low-health unit away from fast runners. Archers cannot pin or flank.',
+ 'A durable hammer for close combat. Pair with a Shieldmaid to unlock Tortoise against volleys.',
+ 'An armored anvil with long reach. Pair with a Shieldmaid to form Shield Wall against melee attacks.'
+]
+function soldierGuide(){
+ return '<p>Damage is per hit before bonuses. Range and movement speed use soldier heights and heights per second. The first five living soldiers of each type deal full damage. Extra copies deal half until a spot opens.</p>'+
+ stats.map((s,k)=>{
+  const matchups=stats.flatMap((target,j)=>damage(k,j)===s.hit?[]:[target.name+' '+damage(k,j)])
+  return '<article><canvas aria-label="'+s.name+' drawing"></canvas><h3>'+s.name+'</h3><p>'+s.hint+'</p><p>'+soldierRoles[k]+'</p><p>Strong against '+counters[k].map(i=>stats[i].name).join(' and ')+'.</p>'+
+  '<div class="unitStats">'+[s.hp+' HP',s.hit+' damage','Every '+s.interval+'s','Range '+s.range,'Speed '+s.speed].map(v=>'<span>'+v+'</span>').join('')+'</div>'+
+  (matchups.length?'<p>Damage per hit against specific troops · '+matchups.join(', ')+'</p>':'')+'</article>'
+ }).join('')
+}
+function instructions(page='Basics',leave){
+ const duel=!!window.duel?.active
+ const actions=[[battle?'Resume':'Got it',()=>{},'blue']]
+ if(duel&&leave)actions.push(['Leave room',leave])
+ else if(battle&&!duel)actions.push(['End battle & edit army',editArmy])
+ const basics='<h3>Draw and deploy</h3><p>Draw a head, body, two arms and two legs. Add gear before pausing for half a second. A valid drawing deploys automatically. Open Soldiers for sample drawings. Teach saves examples without deploying them.</p>'+
+ '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies.</p>'+
+ '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. Both castles recover '+repairRate+' HP each second up to 500 and fire at nearby enemies. Attack together to overcome repairs.</p>'+
+ '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. Easy repeats a lineup. Normal responds to your troop mix. Hard changes formations. Expert also adapts its opening orders.</p>'+
+ '<h3>Keyboard drawing</h3><p>Tab to the paper. Use arrow keys to move and Space to start or stop a line.</p>'
+ modal('<div id="manual"><h2>Instructions</h2>'+(duel?'<p>Multiplayer continues while you read.</p>':'')+
+ '<nav aria-label="Instructions">'+['Basics','Soldiers','Tactics'].map(name=>'<button>'+name+'</button>').join('')+'</nav><div id="chapter"></div></div>',actions)
+ const show=name=>{
+  for(const btn of $('manual').querySelectorAll('nav button'))btn.setAttribute('aria-pressed',btn.textContent===name)
+  $('chapter').innerHTML=name==='Soldiers'?soldierGuide():name==='Tactics'?formationGuide():basics
+  $('chapter').querySelectorAll('canvas').forEach((canvas,k)=>miniature(canvas,models[k]))
+  dialog.scrollTop=0
+ }
+ for(const btn of $('manual').querySelectorAll('nav button'))btn.onclick=()=>show(btn.textContent)
+ show(page)
+}
+$('help').onclick=()=>window.duel?.active?window.duel.help():instructions()
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
@@ -1990,6 +2097,18 @@ const formButtons=formations.map((f,i)=>{
  $('formations').append(btn)
  return btn
 })
+const hammerButton=document.createElement('button')
+hammerButton.id='hammer'
+hammerButton.innerHTML='Hammer &amp; Anvil<small></small>'
+hammerButton.title='Pin enemies with defenders and flank with melee attackers'
+$('formations').append(hammerButton)
+hammerButton.onclick=()=>{
+ if(hammerMissing(battle.units,0))return modal('<h2>Hammer &amp; Anvil</h2>'+hammerGuide,[['Resume',()=>{},'blue']])
+ if(window.duel?.active)window.duel.hammer()
+ else battle.hammer()
+ soundtrack.rally()
+ hud()
+}
 for(const id of ['charge','retreat'])$(id).onclick=()=>{if(window.duel?.active)window.duel.order(id);else battle.order(id);if(id==='charge')soundtrack.rally();else beep(330);hud()}
 function hud(){
  const b=battle,prep=b.frame<1800
@@ -2023,6 +2142,15 @@ function hud(){
   $(id).disabled=prep||b.winner!==undefined
   $(id).setAttribute('aria-pressed',b.mode===id)
  }
+ const remaining=Math.max(0,(b.hammerReady?.[0]||0)-b.frame)
+ const duration=remaining-hammerCooldown+hammerDuration
+ const missing=hammerMissing(b.units,0)
+ const running=duration>0&&!missing&&b.mode==='charge'
+ hammerButton.disabled=remaining>0||b.winner!==undefined
+ hammerButton.classList.toggle('locked',!!missing&&!remaining)
+ hammerButton.classList.toggle('active',running)
+ const label=running?'Active '+Math.ceil(duration/60)+'s':remaining?Math.ceil(remaining/60)+'s':missing?'Need '+missing:'Ready'
+ if(hammerButton.lastChild.textContent!==label)hammerButton.lastChild.textContent=label
  const current=b.formation[0]
  const wait=Math.max(0,(b.formReady?.[0]||0)-b.frame)
  for(const [i,f] of formations.entries()){
@@ -2077,7 +2205,7 @@ function drawBattle(){
   const elapsed=u.seenAt==null?0:Math.max(0,now-u.seenAt)
   u.displayX=u.seenAt==null?u.x:u.fromX+(u.x-u.fromX)*Math.min(1,elapsed/u.blendMs)
   const form=b.formation[u.side]
-  const slot=slots.get(u),lane=slot?.lane??u.lane
+  const slot=slots.get(u),lane=u.flanking?(u.lane%2?4.6:-.6):slot?.lane??u.lane
   const offset=slot?slot.depth:form===2?Math.abs(u.lane-2)*.47:form===3?u.lane*.48:form===4?(u.kind===3?0:.72):form===5?(u.lane===0||u.lane===4?0:1.05):0
   const row=ranks[u.side],last=row.get(lane),base=X(u.displayX)+(u.side?1:-1)*offset*size
   let x=base
@@ -2097,7 +2225,7 @@ function drawBattle(){
   x+=face*size*((ranged?.04:.18)*thrust-.21*recoil)*motion
   const y=Y(lane,u.side)-size*.055*recoil*motion
   positions.set(u,[x,y-size*.52])
-  oval(c,x,y,size*.4,size*.08,'#24333330')
+  oval(c,x,y,size*.4,size*.08,u.anvil?'#249ccf99':u.flanking?'#ffa500cc':'#24333330')
   puppet(c,u.rig||models[u.kind],x,y,size,impact?'#ff7537':u.color||ink,gait*motion,swing,face,col)
   if(ranged&&attack<.4){
    arrow(c,x,y-size*.52,X(u.aim.x),Y(u.aim.lane,1-u.side)-size*.52,attack/.4,size*.55,size*.54,col)
@@ -2572,6 +2700,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    note.textContent='Multiplayer opens the online game. Choose Multiplayer there to create or join a room.'
    panel.insertBefore(note,$('notice'))
   }else button('Multiplayer',multiplayer,'blue')
+  button('Instructions',()=>instructions(),'quiet')
  }
  menu.onclick=home
  function multiplayer(){
@@ -2659,7 +2788,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  function state(m){
   if(!active)return
   if(side){
-   m.hp.reverse();m.count.reverse();m.formation?.reverse();m.formReady?.reverse()
+   m.hp.reverse();m.count.reverse();m.formation?.reverse();m.formReady?.reverse();m.hammerReady?.reverse()
    if(m.winner!==undefined&&m.winner<2)m.winner=1-m.winner
    for(const u of m.units){
     u.side=1-u.side;u.x=16-u.x;u.home=16-u.home
@@ -2762,6 +2891,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  })
  window.duel={
   get active(){return active},
+  hammer:()=>send({type:'hammer'}),
   form:value=>send({type:'formation',value}),
   order:value=>send({type:'order',value}),
   recruit(kind,lines,color,joined){
@@ -2772,7 +2902,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
     $('paper').inert=true
    }
   },
-  help:()=>modal('<h2>Room '+room+'</h2><p>Battle continues while you’re here. Draw a soldier and pause for half a second to deploy. Charge together to overpower castle repairs.</p>'+formationGuide(),[['Resume',()=>{},'blue'],['Leave room',home]],true)
+  help:()=>instructions('Basics',home)
  }
  home();joinInvite()
 })()
