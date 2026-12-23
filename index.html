@@ -153,7 +153,6 @@ meter::-webkit-meter-optimum-value{background:#2867ec}
 .hp{position:relative}
 .hp small{position:absolute;top:100%;left:50%;transform:translateX(-50%);white-space:nowrap;background:#ddffcb;color:#175f36;border:2px solid #1d273b;border-radius:11px;padding:2px 8px;font-size:13px}
 /* Live drawing sits beside the field or below it on portrait screens. */
-#join{position:absolute;opacity:0;pointer-events:none;top:2%;width:100%;text-align:center;color:#164cb8;font:19px Show}
 body.playing{--map:60vw;--stage:100dvh;padding:0;overflow:hidden;background:#bfe6fc}
 .playing #land,.playing #field{width:var(--map);height:var(--stage)}
 .playing header{width:var(--map);position:fixed;top:0;left:0;right:auto;margin:0;height:72px;padding:0 12px;max-width:none;pointer-events:none}
@@ -534,9 +533,9 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 <div class="row tools"><button aria-label="Undo" id="undo" class="icon"></button><button aria-label="Clear drawing" class="icon" id="clear"></button></div></div>
 <div id="types" aria-label="Troop type"></div>
 <div id="area">
+<div id="join" role="status"></div>
 <canvas id="pad" tabindex="0" aria-label="Draw a soldier. Arrow keys move the pencil. Space toggles drawing."></canvas>
 <div id="ghost">Draw here!<svg viewBox="0 0 70 55"><path d="M64 5Q80 43 7 40m12-10L6 40l12 10"/></svg></div>
-<div id="join" role="status"></div>
 <div id="hint" role="status" hidden></div>
 </div>
 <div id="actions" class="row"><div id="colors" class="row" aria-label="Ink color"></div>
@@ -2057,7 +2056,7 @@ function skirmish(c,time){
 }
 </script><script>// Original Web Audio score and effects. Unlock on a gesture, including guest play.
 const soundtrack=(()=>{
- let ctx,master,noise,enabled=true,beat=0,next=0,lastHit=-1,lastBow=-1,lastCry=-5
+ let ctx,master,bed,out,noise,enabled=true,beat=0,next=0,lastHit=-1,lastBow=-1,lastCry=-5
  let lastStrike=-1,lastArrow=-1
  function unlock(){
   if(!enabled||!window.AudioContext)return
@@ -2065,6 +2064,9 @@ const soundtrack=(()=>{
    try{ctx=new AudioContext()}catch{return}
    master=ctx.createGain()
    master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination)
+   // Music and battle go through bed, which steps back while a cue plays.
+   bed=out=ctx.createGain()
+   bed.connect(master)
    noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
    const samples=noise.getChannelData(0)
    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
@@ -2081,7 +2083,7 @@ const soundtrack=(()=>{
   const envelope=ctx.createGain(),g=envelope.gain
   g.setValueAtTime(0,t);g.linearRampToValueAtTime(level,t+attack)
   g.exponentialRampToValueAtTime(.0001,t+d)
-  source.connect(envelope).connect(master)
+  source.connect(envelope).connect(out)
  }
  function note(t,hz,d,level,type='triangle',end=hz){
   const o=ctx.createOscillator()
@@ -2112,6 +2114,14 @@ const soundtrack=(()=>{
    o.start(t);o.stop(t+d)
   }
   rush(lastCry,900,2400,.62,.09)
+ }
+ // A short sound that the player should notice, whatever else is going on.
+ function cue(play){
+  if(!audible())return
+  const t=ctx.currentTime,g=bed.gain
+  g.cancelScheduledValues(t)
+  g.setTargetAtTime(.25,t,.02);g.setTargetAtTime(1,t+.6,.15)
+  out=master;play({note,rush},t);out=bed
  }
  const tune=[0,7,12,10,7,3,7,10,0,7,12,15,14,10,7,3]
  const roots=[146.83,116.54,130.81,110]
@@ -2173,7 +2183,7 @@ const soundtrack=(()=>{
   const end=winner===0?[0,4,7,12]:winner===1?[7,3,0,-5]:[0,7,0]
   end.forEach((n,i)=>note(now+(broken?.92:0)+i*.15,293.66*2**(n/12),.72,.095))
  }
- return {update,rally,finish,
+ return {update,rally,finish,cue,
   reset(){beat=next=0;lastStrike=lastArrow=-1;lastCry=-5},
   toggle(){enabled=!enabled;unlock();volume();return enabled},
   beep(hz){if(audible())note(ctx.currentTime,hz,.11,.045,'sine')}
@@ -2474,21 +2484,17 @@ function submitSketch(automatic){
  if(result.error){
   window.recorder?.sketch(strokes,result,-1)
   // Never erase an unfinished drawing when its author pauses.
-  if(automatic){problem=result;paint();return}
+  if(automatic){problem=result;paint();window.verdict?.refuse();return}
   if(!window.sketchBook){strokes=[];pencil=null;penDown=false}
-  problem=result;paint();beep(190);return
+  problem=result;paint();window.verdict?.refuse();return
  }
  const rig=result.rig,kind=!battle||preparing||chosenType<0?result.kind:chosenType
  window.recorder?.sketch(strokes,result,kind)
  function recruit(kind){
   function joined(){
    $('event').textContent=stats[kind].name+' joined! Draw another.'
-   strokes=[];pencil=null;penDown=false;problem=null;paint();beep(740)
+   strokes=[];pencil=null;penDown=false;problem=null;paint();window.verdict?.show(kind)
    if(preparing)showTroops()
-   else{
-    $('join').textContent=stats[kind].name+' joined!'
-    $('join').animate([{opacity:1},{opacity:1,offset:.7},{opacity:0}],{duration:1300})
-   }
    hud()
   }
   if(window.duel?.active)window.duel.recruit(kind,strokes,color,joined)
@@ -2502,7 +2508,7 @@ function submitSketch(automatic){
 
  team[editing>=0?editing:team.length]={kind,rig,strokes,color}
  pencil=null;penDown=false
- beep(740);reset()
+ window.verdict?.show(kind);reset()
  $('note').textContent=stats[kind].name+' joined · '+team.length+' / 5'
 }
 let preparing=false,draft
@@ -2529,6 +2535,7 @@ function endPrep(){
 }
 function restoreDraft(){
  window.sketchBook?.exit()
+ window.verdict?.clear()
  stopAuto()
  chosenType=-1
  typeButtons.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===0))
@@ -3054,8 +3061,623 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  })
 })()
 </script>
-<script src="recorder.js"></script>
-<script src="guide.js"></script>
+<script>// Records each match for game design analysis and sends it to the Worker in
+// server/. It only watches: nothing here changes a battle.
+//
+// Sent: drawings made for the match, a timeline of both armies, the rules in
+// force and the outcome. The Worker adds the IP address, rough location and
+// browser type it sees on the connection.
+// Never sent: names, a browser fingerprint, Teach examples or the notebook.
+;(()=>{
+ // Addresses where one Worker serves both the game and the API. GitHub Pages
+ // cannot run the API, so the game there calls the first of them. Anywhere else,
+ // such as a preview or a fork, nothing is sent and the game runs as before.
+ const homes=['https://stickman.kapy.bar','https://stick-man.filda.workers.dev','https://stick-man-fork.filda.workers.dev']
+ const api=homes.includes(location.origin)?location.origin:location.origin==='https://toktokfly.github.io'?homes[0]:null
+ if(!api||new URLSearchParams(location.search).has('samples'))return
+ const key='ink-siege-recorder-v1'
+ // Leave room in localStorage for the player's own drawing examples.
+ const queueBytes=1_000_000,drawingBytes=150_000,eventLimit=4000,sampleFrames=120
+ // token is a random id for this browser. queue holds matches not yet saved.
+ function load(){
+  try{
+   const saved=JSON.parse(localStorage.getItem(key))
+   return {token:saved.token||null,queue:Array.isArray(saved.queue)?saved.queue:[]}
+  }catch{return {token:null,queue:[]}}
+ }
+ function change(edit){
+  const data=load()
+  edit(data)
+  let text=JSON.stringify(data)
+  while(text.length>queueBytes&&data.queue.length){data.queue.shift();text=JSON.stringify(data)}
+  localStorage.setItem(key,text)
+ }
+ // Without storage every visit would look like a new player, so stay off.
+ try{change(()=>{})}catch{return}
+
+ // ---- Sending ----
+ async function request(method,path,token,body,keepalive=false){
+  const headers={}
+  if(token)headers.Authorization='Bearer '+token
+  if(body)headers['Content-Type']='application/json'
+  const response=await fetch(api+path,{method,headers,keepalive,body})
+  const result=await response.json().catch(()=>({}))
+  if(!response.ok)throw Object.assign(Error(result.error||'Server error'),{status:response.status})
+  return result
+ }
+ async function signIn(){
+  const {token}=load()
+  if(token)return token
+  const created=(await request('POST','/v1/players')).token
+  change(data=>{data.token=created})
+  return created
+ }
+ const body=({endedAt,...report})=>JSON.stringify({...report,endedAgo:Math.max(0,Date.now()-endedAt)})
+ async function put(report){
+  for(let retry=false;;retry=true){
+   const token=await signIn()
+   try{return await request('PUT','/v1/reports/'+report.id,token,body(report))}
+   catch(error){
+    // The database no longer knows this token, for example after a reset.
+    if(error.status!==401||retry)throw error
+    change(data=>{data.token=null})
+   }
+  }
+ }
+ // One tab at a time, so two tabs cannot create two players.
+ let last=Promise.resolve()
+ function alone(task){
+  if(navigator.locks)return navigator.locks.request(key,task)
+  last=last.then(task,task)
+  return last
+ }
+ const flush=()=>alone(async()=>{
+  for(const report of load().queue){
+   try{await put(report)}
+   catch(error){
+    // Never acceptable, so drop it. Anything else can be retried later.
+    if(error.status!==400&&error.status!==413)throw error
+   }
+   // Keep a newer version that was queued while this one was on its way.
+   change(data=>{data.queue=data.queue.filter(r=>r.id!==report.id||r.ended!==report.ended||r.frames!==report.frames)})
+  }
+ }).catch(()=>{})
+ function enqueue(report){
+  try{change(data=>{data.queue=[...data.queue.filter(r=>r.id!==report.id),report]})}catch{}
+ }
+
+ // ---- Rules in force ----
+ // Read from the running game, so a tuning change starts a new ruleset by itself.
+ function digest(text){
+  let a=0xdeadbeef,b=0x41c6ce57
+  for(let i=0;i<text.length;i++){
+   const c=text.charCodeAt(i)
+   a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)
+  }
+  a=Math.imul(a^a>>>16,2246822507)^Math.imul(b^b>>>13,3266489909)
+  b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909)
+  return (b>>>0).toString(16).padStart(8,'0')+(a>>>0).toString(16).padStart(8,'0')
+ }
+ const source=text=>[...document.scripts].find(s=>s.textContent.includes(text))?.textContent||''
+ const economy=typeof EconomyBattle!=='undefined'
+ const rules={
+  stats:stats.map(({hint,...s})=>s),
+  damage:stats.map((_,a)=>stats.map((_,d)=>damage(a,d))),
+  counters,
+  formations:formations.map(({description,tip,title,...f})=>f),
+  strongAgainst:typeof strongAgainst==='undefined'?null:strongAgainst,
+  aiPaces:typeof aiPaces==='undefined'?null:aiPaces,
+  repairRate,tower,
+  // Who orders the player's army. Absent in matches from when there were buttons.
+  autoOrders:typeof wedgeReach==='undefined'?null:{order:'charge',wedgeReach,formation:'most troops'},
+  hammer:typeof hammerCooldown==='undefined'?null:{duration:hammerDuration,cooldown:hammerCooldown,anvilKinds,hammerKinds},
+  economy:economy?{prices,upgrades}:null,
+  // Changes in code that the numbers above cannot show, such as a multiplier
+  // inside a function. Whole script blocks, so new helpers are covered too.
+  battleCode:digest(source('class Battle ')+(economy?EconomyBattle:'')),
+  readerCode:digest(source('const soldierModel=')+source('function checkFigure('))
+ }
+
+ // ---- Drawings ----
+ // One entry per sketch. Pausing mid-drawing submits it early, so refused
+ // attempts at the same sketch are counted instead of stored again.
+ let sketches=new WeakMap(),loose=[],firstTouch=null,pen=null
+ const pad=document.getElementById('pad')
+ pad.addEventListener('pointerdown',e=>{
+  pen=e.pointerType||pen
+  // The game's own handler has already added this line.
+  if(strokes.length<=1)firstTouch=performance.now()
+ })
+ pad.addEventListener('keydown',()=>{
+  if(!strokes.length){pen='keyboard';firstTouch=performance.now()}
+ })
+ // used is the troop that was deployed, or -1 when the sketch was refused.
+ function sketch(lines,result,used){
+  if(!lines.length)return
+  let entry=sketches.get(lines)
+  if(!entry){
+   entry={frame:0,tries:0}
+   sketches.set(lines,entry)
+   ;(live?live.drawings:loose).push(entry)
+  }
+  entry.tries++
+  entry.frame=live?battle.frame:0
+  entry.read=result.error?-1:result.kind
+  entry.used=used
+  if(result.error)entry.error??=String(result.error).slice(0,80)
+  entry.ms=firstTouch===null?null:Math.round(performance.now()-firstTouch)
+  entry.color=color
+  entry.lines=lines.map(line=>line.map(p=>p.map(Math.round)))
+ }
+
+ // ---- Timeline ----
+ // Seat 0 is the host, or the player against the AI. A guest sees the field
+ // mirrored, so every side is turned back to its seat before it is stored.
+ let live=null
+ function open(b,link){
+  const seat=link?.seat||0
+  const starters=b.team.map(u=>{
+   if(!sketches.has(u.strokes))sketch(u.strokes,{kind:u.kind},u.kind)
+   return sketches.get(u.strokes)
+  }).filter(Boolean)
+  const before=new Set([...loose,...starters])
+  loose=[]
+  const picked=id=>document.getElementById(id)?.selectedOptions?.[0]?.value||null
+  live={
+   battle:b,seat,start:performance.now(),events:[],units:new Map(),serial:0,nextSample:0,
+   formation:[0,0],mode:[null,null],hammer:[0,0],level:[0,0],
+   drawings:[...before].map(d=>({...d,frame:0})),
+   report:{
+    id:crypto.randomUUID(),mode:link?'duel':economy?'economy':'solo',seat,
+    room:link?link.code+':'+link.round:null,
+    difficulty:link?null:b.difficulty,pace:link||economy?null:picked('pace')
+   }
+  }
+  alone(signIn).catch(()=>{})
+ }
+ function watch(b,link){
+  if(live&&live.battle!==b)close('abandoned')
+  if(!live){
+   if(!b||b.winner!==undefined)return
+   open(b,link)
+  }
+  const {seat,events}=live,frame=b.frame
+  const add=(...event)=>{if(events.length<eventLimit)events.push([frame,...event])}
+  const present=new Set()
+  for(const u of b.units){
+   const id=u.id??u
+   present.add(id)
+   if(live.units.has(id))continue
+   const unit={side:u.side^seat,kind:u.kind,number:live.serial++}
+   live.units.set(id,unit)
+   add('recruit',unit.side,unit.kind,unit.number)
+  }
+  for(const [id,unit] of live.units){
+   if(present.has(id))continue
+   live.units.delete(id)
+   add('lost',unit.side,unit.kind,unit.number)
+  }
+  const modes=link?.modes||[b.mode,b.otherMode]
+  for(const own of [0,1]){
+   const side=own^seat
+   if(b.formation[own]!==live.formation[own])add('formation',side,live.formation[own]=b.formation[own])
+   if(modes[own]!==live.mode[own])add('order',side,live.mode[own]=modes[own])
+   const hammer=b.hammerReady?.[own]||0
+   if(hammer>live.hammer[own])add('hammer',side)
+   live.hammer[own]=hammer
+   const level=b.level?.[own]||0
+   if(level!==live.level[own])add('mine',side,live.level[own]=level)
+  }
+  const done=b.winner!==undefined
+  if(frame>=live.nextSample||done){
+   live.nextSample=frame+sampleFrames
+   const army=[0,1].map(()=>stats.map(()=>0))
+   for(const u of b.units)army[u.side^seat][u.kind]++
+   const seats=pair=>seat?[pair[1],pair[0]]:[...pair]
+   add('state',seats(b.hp),army,...(b.gold?[seats(b.gold)]:[]))
+  }
+  if(done)close('finished')
+ }
+ function snapshot(ended){
+  const {battle:b,seat,drawings,report,events,start}=live
+  const seats=pair=>seat?[pair[1],pair[0]]:[...pair]
+  // Later drawings lose their lines first if a match somehow has too many.
+  let bytes=0
+  const kept=drawings.map(d=>{
+   bytes+=JSON.stringify(d.lines).length
+   return bytes>drawingBytes?{...d,lines:null}:d
+  })
+  return {
+   ...report,ended,
+   winner:b.winner===undefined?null:b.winner===2?2:b.winner^seat,
+   hp:seats(b.hp),recruits:seats(b.count),frames:b.frame,
+   seconds:Math.round((performance.now()-start)/1000),
+   pen,view:[innerWidth,innerHeight],
+   rules,timeline:events,drawings:kept,endedAt:Date.now()
+  }
+ }
+ function close(ended){
+  enqueue(snapshot(ended))
+  live=null
+  // The next battle may start from the same sketches.
+  flush()
+ }
+ // A closed tab counts as abandoned. If the player comes back and the match
+ // goes on, the finished version replaces this one.
+ function stash(send){
+  if(!live)return
+  const report=snapshot('abandoned')
+  enqueue(report)
+  const {token}=load(),text=body(report)
+  // Browsers cap what may outlive a page at 64 KB. The rest goes next visit.
+  if(send&&token&&text.length<60_000)request('PUT','/v1/reports/'+report.id,token,text,true).catch(()=>{})
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stash(false)})
+ window.addEventListener('pagehide',e=>stash(!e.persisted))
+
+ window.recorder={watch,sketch,notice:'Matches, drawings, your IP address and rough location are saved to improve the game, stop cheating and match nearby players.'}
+ flush()
+})()
+</script>
+<script>// Animated help: one short introduction and a loop for every combination.
+//
+// Nothing is filmed. Each scene is a small battle of its own, run by the game's
+// Battle, autoFormation, formations and artwork, with the one-line drawings from
+// lineSample(). So the help changes together with the game. It never touches the match in play, and
+// nothing in here is recorded.
+;(()=>{
+ const calm=matchMedia('(prefers-reduced-motion: reduce)')
+ const style=document.createElement('style')
+ style.textContent=`
+ .stage{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border:3px solid var(--ink);border-radius:14px;background:#cde78b}
+ dialog .stage canvas,#manual .stage canvas{position:absolute;inset:0;float:none;width:100%;height:100%;margin:0;background:none;border-radius:0}
+ .guideCaption{min-height:2.7em;margin:8px 2px!important;font:17px/1.3 Show,sans-serif;color:var(--ink);text-align:left}
+ .guideBar{display:flex;gap:7px;align-items:center}
+ dialog .guideBar button{flex:1;margin:0;min-height:42px;padding:4px 8px;font-size:17px}
+ .guideTime{height:6px;border-radius:3px;background:#d5e3ee;margin:6px 1px 8px;overflow:hidden}
+ .guideTime i{width:100%;height:100%;background:var(--blue);transform-origin:left;transform:scaleX(0)}
+ #intro{scroll-margin-top:64px;margin-bottom:14px}
+ #intro .stage{max-width:min(100%,calc(48dvh*16/9));margin:auto}
+ @media(max-height:520px){#intro .stage{max-width:calc(33dvh*16/9)}.guideCaption{min-height:1.4em;margin:5px 2px!important}dialog .guideBar button{min-height:38px}}
+ .stills{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+ #combos{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin:12px 0;text-align:left}
+ #combos p{margin:6px 2px;line-height:1.3}
+ #combos b{display:block;font:18px Show,sans-serif;color:#205adb}`
+ document.head.append(style)
+ const title=f=>f.title||f.name
+
+ // ---- What a scene can show. Every one paints itself for a time in seconds. ----
+ // Every soldier is drawn along the line that readLine expects, from the green dot.
+ function sketch(kinds,seconds,{labels=true,stagger=.35,hold=.5}={}){
+  const drawings=kinds.map(k=>({line:dense(lineSample(k)),box:lineBounds(k)}))
+  return {paint(c,w,h,t){
+   c.fillStyle='#fffefa';c.fillRect(0,0,w,h)
+   for(let x=13;x<w;x+=26)path(c,[[x,0],[x,h]],null,'#9bc7ea42',1)
+   for(let y=13;y<h;y+=26)path(c,[[0,y],[w,y]],null,'#9bc7ea42',1)
+   const columns=kinds.length>4?3:kinds.length,rows=Math.ceil(kinds.length/columns)
+   const each=(seconds-hold)/(1+stagger*(kinds.length-1))
+   kinds.forEach((kind,i)=>{
+    const done=Math.min(1,Math.max(0,t/each-stagger*i))
+    const {line,box}=drawings[i],boxW=w/columns,boxH=h/rows,room=boxH-(labels?27:10)
+    // One scale for all, so that every soldier has the same height.
+    const size=Math.min(...drawings.flatMap(({box})=>[boxW*.86/box.w,(room-4)/box.h]))
+    c.save()
+    c.translate(boxW*(i%columns+.5)-(box.x+box.w/2)*size,boxH*Math.floor(i/columns)+4+room-(box.y+box.h)*size)
+    c.scale(size,size)
+    const drawn=Math.ceil(done*line.length)
+    if(drawn){
+     path(c,line.slice(0,drawn),null,ink,4)
+     oval(c,...line[0],5,5,startColor)
+     if(done<1)oval(c,...line[drawn-1],5,5,'#ffda54',ink,1.5)
+    }
+    c.restore()
+    if(labels&&done>.6)label(c,stats[kind].name,boxW*(i%columns+.5),boxH*(Math.floor(i/columns)+1)-6,14)
+   })
+  }}
+ }
+ function label(c,text,x,y,size,color=ink){
+  c.font=size+'px Show,sans-serif';c.textAlign='center'
+  c.lineWidth=5;c.strokeStyle='#fffdf4';c.strokeText(text,x,y)
+  c.fillStyle=color;c.fillText(text,x,y)
+ }
+ // A battle without players. The army forms a second after it sets out, so that
+ // the change can be seen.
+ function fight(own,enemy,{from=5,to=11,castle=500,orders=1}={}){
+  let b,land
+  const place=(kind,side,x)=>{
+   b.recruit({kind,rig:models[kind]},side)
+   b.units.at(-1).x=x
+  }
+  function begin(){
+   b=new Battle([],null,'Guide')
+   b.frame=1800;b.mode=b.otherMode='charge';b.zoom=1.75;b.ease=true
+   b.hp=[500,castle]
+   own.forEach((kind,i)=>place(kind,0,from-(i%3)*.45))
+   enemy.forEach((kind,i)=>place(kind,1,to+(i%3)*.45))
+  }
+  return {paint(c,w,h,t){
+   if(!b||b.frame>1800+t*60+1)begin()
+   while(b.frame<1800+Math.floor(t*60)&&b.winner===undefined){
+    b.step()
+    if(b.frame>=1800+orders*60&&(b.frame-1800)%60===0)b.form(autoFormation(b.units,0),0)
+    // Walk to a new place in the ranks instead of jumping there.
+    for(const u of b.units)if(u.rankLane!=null){
+     u.seenLane+=(u.rankLane-u.seenLane)*.12
+     u.seenDepth+=(u.rankDepth-u.seenDepth)*.12
+    }
+    if(b.winner!==undefined)b.over=b.frame
+   }
+   if(b.winner!==undefined)b.fall=Math.min(1,(1800+t*60-b.over)/80)
+   if(!land||land.width!==c.canvas.width){
+    land=document.createElement('canvas')
+    // scenery() reads the size on screen, which a canvas outside the page lacks.
+    Object.defineProperties(land,{clientWidth:{value:w},clientHeight:{value:h}})
+    scenery(land,true)
+   }
+   paintBattle(c,b)
+   c.save();c.globalCompositeOperation='destination-over';c.drawImage(land,0,0,w,h);c.restore()
+   const f=formations[b.formation[0]]
+   if(b.formation[0]&&b.winner===undefined)label(c,title(f),w/2,h*.15,Math.max(17,h*.1),'#205adb')
+  }}
+ }
+ // Scenes one after another. Going back starts the scene that is needed again.
+ function sequence(parts){
+  const length=parts.reduce((n,p)=>n+p.seconds,0)
+  return {length,at(t){
+   let start=0
+   for(const p of parts){
+    if(t<start+p.seconds||p===parts.at(-1))return {part:p,time:Math.min(p.seconds,t-start)}
+    start+=p.seconds
+   }
+  }}
+ }
+
+ // ---- Playing. One clock for all, and only for what is on screen. ----
+ const players=new Set()
+ let clock=0,last=0
+ function wake(){
+  if(!clock&&[...players].some(p=>p.running())){last=performance.now();clock=requestAnimationFrame(tick)}
+ }
+ function tick(now){
+  clock=0
+  const passed=Math.min(.1,(now-last)/1000)
+  last=now
+  for(const p of players){
+   if(!p.canvas.isConnected){players.delete(p);continue}
+   if(p.running())p.advance(passed)
+  }
+  if([...players].some(p=>p.running()))clock=requestAnimationFrame(tick)
+ }
+ const seen=new IntersectionObserver(entries=>{
+  for(const e of entries)for(const p of players)if(p.canvas===e.target){p.visible=e.isIntersecting;if(p.visible)p.draw()}
+  wake()
+ })
+ function stopAll(){
+  for(const p of players)seen.unobserve(p.canvas)
+  players.clear()
+  cancelAnimationFrame(clock);clock=0
+ }
+ dialog.addEventListener('close',stopAll)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()})
+ function player(canvas,show,{playing=true,loop=true,start=0,changed}={}){
+  let c,time=start
+  const p={canvas,visible:false,playing,
+   running:()=>p.playing&&p.visible&&!document.hidden&&!calm.matches,
+   get time(){return time},
+   seek(t){time=t;p.draw()},
+   advance(passed){
+    time+=passed
+    if(time>=show.length){
+     if(loop)time%=show.length
+     else{time=show.length;p.playing=false}
+    }
+    p.draw()
+   },
+   draw(){
+    const w=canvas.clientWidth,h=canvas.clientHeight
+    if(!w)return
+    if(!c||canvas.dataset.size!==w+'x'+h){c=surface(canvas,w,h);canvas.dataset.size=w+'x'+h}
+    const {part,time:t}=show.at(time)
+    c.clearRect(0,0,w,h)
+    part.show.paint(c,w,h,t)
+    changed?.(part,time,p)
+   }}
+  players.add(p);seen.observe(canvas)
+  return p
+ }
+ function stage(name){
+  const el=document.createElement('div')
+  el.className='stage'
+  el.innerHTML='<canvas role="img"></canvas>'
+  el.firstChild.ariaLabel=name
+  return el
+ }
+
+ // ---- Combinations ----
+ // Who shows a formation, and against whom. Its own table says how many it needs.
+ const casts={
+  Phalanx:[[3,3,1,1,1],[2,2,2,2]],Square:[[3,3,2,2],[0,0,0]],Maniple:[[5,5,2],[2,2,2]],
+  Triplex:[[2,2,5,5,1],[2,2,2,2]],Tortoise:[[3,3,5,5,5],[4,4,4]],ShieldWall:[[3,3,6,6],[2,2,2]],Hollow:[[6,6,5,5,4],[0,0,0,0]]
+ }
+ function troops(f){
+  const own=(casts[f.name]?.[0]||[]).slice()
+  for(const [kind,need] of f.requires)while(own.filter(k=>k===kind).length<need)own.push(kind)
+  return own
+ }
+ const slow=f=>f.speed<=.7
+ function combination(f){
+  const kinds=f.requires.map(([kind])=>kind)
+  return sequence([
+   {seconds:2.6,show:sketch(kinds,2.6)},
+   {seconds:7,show:fight(troops(f),casts[f.name]?.[1]||[0,0,0],slow(f)?{from:6.2,to:10.5}:{})}
+  ])
+ }
+ const storm=()=>fight([2,2,0,0,0],[],{from:11.3,castle:formations[2].siege?400:220,orders:.8})
+ function combinations(box){
+  box.replaceChildren()
+  const add=(heading,f,show,still)=>{
+   const card=document.createElement('div'),screen=stage(heading+' form '+title(f)),text=document.createElement('p')
+   text.innerHTML='<b></b><span></span>'
+   text.firstChild.textContent=heading
+   text.lastChild.textContent=title(f)+' · '+f.tip
+   card.append(screen,text);box.append(card)
+   player(screen.firstChild,show,{start:calm.matches?still:0})
+  }
+  for(const f of formations)if(f.requires)add(f.requires.map(([k,n])=>(n>1?n+' × ':'')+stats[k].name).join(' + '),f,combination(f),5)
+  add('Near the red castle',formations[2],sequence([{seconds:7,show:storm()}]),1.2)
+ }
+
+ // ---- Introduction, under a minute ----
+ function script(){
+  const phalanx=formations.find(f=>f.name==='Phalanx'),maniple=formations.find(f=>f.name==='Maniple')
+  const combo=(f,lead,draw,battle)=>[
+   {seconds:draw,still:draw,text:lead+f.requires.map(([k])=>'a '+stats[k].name).join(' and ')+'...',show:sketch(f.requires.map(([k])=>k),draw)},
+   {seconds:battle,still:2.6,text:'...and they form a '+title(f)+' by themselves. '+f.tip+'.',show:fight(troops(f),casts[f.name][1])}]
+  return [
+   {seconds:6.5,still:6.5,text:'Draw a soldier in one line: arm, head, body, legs. Straight lines are enough.',show:sketch([0],6.5,{labels:false,hold:1})},
+   {seconds:4.5,still:2,text:'Pause, and it joins your army as a soldier.',show:fight([0],[],{from:.5,orders:9})},
+   {seconds:9,still:9,text:'Other soldiers start with their weapon or shield. Legionary and Hoplite add a round shield behind the shoulder.',show:sketch([1,2,3,4,5,6],9,{stagger:.45,hold:1})},
+   {seconds:8,still:2.5,text:'Your army marches and fights by itself. You keep drawing.',show:fight([2,1,4,0],[0,2,0],{orders:99})},
+   ...combo(phalanx,'Some soldiers fight better together. Draw ',3.5,7),
+   ...combo(maniple,'Or draw ',3.5,6),
+   {seconds:8,still:1.5,text:'Near the red castle they switch to Wedge and tear it down. That wins the battle!',show:storm()}
+  ]
+ }
+ function introduction(box){
+  const parts=script(),show=sequence(parts)
+  box.replaceChildren()
+  if(calm.matches){
+   // Without motion: one picture for each step.
+   const stills=document.createElement('div')
+   stills.className='stills'
+   for(const p of parts){
+    const card=document.createElement('div'),screen=stage(p.text),text=document.createElement('p')
+    text.textContent=p.text
+    card.append(screen,text);stills.append(card)
+    player(screen.firstChild,sequence([p]),{playing:false,loop:false,start:p.still})
+   }
+   box.append(stills)
+   return
+  }
+  const screen=stage('Animated introduction'),caption=document.createElement('p'),line=document.createElement('div'),bar=document.createElement('div')
+  caption.className='guideCaption';caption.setAttribute('aria-live','polite')
+  line.className='guideTime';line.innerHTML='<i></i>'
+  bar.className='guideBar'
+  const button=(text,fn,cls='')=>{
+   const b=document.createElement('button')
+   b.type='button';b.textContent=text;b.className=cls;b.onclick=fn
+   bar.append(b)
+   return b
+  }
+  const poster='How to play in '+Math.round(show.length)+' seconds'
+  let opened=false
+  const p=player(screen.firstChild,show,{playing:false,loop:false,start:show.length-6.5,changed(part,time,self){
+   const text=opened?part.text:poster
+   if(caption.textContent!==text)caption.textContent=text
+   line.firstChild.style.transform='scaleX('+(opened?time/show.length:0)+')'
+   const label=self.playing?'Pause':opened&&time>=show.length?'Play again':'Play'
+   if(play.textContent!==label)play.textContent=label
+   again.disabled=skip.disabled=!opened
+  }})
+  const play=button('Play',()=>{
+   if(p.playing)p.playing=false
+   else{
+    if(!opened||p.time>=show.length)p.seek(0)
+    opened=p.playing=true
+    // On a small screen, bring picture, caption and buttons into view together.
+    box.scrollIntoView({block:'nearest'})
+   }
+   p.draw();wake()
+  },'gold')
+  const again=button('Replay',()=>{p.playing=true;p.seek(0);wake()})
+  const skip=button('Skip',()=>{p.playing=opened=false;p.seek(show.length-6.5)})
+  box.append(screen,caption,line,bar)
+  p.draw()
+ }
+
+ // The page calls this each time it has written a chapter of the help.
+ window.helpScenes={mount(box){
+  stopAll()
+  const intro=box.querySelector('#intro'),combos=box.querySelector('#combos')
+  if(intro)introduction(intro)
+  if(combos)combinations(combos)
+ }}
+})()
+</script>
+<script>// Tells the player what a drawing was read as, by eye and by ear, while they
+// already draw the next one. Matches and the practice page both use it.
+//
+// The name stands on the paper behind the ink, so it never hides a line. Every
+// soldier sounds like the gear it holds: a Legionary is the Swordsman's blade
+// followed by the Shieldmaid's shield, a Hoplite the spear and then the shield.
+;(()=>{
+ const style=document.createElement('style')
+ style.textContent=`
+ #join{position:absolute;left:0;top:0;display:flex;align-items:center;gap:7px;pointer-events:none;color:#164cb8;font:27px/1 Show,sans-serif;white-space:nowrap;transform-origin:0 0;opacity:.55;transition:opacity .5s 1.6s}
+ #join.fresh{opacity:1;transition:none}
+ #join canvas{width:40px;height:48px}
+ #join.refused{color:#b3480f;opacity:1}
+ #join i{display:grid;place-items:center;width:32px;height:32px;margin:4px 0;border:3px solid;border-radius:50%;font-style:normal}
+ @media(max-height:560px) and (orientation:landscape){#join{font-size:21px}#join canvas{width:30px;height:36px}}`
+ document.head.append(style)
+ const calm=matchMedia('(prefers-reduced-motion: reduce)')
+ const board=document.getElementById('join')
+
+ // ---- Sounds. All are over in about half a second. ----
+ const blade=({note,rush},t)=>{
+  rush(t,3000,7600,.13,.3)
+  note(t+.03,1568,.75,.16,'triangle',1550);note(t+.03,2637,.6,.09,'sine',2610)
+ }
+ const spear=({note,rush},t)=>{
+  rush(t,400,3600,.36,1.1)
+  note(t+.22,466,.14,.3,'triangle',330)
+ }
+ const shield=({note,rush},t)=>{
+  rush(t,800,260,.1,.5)
+  note(t,311,.5,.26,'triangle',196);note(t,622,.2,.1,'sine',392)
+ }
+ const cues=[
+  // Nothing in hand: two light steps.
+  ({note},t)=>{note(t,784,.12,.24,'sine',880);note(t+.13,1047,.16,.24,'sine',1175)},
+  spear,blade,shield,
+  // The string, then an arrow flying off.
+  ({note},t)=>{note(t,220,.3,.22,'sawtooth',208);note(t+.17,1700,.55,.15,'sine',260)},
+  (tools,t)=>{blade(tools,t);shield(tools,t+.24)},
+  (tools,t)=>{spear(tools,t);shield(tools,t+.33)}
+ ]
+ const refusal=({note},t)=>{note(t,208,.14,.13,'square',196);note(t+.18,156,.22,.13,'square',139)}
+ const cue=kind=>soundtrack.cue(cues[kind])
+
+ function write(...content){
+  board.replaceChildren(...content)
+  board.className='fresh'
+  if(!calm.matches)board.animate([{transform:'scale(1.45)'},{transform:'none'}],{duration:220,easing:'ease-out'})
+ }
+ // The drawing became this soldier. The name fades once it was news, and stays
+ // until the next one.
+ function show(kind){
+  const picture=document.createElement('canvas')
+  picture.setAttribute('aria-hidden','true')
+  lineMiniature(picture,kind)
+  write(picture,stats[kind].name)
+  void board.offsetWidth
+  board.className=''
+  cue(kind)
+ }
+ function refuse(){
+  const mark=document.createElement('i')
+  mark.textContent='?'
+  write(mark,'Not a soldier yet')
+  board.className='refused'
+  soundtrack.cue(refusal)
+ }
+ const clear=()=>{board.className='';board.replaceChildren()}
+ // A player who goes on drawing has understood.
+ document.getElementById('pad').addEventListener('pointerdown',()=>{if(board.className==='refused')clear()})
+ document.getElementById('clear').addEventListener('click',()=>{if(board.className==='refused')clear()})
+ window.verdict={show,refuse,clear,cue}
+})()
+</script>
 <script>if(new URLSearchParams(location.search).get("samples")==="1"){// Opt-in drawing notebook. No room connection, account or automatic upload.
 ;(()=>{
  const key='ink-siege-examples-v1'
