@@ -1729,6 +1729,20 @@ function lineBounds(k){
  const xs=lineSample(k).map(p=>p[0]),ys=lineSample(k).map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys)
  return {x,y,w:Math.max(...xs)-x,h:Math.max(...ys)-y}
 }
+// One arrow for each straight part and a few around each loop: [x, y, angle].
+function lineArrows(k){
+ const line=lineSample(k),arrows=[]
+ let since=12
+ for(let i=1;i<line.length;i++){
+  const [a,b]=[line[i-1],line[i]],length=dist(a,b)
+  since+=length
+  if(length>10||since>27){
+   arrows.push([(a[0]+b[0])/2,(a[1]+b[1])/2,Math.atan2(b[1]-a[1],b[0]-a[0])])
+   since=length>10?12:0
+  }
+ }
+ return arrows
+}
 function lineFigure(k){
  const line=dense(lineSample(k)),{x,y,w,h}=lineBounds(k),pad=9
  const d='M'+line.map(p=>p.map(v=>+v.toFixed(1)).join(' ')).join('L')
@@ -1736,14 +1750,11 @@ function lineFigure(k){
  let moving='',still=''
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){
   // Arrows beside the line show the way when nothing may move.
-  for(let i=12;i<line.length-4;i+=24){
-   const [ax,ay]=line[i],[bx,by]=line[i+3],a=Math.atan2(by-ay,bx-ax)*180/Math.PI
-   still+='<path class="way" d="M-3-9L3-6L-3-3" transform="translate('+ax.toFixed(1)+' '+ay.toFixed(1)+')rotate('+a.toFixed()+')"/>'
-  }
+  for(const [ax,ay,a] of lineArrows(k))still+='<path class="way" d="M-3-9L3-6L-3-3" transform="translate('+ax.toFixed(1)+' '+ay.toFixed(1)+')rotate('+(a*180/Math.PI).toFixed()+')"/>'
  }else moving='<path class="trace" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" d="'+d+'"><animate attributeName="stroke-dashoffset" values="1;0;0" keyTimes="0;.8;1" '+time+'/></path>'+
   '<circle class="pen" r="4.5"><animateMotion path="'+d+'" keyPoints="0;1;1" keyTimes="0;.8;1" '+time+'/></circle>'
  const [sx,sy]=line[0]
- return '<svg class="lineFigure'+(still?' still':'')+'" viewBox="'+[x-pad,y-pad,w+2*pad,h+2*pad].map(v=>v.toFixed(1)).join(' ')+'" role="img" aria-label="How to draw a '+stats[k].name+' in one line"><path class="route" d="'+d+'"/>'+
+ return '<svg class="lineFigure'+(still?' still':'')+'" viewBox="'+[x-pad,y-pad,w+2*pad,h+2*pad].map(v=>v.toFixed(1)).join(' ')+'" role="img" aria-label="'+stats[k].name+' drawn in one line"><path class="route" d="'+d+'"/>'+
   moving+still+'<circle class="start" cx="'+sx+'" cy="'+sy+'" r="5.5"/></svg>'
 }
 // The same example standing still, for the small pictures and the empty paper.
