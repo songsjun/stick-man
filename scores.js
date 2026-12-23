@@ -12,6 +12,13 @@
  #lounge:has(.nameField) button{margin-top:11px}
  #lounge:has(.nameField) #notice{font-size:13px;line-height:1.35;margin-top:11px}
  @media(max-width:500px){.lobby #lounge:has(.nameField){padding:14px 20px 16px}}
+ /* The first screen fits small phones without scrolling. */
+ @media(max-width:500px) and (max-height:700px){
+  #lounge:has(.nameField) button{margin-top:8px;min-height:46px;padding-block:6px}
+  #lounge:has(.nameField) button.quiet{min-height:36px}
+  #lounge:has(.nameField) #notice{font-size:12px;line-height:1.3;margin-top:8px}
+ }
+ @media(max-width:500px) and (max-height:620px){.lobby #lounge:has(.nameField):not(:has(#roomCode)) h2{display:none}}
  .result{text-align:center}
  .result .tally{font:clamp(20px,5.6vw,25px)/1.2 Show,sans-serif;color:var(--ink);margin:2px 0 4px}
  .result .place{font:clamp(18px,5vw,22px)/1.25 Show,sans-serif;color:#1c55c9;margin:0 0 4px}
@@ -27,12 +34,15 @@
  .ranks li>:nth-child(4){text-align:right;color:#516077;font-size:14px}
  .ranks small{grid-column:3/5;text-align:right;font-size:11px;color:#6c7a8f}
  .ranks li:not(:has(small))>*{grid-row:1}
+ @media(max-width:380px){.ranks .who{font-size:13.5px}}
  .ranks .me{background:#fff0b3;box-shadow:inset 0 0 0 2px #ffbf1f}
  .ranks .gap{justify-content:center;display:block;text-align:center;padding:0;color:#8a97a8}
  dialog:has(.result){padding:18px 18px 20px}
  dialog:has(.result) h2{margin:2px 0 4px}
  dialog:has(.result)>#dialogBody>p:first-of-type{margin:0 0 4px;font-size:13px}
  dialog:has(.result) button{margin-top:9px}
+ #dialogBody:has(>.result)>button:nth-last-of-type(-n+2){display:inline-block;width:calc(50% - 4px)}
+ #dialogBody:has(>.result)>button:last-of-type{margin-left:8px}
  #boards nav{display:flex;gap:6px;margin-top:8px}
  #boards nav button{flex:1;margin:0;min-height:38px;font-size:16px;padding:4px}
  #boards nav [aria-pressed=true]{background:var(--blue);color:white}
@@ -133,7 +143,7 @@
    if(document.activeElement!==input)input.value=me.name
    note.className=refused?'bad':''
    note.textContent=refused?'That name can’t be used. Try another.'
-    :'Everyone can see it. Use a nickname, not your real name.'
+    :'Public. Use a nickname, not your real name.'
   }
   // A tap empties the field. Leaving it empty brings the old name back.
   input.onfocus=()=>{input.value='';input.placeholder=me.name}
