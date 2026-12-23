@@ -203,3 +203,34 @@ test('the same address serves the game, but not the files behind it', async () =
   ]
   for (const path of hidden) assert.equal((await fetch(base + path)).status, 404, path)
 })
+
+const drill = more => ({
+  id: crypto.randomUUID(), meant: 4, read: 4, uncertain: false, error: null, tries: 1, ms: 2400, guide: true,
+  pen: 'touch', view: [402, 690], reader: '0123456789abcdef', lines: [[[0, 0], [5, 9]]], ago: 1000, ...more
+})
+const practise = (ip, token, drawings) => call(ip, 'POST', '/v1/practice', { token, body: { drawings } })
+
+test('stores practice apart from matches, without address or place', async () => {
+  const ip = visit(), token = await join(ip)
+  const some = [drill(), drill({ read: 2 }), drill({ read: -1, error: 'Not clear yet.', ms: null, tries: 3, guide: false })]
+  const matches = sql('SELECT COUNT(*) AS n FROM matches')[0].n
+  assert.deepEqual((await practise(ip, token, some)).body, { saved: 3 })
+  // The same batch again changes nothing.
+  assert.deepEqual((await practise(ip, token, some)).body, { saved: 0 })
+  const rows = some.map(d => sql(`SELECT * FROM practice WHERE id = '${d.id}'`)[0])
+  assert.deepEqual(rows.map(r => [r.meant, r.read, r.tries, r.ms, r.guide]), [[4, 4, 1, 2400, 1], [4, 2, 1, 2400, 1], [4, -1, 3, null, 0]])
+  assert.deepEqual(JSON.parse(rows[0].lines), some[0].lines)
+  assert.equal(rows[0].site, 'stickman.kapy.bar')
+  assert.ok(Math.abs(rows[0].received_at - rows[0].drawn_at - 1000) < 50)
+  assert.ok(!Object.keys(rows[0]).some(name => /ip|city|country|region|itude/.test(name)))
+  assert.equal(sql('SELECT COUNT(*) AS n FROM matches')[0].n, matches)
+})
+
+test('refuses malformed practice', async () => {
+  const ip = visit(), token = await join(ip)
+  assert.equal((await practise(ip, 'x'.repeat(43), [drill()])).status, 401)
+  const bad = [[], [drill({ meant: 7 })], [drill({ id: 'x' })], [drill({ lines: [] })], [drill({ lines: [[[0, '1']]] })],
+    [drill({ reader: null })], [drill({ lines: [Array.from({ length: 4000 }, () => [100, 100])] })],
+    Array.from({ length: 51 }, () => drill()), [drill(), drill({ read: 9 })]]
+  for (const drawings of bad) assert.equal((await practise(ip, token, drawings)).status, 400)
+})

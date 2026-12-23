@@ -2,6 +2,7 @@
 
 const MAX_BODY = 300_000
 const DAILY_REPORTS = 200
+const DAILY_PRACTICE = 2000
 const DAY = 24 * 60 * 60 * 1000
 // Two duel reports belong together when the room and round match and the two
 // ends are this close. Room codes can come round again later.
@@ -71,6 +72,11 @@ async function route(request, env) {
     await limit(env.SIGNUPS, ip)
     return createPlayer(env.DB)
   }
+  if (call === 'POST /v1/practice') {
+    const player = await authenticate(request, env.DB)
+    const drawings = parsePractice(await readJson(request))
+    return savePractice(env.DB, player, drawings, visitor(request).site)
+  }
   const report = path.match(/^\/v1\/reports\/([^/]+)$/)
   if (report && request.method === 'PUT') {
     if (!UUID.test(report[1])) throw new Refusal(400, 'Invalid report id')
@@ -118,13 +124,14 @@ async function authenticate(request, db) {
   return player.id
 }
 
+const whole = (n, min, max) => Number.isInteger(n) && n >= min && n <= max
+const pair = (v, max) => Array.isArray(v) && v.length === 2 && v.every(n => whole(n, 0, max))
+const label = v => v === null || typeof v === 'string' && /^[\w -]{1,20}$/.test(v)
+
 // Checks shape and size only. The game's own limits change with every tuning,
 // so they are not repeated here. Unusual values are for the analysis to judge.
 function parseReport(data) {
   const need = ok => { if (!ok) throw new Refusal(400, 'Invalid report') }
-  const whole = (n, min, max) => Number.isInteger(n) && n >= min && n <= max
-  const pair = (v, max) => Array.isArray(v) && v.length === 2 && v.every(n => whole(n, 0, max))
-  const label = v => v === null || typeof v === 'string' && /^[\w -]{1,20}$/.test(v)
   need(data && typeof data === 'object')
   const { mode, seat, room, difficulty, pace, ended, winner, hp, recruits, frames, seconds, endedAgo, pen, view } = data
   const { rules, timeline, drawings } = data
@@ -142,6 +149,25 @@ function parseReport(data) {
   const params = JSON.stringify(rules)
   need(params.length <= 20_000)
   return { ...data, params, timeline: JSON.stringify(timeline), drawings: JSON.stringify(drawings) }
+}
+
+// Finished drawings from the practice page, a few at a time.
+function parsePractice(data) {
+  const need = ok => { if (!ok) throw new Refusal(400, 'Invalid practice') }
+  const point = p => Array.isArray(p) && p.length === 2 && p.every(n => whole(n, -1e5, 1e5))
+  need(Array.isArray(data?.drawings) && whole(data.drawings.length, 1, 50))
+  return data.drawings.map(d => {
+    need(d && typeof d === 'object' && UUID.test(d.id) && whole(d.meant, 0, 6) && whole(d.read, -1, 6))
+    need(typeof d.uncertain === 'boolean' && typeof d.guide === 'boolean' && whole(d.tries, 1, 1e4))
+    need(d.ms === null || whole(d.ms, 0, 1e9))
+    need(d.error === null || typeof d.error === 'string' && d.error.length <= 200)
+    need(label(d.pen) && pair(d.view, 1e5) && /^[0-9a-f]{16}$/.test(d.reader))
+    need(whole(d.ago, 0, Number.MAX_SAFE_INTEGER))
+    need(Array.isArray(d.lines) && d.lines.length > 0 && d.lines.every(line => Array.isArray(line) && line.every(point)))
+    const lines = JSON.stringify(d.lines)
+    need(lines.length <= 20_000)
+    return { ...d, lines }
+  })
 }
 
 // Facts about the connection. Cloudflare fills these in, so the page cannot
@@ -218,4 +244,25 @@ async function saveReport(db, player, id, r, v) {
   if (!owner) throw new Refusal(429, 'Daily limit reached')
   if (owner.player_id !== player) throw new Refusal(400, 'Report id is taken')
   return [200, { saved: true }]
+}
+
+// Only the site is taken from the connection: practice needs no address or place.
+async function savePractice(db, player, drawings, site) {
+  const now = Date.now()
+  const results = await db.batch(drawings.map(d => {
+    const row = {
+      id: d.id, player_id: player, meant: d.meant, read: d.read, uncertain: Number(d.uncertain), error: d.error,
+      tries: d.tries, ms: d.ms, lines: d.lines, guide: Number(d.guide), pen: d.pen,
+      view_w: d.view[0], view_h: d.view[1], reader: d.reader, site,
+      drawn_at: now - Math.min(d.ago, 30 * DAY), received_at: now
+    }
+    const names = Object.keys(row)
+    // A drawing that arrives twice is stored once.
+    return db.prepare(
+      `INSERT INTO practice (${names.join(', ')}) SELECT ${names.map(() => '?').join(', ')}
+       WHERE (SELECT COUNT(*) FROM practice WHERE player_id = ? AND received_at > ?) < ${DAILY_PRACTICE}
+       ON CONFLICT (id) DO NOTHING`
+    ).bind(...Object.values(row), player, now - DAY)
+  }))
+  return [200, { saved: results.reduce((n, r) => n + r.meta.changes, 0) }]
 }

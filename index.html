@@ -2477,7 +2477,8 @@ function paint(){
  if(problem)$('hint').textContent=problem.error
  $('undo').disabled=$('clear').disabled=!strokes.length
  for(let [i,b] of [...$('colors').children].entries())b.setAttribute('aria-pressed',[ink,blue,red,'#2c9e67'][i]===color)
- if(!strokes.length){
+ if(window.practice?.active)window.practice.underlay(c,w,h)
+ else if(!strokes.length){
   c.setLineDash([8,8]);c.globalAlpha=.42
   lineExample(c,Math.max(0,chosenType),w*.18,h*.16,w*.64,h*.68,'#7890ac',5)
  }
@@ -2548,6 +2549,7 @@ function submitSketch(automatic){
  stopAuto()
  if(window.sketchBook?.teaching||pointer!=null||$('paper').inert||battle?.winner!==undefined)return
  const result=window.sketchBook?.check(strokes)??read(strokes)
+ if(window.practice?.active){window.practice.judge(result);return}
  if(result.error){
   window.recorder?.sketch(strokes,result,-1)
   // Never erase an unfinished drawing when its author pauses.
@@ -3163,6 +3165,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
 <script src="recorder.js"></script>
 <script src="guide.js"></script>
 <script src="verdict.js"></script>
+<script src="practice.js"></script>
 <script>if(new URLSearchParams(location.search).get("samples")==="1"){// Opt-in drawing notebook. No room connection, account or automatic upload.
 ;(()=>{
  const key='ink-siege-examples-v1'
@@ -3284,6 +3287,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  function home(){
   leave()
+  window.practice?.close()
   screen('home','<h2>Choose your battle</h2>')
   button('Single player',()=>{view='solo';enter()},'gold')
   if(location.protocol==='file:'){
@@ -3292,6 +3296,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    note.textContent='Multiplayer opens the online game. Choose Multiplayer there to create or join a room.'
    panel.insertBefore(note,$('notice'))
   }else button('Multiplayer',multiplayer,'blue')
+  if(window.practice)button('Practice drawing',()=>{view='practice';enter();window.practice.open()})
   button('Instructions',()=>instructions(),'quiet')
   if(window.recorder)error(window.recorder.notice)
  }

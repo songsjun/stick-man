@@ -4,6 +4,8 @@
 // Sent: drawings made for the match, a timeline of both armies, the rules in
 // force and the outcome. The Worker adds the IP address, rough location and
 // browser type it sees on the connection.
+// Drawings from the practice page go to a table of their own, with the soldier
+// the player meant to draw. The Worker adds no address or location to those.
 // Never sent: names, a browser fingerprint, Teach examples or the notebook.
 ;(()=>{
  // Addresses where one Worker serves both the game and the API. GitHub Pages
@@ -50,10 +52,10 @@
   return created
  }
  const body=({endedAt,...report})=>JSON.stringify({...report,endedAgo:Math.max(0,Date.now()-endedAt)})
- async function put(report){
+ async function signed(send){
   for(let retry=false;;retry=true){
    const token=await signIn()
-   try{return await request('PUT','/v1/reports/'+report.id,token,body(report))}
+   try{return await send(token)}
    catch(error){
     // The database no longer knows this token, for example after a reset.
     if(error.status!==401||retry)throw error
@@ -61,6 +63,7 @@
    }
   }
  }
+ const put=report=>signed(token=>request('PUT','/v1/reports/'+report.id,token,body(report)))
  // One tab at a time, so two tabs cannot create two players.
  let last=Promise.resolve()
  function alone(task){
@@ -81,6 +84,53 @@
  }).catch(()=>{})
  function enqueue(report){
   try{change(data=>{data.queue=[...data.queue.filter(r=>r.id!==report.id),report]})}catch{}
+ }
+
+ // ---- Practice ----
+ // Drawings wait in a list of their own, so that they never push out a match.
+ const practiceKey='ink-siege-practice-queue-v1',practiceBytes=300_000,lineBytes=20_000,batchBytes=50_000
+ function waiting(){
+  try{
+   const saved=JSON.parse(localStorage.getItem(practiceKey))
+   return Array.isArray(saved)?saved:[]
+  }catch{return []}
+ }
+ function keepWaiting(list){
+  while(list.length&&JSON.stringify(list).length>practiceBytes)list.shift()
+  try{localStorage.setItem(practiceKey,JSON.stringify(list))}catch{}
+ }
+ // The oldest ones first, as many as fit in a request that may outlive the page.
+ function batch(){
+  const some=[]
+  let bytes=0
+  for(const d of waiting()){
+   bytes+=JSON.stringify(d).length
+   if(some.length&&bytes>batchBytes||some.length===20)break
+   some.push(d)
+  }
+  return some
+ }
+ const practiceBody=some=>JSON.stringify({drawings:some.map(({at,...d})=>({...d,ago:Math.max(0,Date.now()-at)}))})
+ const flushPractice=()=>alone(async()=>{
+  for(let some;(some=batch()).length;){
+   try{await signed(token=>request('POST','/v1/practice',token,practiceBody(some)))}
+   catch(error){if(error.status!==400&&error.status!==413)throw error}
+   const sent=new Set(some.map(d=>d.id))
+   keepWaiting(waiting().filter(d=>!sent.has(d.id)))
+  }
+ }).catch(()=>{})
+ // done is one finished attempt from practice.js.
+ function practice(done){
+  if(JSON.stringify(done.lines).length>lineBytes)return
+  keepWaiting([...waiting(),{...done,id:crypto.randomUUID(),view:[innerWidth,innerHeight],reader:rules.readerCode,at:Date.now()}])
+  if(waiting().length>=10)flushPractice()
+ }
+ // A page that is going away cannot wait for an answer. Whatever is not known to
+ // have arrived is sent again later, and the Worker keeps one copy.
+ function sendPractice(leaving=false){
+  if(!leaving)return flushPractice()
+  const {token}=load(),some=batch()
+  if(token&&some.length)request('POST','/v1/practice',token,practiceBody(some),true).catch(()=>{})
  }
 
  // ---- Rules in force ----
@@ -255,6 +305,7 @@
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stash(false)})
  window.addEventListener('pagehide',e=>stash(!e.persisted))
 
- window.recorder={watch,sketch,notice:'Matches, drawings, your IP address and rough location are saved to improve the game, stop cheating and match nearby players.'}
+ window.recorder={watch,sketch,practice,sendPractice,notice:'Matches, drawings, practice, your IP address and rough location are saved to improve the game, stop cheating and match nearby players.'}
  flush()
+ if(waiting().length)flushPractice()
 })()
