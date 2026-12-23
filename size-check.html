@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Size check</title><style>body{margin:6px;font:11px monospace;background:#ddd;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}iframe{border:0;display:block}pre{margin:2px 0;white-space:pre-wrap}</style><script>
+// Temporary: the game at exact phone sizes.
+const q=new URLSearchParams(location.search)
+for(const s of (q.get('sizes')||'402x690').split(',')){
+ const [w,h]=s.split('x').map(Number),f=document.createElement('iframe'),box=document.createElement('div'),out=document.createElement('pre')
+ box.style.width=w+'px';f.width=w;f.height=h;f.src='./';box.append(f,out);document.body?.append(box)??addEventListener('DOMContentLoaded',()=>document.body.append(box))
+ f.onload=()=>{const d=f.contentDocument
+  if(!q.has('home'))[...d.querySelectorAll('button')].find(b=>b.textContent==='Practice drawing').click()
+  if(q.has('pick'))d.getElementById('practicePick').children[q.get('pick')].click()
+  setTimeout(()=>{const cut=[],spill=[]
+   for(const x of d.querySelectorAll('button,section,canvas,svg,b,span,h2')){if(x.closest('dialog')||!x.checkVisibility()||['land','skirmish'].includes(x.id))continue
+    const a=x.getBoundingClientRect(),n=x.id||x.tagName+' '+x.textContent.trim().slice(0,12);if(a.width&&(a.left<-1||a.top<-1||a.right>w+1||a.bottom>h+1))cut.push(n);if(x.scrollWidth>x.clientWidth+1&&x.clientWidth&&/BUTTON|SECTION/.test(x.tagName))spill.push(n)}
+   const z=i=>{const a=d.getElementById(i).getBoundingClientRect();return Math.round(a.width)+'x'+Math.round(a.height)}
+   out.textContent=s+' page '+d.documentElement.scrollWidth+'x'+d.documentElement.scrollHeight+' pad '+z('pad')+' panel '+z('practice')+'\ncut: '+cut.join('; ')+'\nspill: '+spill.join('; ')},900)}
+}
+</script><body></body>
