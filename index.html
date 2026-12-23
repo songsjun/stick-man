@@ -358,13 +358,16 @@ dialog:has(#manual){width:min(680px,95vw);padding:14px 20px 22px}
 #manual p{margin:6px 0}
 #manual article{display:flow-root;border-top:2px dashed #abc6d9;margin-top:16px}
 /* How to draw a soldier in one line. */
-.lineFigure{fill:none;stroke-linecap:round;stroke-linejoin:round;background:#ebf6fc;border-radius:12px;display:block;width:min(230px,70vw);height:180px;margin:4px auto 10px}
+.lineFigure{fill:none;stroke-linecap:round;stroke-linejoin:round;background:#ebf6fc;border-radius:12px;display:block;width:min(340px,78vw);height:190px;margin:4px auto 10px}
 .lineFigure .route{stroke:#a9c0d6;stroke-width:3}
 .lineFigure .trace,.lineFigure.still .route{stroke:#283044;stroke-width:4}
 .lineFigure .way{stroke:#e0682f;stroke-width:2}
 .lineFigure .pen{fill:#ffb400;stroke:#283044;stroke-width:1.5}
 .lineFigure .start{fill:#2c9e67;stroke:#fff;stroke-width:1.5}
-#manual .lineFigure{float:right;width:min(150px,38vw);height:124px;margin:12px 0 4px 10px}
+.lineFigure .finished{stroke:#283044;stroke-width:3.4}
+.lineFigure text{fill:#53617a;font:11px Show,sans-serif;text-anchor:middle}
+#manual .lineFigure{float:right;width:250px;height:140px;margin:12px 0 4px 10px}
+@media(max-width:600px){#manual .lineFigure{float:none;width:100%;height:160px;margin:12px 0 4px}}
 #manual canvas{float:right;width:85px;height:102px;margin:12px 0 4px 10px;background:#ebf6fc;border-radius:12px}
 #manual .unitStats{display:flex;gap:5px;flex-wrap:wrap;clear:both}
 #manual .unitStats span{font-size:13px;padding:4px 7px;border-radius:6px;background:#dfedff}
@@ -744,8 +747,10 @@ function freeform(lines,hasTorso=false){
 }
 function fitDrawing(raw){
  const lines=drawingLines(raw)
- const loops=lines.filter(s=>{const b=lineInfo(s);return dist(s[0],s.at(-1))<b.size*.68&&b.w>b.h*.27&&b.h>b.w*.27})
  if(!lines.length)return {error:'Draw a soldier first.'}
+ const tall=lineInfo(lines.flat()).h*.7
+ // A body with both legs ends near its start too, but is too tall for a head.
+ const loops=lines.filter(s=>{const b=lineInfo(s);return dist(s[0],s.at(-1))<b.size*.68&&b.w>b.h*.27&&b.h>b.w*.27&&(b.h<tall||lines.length<3)})
  // Filter dense tangles without requiring a particular limb layout.
  const bounds=lineInfo(lines.flat())
  const travel=lines.reduce((n,s)=>n+s.reduce((d,p,i)=>i?d+dist(s[i-1],p):d,0),0)
@@ -800,7 +805,7 @@ function fitDrawing(raw){
   const fork=Math.min(s[0][1],s.at(-1)[1])-top[1]>len*.14
   if(!fork&&Math.min(s[0][1],s.at(-1)[1])-top[1]>len*.06)continue
   const fraction=(top[1]-body[0][1])/len
-  if(len<lineInfo(head).h*1.55||fraction<.30||fraction>.86)continue
+  if(len<lineInfo(head).h*1.3||fraction<.30||fraction>.86)continue
   const i=body.reduce((j,p,k)=>dist(p,top)<dist(body[j],top)?k:j,0)
   // Measure the branch against the proposed hip, not the bottom of
   // the spine. A straight supporting leg may end above the other foot.
@@ -809,7 +814,7 @@ function fitDrawing(raw){
   if(dist(hip,foot)<len*.09)continue
   // A shoulder stroke must remain above the proposed joint.
   const shoulder=lines.some(other=>other!==stroke&&other!==head&&other!==s&&
-   other.some(p=>p[1]<joint[1]-len*.10&&p[1]>=body[0][1]-len*.08&&
+   other.some(p=>p[1]<joint[1]-len*.04&&p[1]>=body[0][1]-len*.08&&
     Math.abs(p[0]-body[0][0])<len*.22)&&lineInfo(other).size>len*.16)
   if(!shoulder)continue
   if(!fork)legs.push(body.slice(i))
@@ -887,7 +892,7 @@ function fitDrawing(raw){
  if(!arms.length||!legs.length)return freeform(lines,true)
  const rig={head,body,arms,legs,gear,hip,hand,height:Math.max(hip[1],...legs.flat().map(p=>p[1]))-lineInfo(head).top}
  if(!gear.length)return {rig}
- if(best>len*.85)return freeform(lines,true)
+ if(best>Math.max(len*.85,rig.height*.3))return freeform(lines,true)
  const shapes=gear.map(lineInfo).sort((a,b)=>b.size-a.size)
  const main=shapes[0]
  // Measure blade thickness across its own axis, even for tilted outlines.
@@ -939,21 +944,20 @@ function plainFigure(lines){
 }
 // ---- Soldiers drawn in one line ----
 // Every troop is drawn along one route: what the front hand holds, the front arm,
-// on through the rear arm and back, around the head, down the body, down one leg,
-// back up, down the other. It has the fewest repeats and turns of all routes over
-// the figure. A shield behind is a loop at the end of the rear arm. Shorter ways
-// pass too: no rear arm, a level spear, or a shield as a loop on the way down.
+// a shield behind, around the head, down the body, down one leg, back up, down the
+// other. More detail passes too: a rear arm, an upright spear with its tip, a
+// crossguard, an arrow, arms lower on the body, or a shield as a loop on the way down.
 // By what the front of the line drew: the troop without and with a shield behind.
 const lineKinds={none:[0,3],arm:[0,3],spear:[1,6],pole:[1,6],sword:[2,5],bow:[4],disc:[3]}
 function curve(x,y,rx,ry,from,to,n=24){
  return Array.from({length:n+1},(_,i)=>{const t=(from+(to-from)*i/n)*Math.PI/180;return [x+rx*Math.cos(t),y+ry*Math.sin(t)]})
 }
+// The path to draw, with straight arms and legs. The finished picture may bend them.
 function lineSample(k){
- const spear=[[79,94],[79,13],[74,11],[79,-2],[84,11],[79,13],[78,41]],sword=[[94,3],[82,41],[92,45],[78,40]]
- const bow=[[107,47],[116,41],[107,35],[107,41],[78,41],[78,14],...curve(78,41,21,27,-90,90),[78,68],[78,41]]
- const front=[[[78,41]],spear,sword,curve(79,46,16.5,16.5,195,555),bow,sword,spear][k]
- const rear=k>4?curve(26,54,15,15,-45,-405):[[36,43],[29,53],[36,43]]
- return [...front,...(k===3?[]:[[65,43]]),[50,35],...rear,[50,35],[50,29],...curve(50,15,14,14,90,450).slice(1),[50,65],[33,99],[50,65],[68,99]]
+ const spear=[[126,34]],sword=[[86,0],[79,40]],bow=[...curve(72,38,23,30,-90,90),[72,38]]
+ const front=[[[79,39]],spear,sword,curve(79,44,15,15,150,510),bow,sword,spear][k]
+ const shield=k>4?[[48.5,37],...curve(35.5,45,15,15,-32,-392).slice(1)]:[]
+ return [...front,...shield,...curve(50,16,13.5,13.5,90,450),[50,64],[33,98],[50,64],[67,98]]
 }
 // Cut the line into those parts in every possible way and keep the cut with the
 // lowest cost. A cost near 1 means that one part is about one step off its usual
@@ -1041,12 +1045,20 @@ function cutLine(line){
   const [cx,cy]=middle(k,m),lean=Math.abs(Math.atan2(cx-x[m],y[m]-cy))*180/Math.PI
   for(const s of [0,1])keep(heads[s],k,cost+off(lean,0,25,18)+(k?sq(gap(k,m)/.12):0)+bodies[s].cost[m],m)
  }
+ // Arms may join the body lower down. Then the line goes up the neck first.
+ const necks=[table(),table()]
+ for(let k=0;k<M-20;k++)for(let t=k;t<M-20;t++){
+  const l=gap(k,t)
+  if(l>.34||heads.every(h=>h.cost[t]===Infinity))continue
+  const up=t===k?0:.45*straight(k,t)+off(l,0,.2,.05)+(l<.05?0:off(Math.abs(way(k,t)),145,180,14))
+  for(const s of [0,1])keep(necks[s],k,up+heads[s].cost[t],t)
+ }
  // The rear arm: straight on from the shoulder at k, back to it, then the head.
  // Its shield is a loop at the far end.
  const home=Array.from({length:M},table),sweeps=[table(),table()]
  for(let k=2;k<M-26;k++)for(let q=k+2;q<M-22;q++)for(let s=q+1;s<M-20;s++){
-  if(heads[0].cost[s]===Infinity||gap(k,s)>.2)continue
-  keep(home[k],q,.45*straight(q,s)+sq(gap(k,s)/.09)+heads[0].cost[s],s)
+  if(necks[0].cost[s]===Infinity||gap(k,s)>.2)continue
+  keep(home[k],q,.45*straight(q,s)+sq(gap(k,s)/.09)+necks[0].cost[s],s)
  }
  for(let k=2;k<M-26;k++)for(let r=k+2;r<M-22;r++){
   const side=Math.sign(x[r]-x[k]),l=gap(k,r)
@@ -1111,7 +1123,8 @@ function cutLine(line){
   for(let i=b+1;i<tip;i++){left=Math.min(left,side(i));right=Math.max(right,side(i))}
   const bulge=Math.max(right,-left)/c
   if(bulge<.07)continue
-  const cost=1.5+lead.cost[b]+sq(Math.min(right,-left)/.03)+off(bulge,.2,.75,.06)+off(Math.abs(way(b,tip)),0,20,9)+off(c,.45,.9,.08)+off((tip-b)*step/c,1.05,2.1,.15)
+  // A curve fills more of its box than a corner, which is a sword and an arm.
+  const cost=1.5+lead.cost[b]+sq(Math.min(right,-left)/.03)+off(bulge,.2,.75,.06)+off(area(b,tip)/bulge/c/c,.6,1,.05)+off(Math.abs(way(b,tip)),0,20,9)+off(c,.45,.9,.08)+off((tip-b)*step/c,1.05,2.1,.15)
   if(cost<20)bows.push({b,tip,c,cost,side,out:right>-left?1:-1})
  }
  bows.sort((p,q)=>p.cost-q.cost)
@@ -1141,7 +1154,7 @@ function cutLine(line){
   sword(k){
    let best
    for(let hand=3;hand<k-1;hand++)if(blade.cost[hand]<16&&gap(hand,k)>.08)
-    best=pick(best,blade.cost[hand]+arm(hand,k)+off(corner(0,hand,k),70,125,12),{hand})
+    best=pick(best,blade.cost[hand]+arm(hand,k)+off(corner(0,hand,k),58,125,12),{hand})
    return best
   },
   bow(k){
@@ -1172,14 +1185,14 @@ function cutLine(line){
  const best=[]
  for(let kind=0;kind<7;kind++)best.push({cost:Infinity,kind})
  for(let k=0;k<M-24;k=k?k+1:3){
-  if([...heads,...sweeps].every(t=>t.cost[k]===Infinity))continue
+  if([...necks,...sweeps].every(t=>t.cost[k]===Infinity))continue
   for(const front in fronts){
    const found=fronts[front](k)
    if(found)lineKinds[front].forEach((kind,s)=>{
-    const swept=k>0&&sweeps[s].cost[k]<heads[s].cost[k]
-    const cost=found[0]+(swept?sweeps:heads)[s].cost[k]
+    const swept=k>0&&sweeps[s].cost[k]<necks[s].cost[k]
+    const cost=found[0]+(swept?sweeps:necks)[s].cost[k]
     if(cost>=best[kind].cost)return
-    const rear=swept?sweeps[s].cut[k]:null,top=swept?rear[2]:k,behind=swept?0:s
+    const rear=swept?sweeps[s].cut[k]:null,behind=swept?0:s,top=necks[behind].cut[swept?rear[2]:k]
     const m=heads[behind].cut[top],body=bodies[behind].cut[m],[foot,hip]=legs.cut[body.n],at=i=>spots[i]
     best[kind]={cost,kind,line,front,hand:at(found[1].hand),shoulder:at(k),rear:rear?.map(at),neck:at(top),chin:at(m),on:body.on?.map(at),hip:at(body.n),foot:at(foot),up:at(hip)}
    })
@@ -1234,7 +1247,8 @@ function findSoldier(line){
  const best=found[0],second=found.find(f=>f.kind!==best.kind)
  if(best.cost>(best.kind?22:16))return null
  const sure=best.cost<=(best.kind?16:12)&&second.cost-best.cost>=2.5
- return {kind:best.kind,rig:lineRig(best),uncertain:!sure,oneLine:true}
+ // Its route begins at the front hand, so a soldier with that arm is complete.
+ return {kind:best.kind,rig:lineRig(best),uncertain:!sure,oneLine:true,whole:best.kind>0||best.front!=='none'}
 }
 // A soldier meant as one line, though the pen may have left the paper on the
 // way. Lists the ways to run through all lines without a wide gap.
@@ -1244,6 +1258,46 @@ function joinLines(lines){
  const turned=line=>[line,line.slice().reverse()]
  return lines.slice(1).reduce((found,next)=>found.flatMap(line=>turned(line).flatMap(a=>turned(next)
   .filter(b=>dist(a.at(-1),b[0])<limit).map(b=>dense([...a,...b])))),[lines[0]])
+}
+// Many people draw the head and go straight on into the body. Cut such a line at
+// the neck, so that the figure has the same parts as one drawn in more lines.
+function cutNeck(lines){
+ let best,least=.75
+ for(const line of lines)for(const s of [line,line.slice().reverse()]){
+  const lowest=s.map(p=>p[1])
+  for(let i=s.length-2;i>=0;i--)lowest[i]=Math.max(lowest[i],lowest[i+1])
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity,ink=0
+  for(let i=0;i<s.length-8;i++){
+   const [x,y]=s[i]
+   if(i)ink+=dist(s[i-1],s[i])
+   left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)
+   const w=right-left,h=bottom-top,size=Math.hypot(w,h)
+   if(i<8||w<h*.45||h<w*.45||ink>size*3.4)continue
+   if(lowest[i]-bottom<h*.8)continue
+   const cost=dist(s[0],s[i])/size+Math.abs(y-bottom)/h*.6
+   if(cost<least){least=cost;best={line,parts:[s.slice(0,i+1),s.slice(i)]}}
+  }
+ }
+ return best&&lines.flatMap(s=>s===best.line?best.parts:[s])
+}
+function crosses(a,b){
+ const inner=s=>s.slice(Math.floor(s.length*.2),Math.ceil(s.length*.8))
+ return inner(a).some(p=>inner(b).some(q=>dist(p,q)<3))
+}
+// The arm may go on into the sword without lifting. Take the upright end as gear.
+function raiseSword(rig){
+ const length=dist(rig.body[0],rig.hip),along=s=>s.reduce((n,p,i)=>i?n+dist(s[i-1],p):0,0)
+ return rig.arms.some((arm,k)=>{
+  const tip=arm.at(-1),chord=dist(arm[0],tip)
+  const away=([x,y])=>Math.abs((x-arm[0][0])*(tip[1]-arm[0][1])-(y-arm[0][1])*(tip[0]-arm[0][0]))/chord
+  const i=arm.reduce((best,p,j)=>away(p)>away(arm[best])?j:best,0),hand=arm[i],blade=arm.slice(i)
+  const up=hand[1]-tip[1]
+  if(up<length*.3||Math.abs(tip[0]-hand[0])>up*.7||dist(arm[0],hand)<length*.25||dist(hand,tip)<along(blade)*.85)return false
+  rig.arms[k]=arm.slice(0,i+1)
+  rig.gear.push(blade)
+  rig.hand=k
+  return true
+ })
 }
 // uncertain means that the player may still be drawing.
 function read(raw){
@@ -1256,7 +1310,11 @@ function read(raw){
   const one=readLine(line)
   if(one&&(main.length===1||!one.uncertain))return one
  }
- const fit=fitDrawing(raw)
+ let fit=fitDrawing(raw)
+ if(!fit.rig?.head&&main.length>1){
+  const cut=cutNeck(lines),again=cut&&fitDrawing(cut)
+  if(again?.rig?.head)fit=again
+ }
  const {rig,spear}=fit
  // Recognize paired equipment before the single-weapon classifier.
  if(rig?.gear?.length>=2&&rig.arms.length>=2){
@@ -1281,9 +1339,12 @@ function read(raw){
    }
   }
  }
+ // An arrow lies across the middle of a bow. Nothing lies there on a spear or sword.
+ if(rig?.gear?.some(a=>rig.gear.some(b=>a!==b&&crosses(a,b)&&[a,b].every(s=>{const i=lineInfo(s);return !i.loop&&i.size>dist(rig.body[0],rig.hip)*.4}))))return {kind:4,rig}
  // For a long spear, check the figure without its shaft and tip.
  if(spear&&look([rig.head,rig.body,...rig.arms,...rig.legs]).type===0)return {kind:1,rig}
  const {type,conf}=look(raw)
+ if(type===4&&main.length>1&&rig?.arms&&!rig.gear.length&&raiseSword(rig))return {kind:2,rig}
  // The network takes a half-finished line with a weapon for a Swordsman. Trust
  // it with one line only for a Stickman, which may have arms drawn both ways.
  if(type===0||type<4&&main.length>1)return {kind:[0,2,3,4][type],rig:rig||freeform(lines,true).rig,uncertain:conf<.9}
@@ -1820,15 +1881,15 @@ function sample(k){
 const models=stats.map((_,k)=>read(sample(k)).rig)
 // The one-line examples. The help animates the very path that readLine expects.
 const lineSteps=[
- 'Begin at the front hand. Go in to the shoulder, out along the rear arm and back, around the head, down the body, down one leg, back up and down the other.',
- 'Draw the spear up from the ground, around its tip and back down to the hand. Go on as for a Stickman.',
- 'Draw the blade down, a short guard out and back, then the hand. Go on as for a Stickman.',
+ 'Draw the front arm in to the neck, around the head, down the body, down one leg, back up and down the other.',
+ 'Draw a long level spear straight in to the neck. Go on as for a Stickman. An upright spear works too.',
+ 'Draw the blade down to the hand, then the arm. Go on as for a Stickman.',
  'Draw a round shield, then the arm. Go on as for a Stickman.',
- 'Draw the arrow in to the hand, up the string, around the bow and back to the hand. Go on as for a Stickman.',
- 'Draw a Swordsman. The rear arm goes around a round shield before it comes back.',
- 'Draw a Spearman. The rear arm goes around a round shield before it comes back.'
+ 'Draw the bow from top to bottom and half the string back up, then the arm. Go on as for a Stickman.',
+ 'Draw the blade and the arm, then a round shield behind the shoulder. Go on as for a Stickman.',
+ 'Draw a long level spear, then a round shield behind the shoulder. Go on as for a Stickman.'
 ]
-const lineRule='Draw any soldier without lifting. Start with what the front hand holds, go in to the shoulder, out along the rear arm and back, around the head, down the body and end with the legs. Lines may run back over each other. In a hurry, leave out the rear arm. Left and right may be swapped.'
+const lineRule='Draw any soldier without lifting. Straight arms and legs are enough. Start with what the front hand holds, go in to the neck, around the head, down the body and end with the legs. Left and right may be swapped.'
 const startColor='#2c9e67'
 function lineBounds(k){
  const xs=lineSample(k).map(p=>p[0]),ys=lineSample(k).map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys)
@@ -1848,19 +1909,30 @@ function lineArrows(k){
  }
  return arrows
 }
+// The finished soldier, with bent arms and legs. A spear points at the enemy as in the path.
+function finishedLines(k){
+ const lines=sample(k)
+ if(k===1||k===6)lines.splice(6,2,[[56,44],[126,38]],[[117,33],[128,38],[118,44],[117,33]])
+ return lines
+}
+// Left, what the soldier looks like. Right, the straight path to draw.
 function lineFigure(k){
- const line=dense(lineSample(k)),{x,y,w,h}=lineBounds(k),pad=9
- const d='M'+line.map(p=>p.map(v=>+v.toFixed(1)).join(' ')).join('L')
+ const {x,y,w,h}=lineBounds(k),pad=9,all=finishedLines(k),points=all.flat()
+ const left=Math.min(...points.map(p=>p[0])),wide=Math.max(...points.map(p=>p[0]))-left,shift=wide+26-x
+ const line=dense(lineSample(k)).map(([px,py])=>[px+shift,py])
+ const route=s=>'M'+s.map(p=>p.map(v=>+v.toFixed(1)).join(' ')).join('L'),d=route(line)
  const time='dur="'+(1.2+line.length/60).toFixed(1)+'s" repeatCount="indefinite" calcMode="linear"'
  let moving='',still=''
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){
   // Arrows beside the line show the way when nothing may move.
-  for(const [ax,ay,a] of lineArrows(k))still+='<path class="way" d="M-3-9L3-6L-3-3" transform="translate('+ax.toFixed(1)+' '+ay.toFixed(1)+')rotate('+(a*180/Math.PI).toFixed()+')"/>'
+  for(const [ax,ay,a] of lineArrows(k))still+='<path class="way" d="M-3-9L3-6L-3-3" transform="translate('+(ax+shift).toFixed(1)+' '+ay.toFixed(1)+')rotate('+(a*180/Math.PI).toFixed()+')"/>'
  }else moving='<path class="trace" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" d="'+d+'"><animate attributeName="stroke-dashoffset" values="1;0;0" keyTimes="0;.8;1" '+time+'/></path>'+
   '<circle class="pen" r="4.5"><animateMotion path="'+d+'" keyPoints="0;1;1" keyTimes="0;.8;1" '+time+'/></circle>'
  const [sx,sy]=line[0]
- return '<svg class="lineFigure'+(still?' still':'')+'" viewBox="'+[x-pad,y-pad,w+2*pad,h+2*pad].map(v=>v.toFixed(1)).join(' ')+'" role="img" aria-label="'+stats[k].name+' drawn in one line"><path class="route" d="'+d+'"/>'+
-  moving+still+'<circle class="start" cx="'+sx+'" cy="'+sy+'" r="5.5"/></svg>'
+ return '<svg class="lineFigure'+(still?' still':'')+'" viewBox="'+[-pad,Math.min(y,-3)-pad,wide+26+w+2*pad,Math.max(h,103)+22+2*pad].map(v=>v.toFixed(1)).join(' ')+'" role="img" aria-label="'+stats[k].name+', and the line that draws it">'+
+  '<path class="finished" transform="translate('+(-left).toFixed(1)+' 0)" d="'+all.map(route).join('')+'"/><path class="route" d="'+d+'"/>'+
+  moving+still+'<circle class="start" cx="'+sx.toFixed(1)+'" cy="'+sy+'" r="5.5"/>'+
+  '<text x="'+(wide/2).toFixed(1)+'" y="118">Soldier</text><text x="'+(wide+26+w/2).toFixed(1)+'" y="118">Draw this</text></svg>'
 }
 // The same example standing still, for the small pictures and the empty paper.
 function lineExample(c,k,x,y,w,h,col,width){
@@ -1873,7 +1945,13 @@ function lineExample(c,k,x,y,w,h,col,width){
  c.restore()
 }
 function lineMiniature(canvas,k){
- lineExample(surface(canvas,120,144),k,10,14,100,116,ink,5)
+ const c=surface(canvas,120,144),lines=finishedLines(k),points=lines.flat()
+ const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys)
+ const w=Math.max(...xs)-x,h=Math.max(...ys)-y,scale=Math.min(100/w,116/h)
+ c.save()
+ c.translate(60-w*scale/2,72-h*scale/2);c.scale(scale,scale);c.translate(-x,-y)
+ for(const s of lines)path(c,s,null,ink,5/scale)
+ c.restore()
 }
 function puppet(c,rig,x,y,height,color,walk=0,hit=0,flip=1,team=null){
  c.save()
@@ -2212,9 +2290,9 @@ function scheduleAuto(){
  const match=battle,sketch=strokes
  const label=$('autoLabel')
  // One line that is a whole troop with a weapon or shield needs no pause for
- // more. A Stickman may still get arms and gear.
+ // more. A Stickman drawn from its front hand needs a short one.
  const whole=strokes.length===1&&read(strokes)
- const first=whole.oneLine&&whole.kind&&!whole.uncertain?Math.min(350,pause[0]):pause[0]
+ const first=whole.oneLine&&whole.whole&&!whole.uncertain?Math.min(whole.kind?350:500,pause[0]):pause[0]
  label.style.animationDuration=first+'ms'
  label.classList.add('sending')
  function deploy(last=false){
@@ -2222,6 +2300,12 @@ function scheduleAuto(){
   if(dialog.open||document.hidden){autoTimer=setTimeout(deploy,350,last);return}
   if(!last){
    const result=window.sketchBook?.check(strokes)??read(strokes)
+   // A free hand may still get a weapon or a shield, unless one line drew it all.
+   if(!result.error&&result.kind<4&&!result.uncertain&&!result.whole&&first<pauses.mouse[0]){
+    label.classList.remove('sending')
+    autoTimer=setTimeout(deploy,pauses.mouse[0]-first,true)
+    return
+   }
    // Probably unfinished, so give the player time without an error.
    if(result.error||result.uncertain){
     label.classList.remove('sending')

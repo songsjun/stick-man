@@ -213,9 +213,9 @@
    {seconds:draw,still:draw,text:lead+f.requires.map(([k])=>'a '+stats[k].name).join(' and ')+'...',show:sketch(f.requires.map(([k])=>k),draw)},
    {seconds:battle,still:2.6,text:'...and they form a '+title(f)+' by themselves. '+f.tip+'.',show:fight(troops(f),casts[f.name][1])}]
   return [
-   {seconds:6.5,still:6.5,text:'Draw a soldier in one line: front arm, rear arm and back, head, body, legs.',show:sketch([0],6.5,{labels:false,hold:1})},
+   {seconds:6.5,still:6.5,text:'Draw a soldier in one line: arm, head, body, legs. Straight lines are enough.',show:sketch([0],6.5,{labels:false,hold:1})},
    {seconds:4.5,still:2,text:'Pause, and it joins your army as a soldier.',show:fight([0],[],{from:.5,orders:9})},
-   {seconds:9,still:9,text:'Other soldiers start with their weapon or shield. The rear arm can hold a shield too.',show:sketch([1,2,3,4,5,6],9,{stagger:.45,hold:1})},
+   {seconds:9,still:9,text:'Other soldiers start with their weapon or shield. A second shield loop goes behind the shoulder.',show:sketch([1,2,3,4,5,6],9,{stagger:.45,hold:1})},
    {seconds:8,still:2.5,text:'Your army marches and fights by itself. You keep drawing.',show:fight([2,1,4,0],[0,2,0],{orders:99})},
    ...combo(phalanx,'Some soldiers fight better together. Draw ',3.5,7),
    ...combo(maniple,'Or draw ',3.5,6),
