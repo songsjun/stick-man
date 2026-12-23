@@ -563,7 +563,7 @@ if(typeof module!=='undefined')module.exports={read,looksLikeSoldier}
  ['Archer',50,15,1.5,4.5,1,5,'Draw a curved bow and a straight string.']
 ].map(([name,hp,hit,interval,range,speed,time,hint])=>({name,hp,hit,interval,range,speed,time,hint}))
 const damage=(a,d)=>Math.ceil(stats[a].hit/(a===4&&d===3?2:1))
-const repairRate=50
+const repairRate=500
 const tower={range:5,interval:90,flight:30,hit:12}
 const drawSpeed=Object.freeze({Easy:.75,Normal:1,Hard:1.5,Expert:2})
 const trainingFrames=(kind,level)=>Math.round(60*stats[kind].time/drawSpeed[level])
@@ -694,12 +694,11 @@ class Battle {
    return false
   })
   this.units=this.units.filter(u=>u.hp>0)
-  // Resolve damage first so a repair tick cannot save a fallen castle.
-  if(this.frame%60===0&&!this.hp.includes(0)){
-   this.hp=this.hp.map(hp=>Math.min(500,hp+repairRate))
-  }
+  // Score the final hits before a full repair can erase them.
   if(this.frame>=12600||this.hp.includes(0)){
    this.winner=this.hp[0]===this.hp[1]?2:Number(this.hp[1]>this.hp[0])
+  }else if(this.frame%60===0){
+   this.hp=this.hp.map(hp=>Math.min(500,hp+repairRate))
   }
  }
 }
