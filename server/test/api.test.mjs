@@ -234,3 +234,152 @@ test('refuses malformed practice', async () => {
     Array.from({ length: 51 }, () => drill()), [drill(), drill({ read: 9 })]]
   for (const drawings of bad) assert.equal((await practise(ip, token, drawings)).status, 400)
 })
+
+// ---- Leaderboards ----
+// A match against the AI that ends with its castle destroyed.
+function won(kills, seconds, more = {}) {
+  const { side = 0, foes = kills + 1, ...rest } = more
+  const timeline = [[1, 'recruit', side, 2, 0]]
+  for (let i = 1; i <= foes; i++) timeline.push([2 + i, 'recruit', 1 - side, 0, i])
+  for (let i = 1; i <= kills; i++) timeline.push([1900 + i, 'lost', 1 - side, 0, i])
+  const pair = (own, foe) => side ? [foe, own] : [own, foe]
+  return {
+    ...solo, pace: 'Quick', rules: { aiPaces: { Quick: 3 } }, winner: side, hp: pair(500, 0), recruits: pair(1, foes),
+    frames: 1800 + seconds * 60, seconds: 30 + seconds, timeline, ...rest
+  }
+}
+const standingOf = async (ip, token, id) => (await call(ip, 'GET', '/v1/scores/' + id, { token })).body
+async function play(name, report, { place, origin: from, token } = {}) {
+  const ip = visit(), id = crypto.randomUUID()
+  token ??= await join(ip)
+  if (name) assert.equal((await call(ip, 'PUT', '/v1/name', { token, body: { name } })).status, 200)
+  assert.equal((await put(ip, token, report, id, from && { Origin: from })).status, 201)
+  if (place) sql(`UPDATE scores SET city = '${place}', region = NULL, country = 'CA' WHERE report_id = '${id}'`)
+  return { ip, token, id, at: () => standingOf(ip, token, id) }
+}
+const clearBoards = () => sql('DELETE FROM scores')
+const brief = rows => rows.map(r => `${r.rank} ${r.name} ${r.kills}${r.me ? ' me' : ''}`)
+
+test('ranks by kills, then by the shorter battle, one place for each player', async () => {
+  clearBoards()
+  const a = await play('Ann', won(20, 60)), b = await play('Bob', won(22, 90)), c = await play('Cat', won(20, 50))
+  await play(null, won(5, 20), { token: b.token }) // worse than Bob's best: no second place
+  for (const [i, city] of ['A', 'B', 'C'].entries()) sql(`UPDATE scores SET city = '${city}' WHERE report_id = '${[a, b, c][i].id}'`)
+  const s = await a.at()
+  assert.deepEqual(brief(s.near), ['1 Bob 22', '2 Cat 20', '3 Ann 20 me'])
+  assert.deepEqual([s.scope, s.rank, s.total, s.record, s.goal], ['world', 3, 3, null, { name: 'Cat', frames: 600 }])
+  assert.deepEqual((await c.at()).goal, { name: 'Bob', kills: 2 }) // Cat was faster, so 22 is enough
+  const top = await b.at()
+  assert.deepEqual([top.rank, top.goal, top.record], [1, null, 'board'])
+  assert.ok(!JSON.stringify([s, top]).includes(a.ip) && !/player_id|report_id|"ip"/.test(JSON.stringify([s, top])))
+})
+
+test('a city has its own board from three players on, and records are real', async () => {
+  clearBoards()
+  const place = 'Edmonton'
+  await play('World', won(40, 90), { place: 'Paris' })
+  const a = await play('Ann', won(10, 60), { place })
+  assert.deepEqual([(await a.at()).scope, (await a.at()).rank, (await a.at()).record], ['world', 2, null])
+  const b = await play('Bob', won(11, 60), { place }), c = await play('Cat', won(12, 60), { place })
+  const s = await c.at()
+  assert.deepEqual([s.scope, s.city, s.rank, s.total, s.record], ['city', place, 1, 3, 'board'])
+  // The same again is first place without a record.
+  const again = await play(null, won(11, 60), { place, token: c.token })
+  const t = await again.at()
+  assert.deepEqual([t.rank, t.record, t.best], [2, null, { kills: 12, frames: 3600, rank: 1 }])
+  // Better than one's own best, not than the board's.
+  const more = await play(null, won(11, 30), { place, token: a.token })
+  assert.deepEqual([(await more.at()).rank, (await more.at()).record], [2, 'own'])
+  assert.equal((await b.at()).rank, 3)
+})
+
+test('only a destroyed castle and numbers that fit together count', async () => {
+  clearBoards()
+  const reject = async (why, report) => {
+    const s = await (await play(null, report)).at()
+    assert.deepEqual(s, { counted: false, reason: 'unranked' }, why)
+  }
+  await reject('lost', won(10, 60, { winner: 1, hp: [0, 500] }))
+  await reject('won on time', won(10, 180, { hp: [500, 461] }))
+  await reject('draw', won(10, 60, { winner: 2, hp: [0, 0] }))
+  await reject('left', won(10, 60, { ended: 'abandoned', winner: null }))
+  await reject('economy', won(10, 60, { mode: 'economy', pace: null }))
+  await reject('faster than real time', won(10, 60, { seconds: 20 }))
+  await reject('more enemies than the AI can send', won(60, 40))
+  await reject('counts differ', won(10, 60, { recruits: [1, 30] }))
+  await reject('no drawing', won(10, 60, { drawings: [] }))
+  // One enemy fell the moment it arrived, so the timeline never saw it.
+  assert.equal((await (await play(null, won(10, 60, { recruits: [1, 12] }))).at()).near[0].kills, 11)
+  clearBoards()
+  const twice = won(10, 60)
+  twice.timeline.push([3000, 'lost', 1, 0, 1])
+  await reject('one soldier dies twice', twice)
+  assert.equal(sql('SELECT COUNT(*) AS n FROM scores')[0].n, 0)
+})
+
+test('a duel counts once both players report the same end', async () => {
+  clearBoards()
+  const room = code(), ticket = { mode: 'duel', difficulty: null, pace: null }
+  const winner = await play('Win', won(9, 60, { ...ticket, side: 1, seat: 1, room: room + ':1' }))
+  assert.deepEqual(await winner.at(), { counted: false, reason: 'waiting' })
+  const loser = await play('Lose', won(9, 60, { ...ticket, side: 1, seat: 0, room: room + ':1' }))
+  const s = await winner.at()
+  assert.deepEqual([s.counted, s.board, s.rank, s.near[0].kills], [true, 'duel', 1, 9])
+  assert.equal((await loser.at()).counted, false)
+  // Another outcome, or the same browser on both sides.
+  const x = await play(null, won(9, 60, { ...ticket, seat: 0, room: room + ':2' }))
+  await play(null, won(9, 70, { ...ticket, seat: 1, room: room + ':2' }))
+  assert.equal((await x.at()).counted, false)
+  const y = await play(null, won(9, 60, { ...ticket, seat: 0, room: room + ':3' }))
+  await play(null, won(9, 60, { ...ticket, seat: 1, room: room + ':3' }), { token: y.token })
+  assert.equal((await y.at()).counted, false)
+})
+
+test('the test site has boards of its own', async () => {
+  clearBoards()
+  await play('Live', won(10, 60))
+  await play('Test', won(20, 60), { origin: origins[3] })
+  const read = from => call(visit(), 'GET', '/v1/boards/solo/world', { headers: { Origin: from } })
+  assert.deepEqual(brief((await read(origins[0])).body.rows), ['1 Live 10'])
+  assert.deepEqual(brief((await read(origins[1])).body.rows), ['1 Live 10'])
+  assert.deepEqual(brief((await read(origins[3])).body.rows), ['1 Test 20'])
+})
+
+test('a board shows the first 20 and the asking player', async () => {
+  clearBoards()
+  const all = []
+  for (let i = 0; i < 22; i++) all.push(await play('P' + i, won(40 - i, 100)))
+  const { ip, token } = all[21]
+  const seen = (await call(ip, 'GET', '/v1/boards/solo/world', { token })).body
+  assert.deepEqual([seen.total, seen.rows.length, brief([seen.own])[0]], [22, 20, '22 P21 19 me'])
+  assert.equal(brief((await call(ip, 'GET', '/v1/boards/solo/world', { token: all[0].token })).body.rows)[0], '1 P0 40 me')
+  assert.equal((await call(ip, 'GET', '/v1/boards/gold/world')).status, 404)
+})
+
+test('names are cleaned, refused, changed and hidden', async () => {
+  clearBoards()
+  const ip = visit(), token = await join(ip)
+  const set = body => call(ip, 'PUT', '/v1/name', { token, body })
+  for (const [given, kept] of [['  埃德蒙顿双脊龙 ', '埃德蒙顿双脊龙'], ['A\u200bnn\u202e  Lee', 'Ann Lee'], ["O'Neil-2", "O'Neil-2"], ['Scunthorpe', 'Scunthorpe'], ['Cassandra', 'Cassandra'], ['Zoë', 'Zoë']]) {
+    const { status, body } = await set({ name: given })
+    assert.deepEqual([status, body.name], [200, kept], given)
+  }
+  for (const bad of ['', '   ', '<b>x</b>', 'a@b.ca', 'www.x.com', 'QQ 123456', '1234', 'F-u c-k', 'sh1t', '傻 逼', 'x'.repeat(33), '龙'.repeat(17), 7, null]) {
+    assert.equal((await set({ name: bad })).status, 422, String(bad))
+  }
+  assert.equal((await call(ip, 'PUT', '/v1/name', { body: { name: 'x' } })).status, 401)
+  await play('Other', won(10, 60))
+  await play(null, won(20, 60), { token })
+  const board = async who => brief((await call(visit(), 'GET', '/v1/boards/solo/world', who)).body.rows)
+  assert.deepEqual(await board(), ['1 Zoë 20', '2 Other 10'])
+  await set({ listed: false })
+  assert.deepEqual(await board(), ['1 Other 10'])
+  await set({ listed: true, name: 'New' })
+  assert.deepEqual(await board(), ['1 New 20', '2 Other 10'])
+})
+
+test('tells a visitor their own rough place only', async () => {
+  const { status, body } = await call(visit(), 'GET', '/v1/place')
+  assert.equal(status, 200)
+  assert.deepEqual(Object.keys(body).sort(), ['city', 'country', 'region'])
+})

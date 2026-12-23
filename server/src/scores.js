@@ -1,0 +1,169 @@
+// The two leaderboards: against the AI and between two players.
+
+// The ranking rule, all of it: more kills first, then the shorter battle, then
+// whoever did it first. ahead is true for a score s that beats the bound one.
+// A change here also needs the statement under "换排名规则" in server/README.md.
+const ranking = {
+  order: 's.kills DESC, s.frames, s.ended_at',
+  reverse: 's.kills, s.frames DESC, s.ended_at DESC',
+  ahead: '(s.kills > ? OR s.kills = ? AND (s.frames < ? OR s.frames = ? AND s.ended_at < ?))',
+  bind: r => [r.kills, r.kills, r.frames, r.frames, r.ended_at],
+  beats: (a, b) => a.kills - b.kills || b.frames - a.frames || b.ended_at - a.ended_at,
+  // The least that would have passed the next player: more kills or less time.
+  goal: (mine, next) => mine.kills === next.kills
+    ? { name: next.name, frames: mine.frames - next.frames }
+    : { name: next.name, kills: next.kills - mine.kills + (mine.frames < next.frames ? 0 : 1) }
+}
+// A city needs this many players for a board of its own.
+const LOCAL = 3
+const PREPARATION = 1800, LONGEST = 12_600
+
+// Kills of a match that may go on a board, otherwise null: only a win that
+// destroyed the castle counts. The battle runs in the browser, so a forged report
+// is possible. This refuses numbers that do not fit together, without replaying.
+export function countKills(r) {
+  const own = r.seat, foe = 1 - own
+  if (r.ended !== 'finished' || r.mode === 'economy' || r.winner !== own || r.hp[foe] !== 0) return null
+  if (r.frames <= PREPARATION || r.frames > LONGEST || r.seconds < r.frames / 60 * 0.95 - 3) return null
+  const alive = new Map(), seen = [0, 0]
+  let last = 0, lost = 0
+  for (const [frame, what, side, , number] of r.timeline) {
+    if (frame < last || frame > r.frames) return null
+    last = frame
+    if (what === 'recruit') {
+      if (side !== 0 && side !== 1 || alive.has(number)) return null
+      alive.set(number, side)
+      seen[side]++
+    } else if (what === 'lost') {
+      if (alive.get(number) !== side) return null
+      alive.delete(number)
+      if (side === foe) lost++
+    }
+  }
+  if (r.drawings.filter(d => d.used >= 0).length < r.recruits[own]) return null
+  // A soldier that falls in the very step it arrives, or between two answers of the
+  // server of a duel, is in the count of recruits but not in the timeline.
+  if (seen.some((n, side) => n > r.recruits[side] || n + 8 < r.recruits[side])) return null
+  // The AI starts with as many soldiers as the player, then recruits on a clock.
+  const every = r.rules.aiPaces?.[r.pace]
+  if (r.mode === 'solo' && !(every >= 1 && r.recruits[foe] <= 5 + r.frames / 60 / every)) return null
+  return lost + r.recruits[foe] - seen[foe]
+}
+
+export const realmOf = (site, env) => env.LIVE_SITES.split(',').map(s => s.trim()).includes(site) ? 'live' : site
+
+export async function saveScore(db, id, r, v, player, kills, endedAt, env) {
+  const realm = realmOf(v.site, env)
+  if (!realm) return
+  await db.prepare(
+    `INSERT INTO scores (report_id, player_id, realm, board, kills, frames, difficulty, pace, country, region, city, ended_at, counted)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (report_id) DO NOTHING`
+  ).bind(id, player, realm, r.mode, kills, r.frames - PREPARATION, r.difficulty, r.pace, v.country, v.region, v.city,
+    endedAt, Number(r.mode === 'solo')).run()
+  if (r.mode === 'solo') await markBest(db, player, realm, 'solo')
+}
+
+// Called for every report of a duel: the loser's may arrive last. Both must tell
+// the same story, and one browser playing itself does not count.
+export async function settleDuel(db, id) {
+  const { results } = await db.prepare(
+    `UPDATE scores SET counted = 1 WHERE counted = 0 AND report_id IN (
+       SELECT r.id FROM reports r WHERE r.match_id = (SELECT match_id FROM reports WHERE id = ?1)
+         AND (SELECT COUNT(DISTINCT player_id) FROM reports WHERE match_id = r.match_id) = 2
+         AND (SELECT agreement FROM matches WHERE match_id = r.match_id) = 'agreed')
+     RETURNING player_id, realm`
+  ).bind(id).all()
+  for (const row of results) await markBest(db, row.player_id, row.realm, 'duel')
+}
+
+function markBest(db, player, realm, board) {
+  const top = `(SELECT s.report_id FROM scores s WHERE s.player_id = ?1 AND s.realm = ?2 AND s.board = ?3 AND s.counted = 1
+    ORDER BY ${ranking.order} LIMIT 1)`
+  return db.prepare(
+    `UPDATE scores SET best = (report_id = ${top})
+     WHERE player_id = ?1 AND realm = ?2 AND board = ?3 AND (best = 1 OR report_id = ${top})`
+  ).bind(player, realm, board).run()
+}
+
+// The best score of every other player who wants to be seen, in one place.
+function others(where, player) {
+  const city = where.city ? ' AND s.country IS ? AND s.region IS ? AND s.city = ?' : ''
+  return {
+    from: `FROM scores s LEFT JOIN names n ON n.player_id = s.player_id
+      WHERE s.realm = ? AND s.board = ? AND s.best = 1${city} AND s.player_id <> ? AND COALESCE(n.listed, 1) = 1`,
+    bind: [where.realm, where.board, ...(where.city ? [where.country, where.region, where.city] : []), player ?? 0]
+  }
+}
+const columns = 'n.name, s.kills, s.frames, s.difficulty, s.pace, s.ended_at'
+const shown = (row, rank, me) => ({
+  rank, name: row.name ?? null, kills: row.kills, frames: row.frames, difficulty: row.difficulty, pace: row.pace, ...(me && { me })
+})
+const countAhead = (db, group, r) =>
+  db.prepare(`SELECT COUNT(*) AS n ${group.from} AND ${ranking.ahead}`).bind(...group.bind, ...ranking.bind(r))
+
+// Where one match stands among the best matches of all other players.
+export async function standing(db, player, id) {
+  const run = await db.prepare(
+    `SELECT s.*, n.name, COALESCE(n.listed, 1) AS listed FROM scores s LEFT JOIN names n ON n.player_id = s.player_id
+     WHERE s.report_id = ? AND s.player_id = ?`).bind(id, player).first()
+  if (!run) return { counted: false, reason: 'unranked' }
+  if (!run.counted) {
+    const { agreement } = await db.prepare(
+      'SELECT agreement FROM matches WHERE match_id = (SELECT match_id FROM reports WHERE id = ?)').bind(id).first()
+    return { counted: false, reason: agreement === 'single' ? 'waiting' : 'unranked' }
+  }
+  const world = others({ realm: run.realm, board: run.board }, player)
+  const city = run.city && others(run, player)
+  const total = group => db.prepare('SELECT COUNT(*) AS n ' + group.from).bind(...group.bind)
+  const mine = db.prepare(
+    `SELECT s.kills, s.frames, s.ended_at FROM scores s
+     WHERE s.player_id = ? AND s.realm = ? AND s.board = ? AND s.counted = 1 AND s.report_id <> ?
+     ORDER BY ${ranking.order} LIMIT 1`).bind(player, run.realm, run.board, id)
+  const [own, everyone, locals] = (await db.batch([mine, total(world), ...(city ? [total(city)] : [])])).map(r => r.results[0])
+  const local = !!locals && locals.n + 1 >= LOCAL
+  const group = local ? city : world, rivals = local ? locals.n : everyone.n
+  const near = (ahead, order) => db.prepare(
+    `SELECT ${columns} ${group.from} AND ${ahead ? '' : 'NOT '}${ranking.ahead} ORDER BY ${order} LIMIT 2`)
+    .bind(...group.bind, ...ranking.bind(run))
+  const [above, before, after, bestAbove] = (await db.batch([
+    countAhead(db, group, run), near(true, ranking.reverse), near(false, ranking.order), countAhead(db, group, own ?? run)
+  ])).map(r => r.results)
+  const rank = above[0].n + 1
+  // This match beat everything the player had done before.
+  const better = !own || ranking.beats(run, own) > 0
+  return {
+    counted: true, board: run.board, scope: local ? 'city' : 'world', city: local ? run.city : null,
+    rank, total: rivals + 1, listed: !!run.listed,
+    // Nobody to beat means no record yet.
+    record: rank === 1 && better && rivals ? 'board' : own && better ? 'own' : null,
+    best: better ? null : { kills: own.kills, frames: own.frames, rank: bestAbove[0].n + 1 },
+    goal: before.length ? ranking.goal(run, before[0]) : null,
+    near: [
+      ...before.reverse().map((row, i, list) => shown(row, rank - list.length + i)),
+      shown(run, rank, true),
+      ...after.map((row, i) => shown(row, rank + 1 + i))
+    ]
+  }
+}
+
+// The first places of a board, with the asking player's own best among them.
+export async function topScores(db, player, where, size = 20) {
+  const group = others(where, null)
+  const [rows, total, own] = (await db.batch([
+    db.prepare(`SELECT s.player_id, ${columns} ${group.from} ORDER BY ${ranking.order} LIMIT ${size}`).bind(...group.bind),
+    db.prepare('SELECT COUNT(*) AS n ' + group.from).bind(...group.bind),
+    db.prepare(
+      `SELECT ${columns}, s.country, s.region, s.city, COALESCE(n.listed, 1) AS listed
+       FROM scores s LEFT JOIN names n ON n.player_id = s.player_id
+       WHERE s.player_id = ? AND s.realm = ? AND s.board = ? AND s.best = 1`).bind(player ?? 0, where.realm, where.board)
+  ])).map(r => r.results)
+  const here = own[0] && (!where.city || ['country', 'region', 'city'].every(k => own[0][k] === where[k]))
+  const above = here && !rows.some(r => r.player_id === player) && own[0].listed &&
+    await countAhead(db, group, own[0]).first()
+  return {
+    total: total[0].n,
+    rows: rows.map((row, i) => shown(row, i + 1, row.player_id === player)),
+    // Only when the player's own place is further down.
+    own: above ? shown(own[0], above.n + 1, true) : null
+  }
+}
