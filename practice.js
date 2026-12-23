@@ -179,7 +179,7 @@
   const done=attempt(result)
   if(result.error){
    refused=done
-   say('Not read. Go on, or start again.',meant,'wrong')
+   say('Cleared. Draw a new soldier.',meant,'wrong')
    return
   }
   finish(done);wipe()
