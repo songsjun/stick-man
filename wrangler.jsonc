@@ -20,6 +20,9 @@
   "vars": {
     // Pages allowed to call this API, separated by commas. No trailing slash.
     "ALLOWED_ORIGINS": "https://stickman.kapy.bar,https://stick-man.filda.workers.dev,https://toktokfly.github.io,https://stick-man-fork.filda.workers.dev",
+    // Pages whose matches share the public leaderboards. Every other page, such as
+    // the test site, has boards of its own.
+    "LIVE_SITES": "stickman.kapy.bar,stick-man.filda.workers.dev,toktokfly.github.io",
     // Raw IP addresses are cleared after this many days. 0 keeps them for good.
     "IP_DAYS": 30
   },

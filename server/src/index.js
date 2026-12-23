@@ -1,4 +1,6 @@
 // JSON API between the game page and D1. See server/README.md.
+import { cleanName } from './names.js'
+import { countKills, realmOf, saveScore, settleDuel, standing, topScores } from './scores.js'
 
 const MAX_BODY = 300_000
 const DAILY_REPORTS = 200
@@ -82,7 +84,31 @@ async function route(request, env) {
     if (!UUID.test(report[1])) throw new Refusal(400, 'Invalid report id')
     const player = await authenticate(request, env.DB)
     const data = parseReport(await readJson(request))
-    return saveReport(env.DB, player, report[1], data, visitor(request))
+    return saveReport(env, player, report[1], data, visitor(request))
+  }
+  if (call === 'GET /v1/place') {
+    const { country, region, city } = visitor(request)
+    return [200, { country, region, city }]
+  }
+  if (call === 'PUT /v1/name') {
+    const player = await authenticate(request, env.DB)
+    return saveName(env.DB, player, await readJson(request))
+  }
+  const score = path.match(/^\/v1\/scores\/([^/]+)$/)
+  if (score && request.method === 'GET') {
+    if (!UUID.test(score[1])) throw new Refusal(400, 'Invalid report id')
+    return [200, await standing(env.DB, await authenticate(request, env.DB), score[1])]
+  }
+  const board = path.match(/^\/v1\/boards\/(solo|duel)\/(city|world)$/)
+  if (board && request.method === 'GET') {
+    // Anyone may look. A known player also finds their own place.
+    const player = request.headers.has('Authorization') ? await authenticate(request, env.DB) : null
+    const { site, country, region, city } = visitor(request)
+    // Browsers leave Origin out when a page reads from its own host.
+    const where = { realm: realmOf(site ?? new URL(request.url).host, env), board: board[1] }
+    if (board[2] === 'world') return [200, { city: null, ...await topScores(env.DB, player, where) }]
+    if (!city) return [200, { city: null, total: 0, rows: [], own: null }]
+    return [200, { city, ...await topScores(env.DB, player, { ...where, country, region, city }) }]
   }
   throw new Refusal(404, 'Not found')
 }
@@ -148,7 +174,7 @@ function parseReport(data) {
     drawings.every(d => d && typeof d === 'object' && whole(d.frame, 0, 1e6) && (d.lines === null || Array.isArray(d.lines))))
   const params = JSON.stringify(rules)
   need(params.length <= 20_000)
-  return { ...data, params, timeline: JSON.stringify(timeline), drawings: JSON.stringify(drawings) }
+  return { ...data, params }
 }
 
 // Finished drawings from the practice page, a few at a time.
@@ -204,7 +230,20 @@ function client(agent) {
   return { browser: browser ? browser.join(' ') : null, os: os ? os[0] : null, device: agent ? device : null }
 }
 
-async function saveReport(db, player, id, r, v) {
+async function saveName(db, player, data) {
+  const { name, listed } = data ?? {}
+  const clean = name === undefined ? null : cleanName(name)
+  if (name !== undefined && clean === null) throw new Refusal(422, 'Name not allowed')
+  if (listed !== undefined && typeof listed !== 'boolean') throw new Refusal(400, 'Invalid name')
+  await db.prepare(
+    `INSERT INTO names (player_id, name, listed, updated_at) VALUES (?1, ?2, COALESCE(?3, 1), ?4)
+     ON CONFLICT (player_id) DO UPDATE SET name = COALESCE(?2, name), listed = COALESCE(?3, listed), updated_at = ?4`
+  ).bind(player, clean, listed === undefined ? null : Number(listed), Date.now()).run()
+  return [200, { name: clean }]
+}
+
+async function saveReport(env, player, id, r, v) {
+  const db = env.DB
   const now = Date.now()
   const ruleset = await hash(r.params)
   const endedAt = now - Math.min(r.endedAgo, 30 * DAY)
@@ -212,7 +251,7 @@ async function saveReport(db, player, id, r, v) {
     id, room: r.room, seat: r.seat, player_id: player, mode: r.mode, ruleset,
     difficulty: r.difficulty, pace: r.pace, ended: r.ended, winner: r.winner,
     hp0: r.hp[0], hp1: r.hp[1], recruits0: r.recruits[0], recruits1: r.recruits[1],
-    frames: r.frames, seconds: r.seconds, timeline: r.timeline, drawings: r.drawings,
+    frames: r.frames, seconds: r.seconds, timeline: JSON.stringify(r.timeline), drawings: JSON.stringify(r.drawings),
     pen: r.pen, view_w: r.view[0], view_h: r.view[1], ended_at: endedAt, received_at: now, ...v
   }
   const names = Object.keys(row), n = names.length
@@ -238,7 +277,17 @@ async function saveReport(db, player, id, r, v) {
        WHERE reports.player_id = excluded.player_id AND reports.ended = 'abandoned'`
     ).bind(...Object.values(row), r.room, r.seat, endedAt, player, now - DAY)
   ])
-  if (saved.meta.changes) return [201, { saved: true }]
+  if (saved.meta.changes) {
+    // A match is worth keeping even when the boards are out of order.
+    try {
+      const kills = countKills(r)
+      if (kills !== null) await saveScore(db, id, r, v, player, kills, endedAt, env)
+      if (r.mode === 'duel' && r.ended === 'finished') await settleDuel(db, id)
+    } catch (error) {
+      console.error(error)
+    }
+    return [201, { saved: true }]
+  }
   // Nothing written: a repeat, someone else's id, or over the daily limit.
   const owner = await db.prepare('SELECT player_id FROM reports WHERE id = ?').bind(id).first()
   if (!owner) throw new Refusal(429, 'Daily limit reached')

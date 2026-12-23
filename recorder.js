@@ -6,7 +6,8 @@
 // browser type it sees on the connection.
 // Drawings from the practice page go to a table of their own, with the soldier
 // the player meant to draw. The Worker adds no address or location to those.
-// Never sent: names, a browser fingerprint, Teach examples or the notebook.
+// The name a player goes by is sent by scores.js, for the leaderboards.
+// Never sent: a browser fingerprint, Teach examples or the notebook.
 ;(()=>{
  // Addresses where one Worker serves both the game and the API. GitHub Pages
  // cannot run the API, so the game there calls the first of them. Anywhere else,
@@ -84,6 +85,18 @@
  }).catch(()=>{})
  function enqueue(report){
   try{change(data=>{data.queue=[...data.queue.filter(r=>r.id!==report.id),report]})}catch{}
+ }
+
+ // ---- For scores.js ----
+ // Signed in on demand. Rejects with a status when the Worker refuses.
+ const call=(method,path,data)=>alone(()=>signed(token=>request(method,path,token,data&&JSON.stringify(data))))
+ // Without creating a player for somebody who only looks.
+ const look=path=>request('GET',path,load().token)
+ // The latest finished match, and whether it has arrived.
+ let latest=null
+ async function saved(id){
+  await flush()
+  return !load().queue.some(r=>r.id===id)
  }
 
  // ---- Practice ----
@@ -220,7 +233,8 @@
   live={
    battle:b,seat,start:performance.now(),events:[],units:new Map(),serial:0,nextSample:0,
    formation:[0,0],mode:[null,null],hammer:[0,0],level:[0,0],
-   drawings:[...before].map(d=>({...d,frame:0})),
+   // The same entries, because a sketch may be finished after the battle begins.
+   drawings:[...before].map(d=>Object.assign(d,{frame:0})),
    report:{
     id:crypto.randomUUID(),mode:link?'duel':economy?'economy':'solo',seat,
     room:link?link.code+':'+link.round:null,
@@ -292,6 +306,7 @@
  }
  function close(ended){
   enqueue(snapshot(ended))
+  if(ended==='finished')latest=live.report.id
   live=null
   // The next battle may start from the same sketches.
   flush()
@@ -309,7 +324,10 @@
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stash(false)})
  window.addEventListener('pagehide',e=>stash(!e.persisted))
 
- window.recorder={watch,sketch,restart,practice,sendPractice,notice:'Matches, drawings, practice, your IP address and rough location are saved to improve the game, stop cheating and match nearby players.'}
+ const chinese=/^zh/i.test(new URLSearchParams(location.search).get('lang')||navigator.language)
+ window.recorder={watch,sketch,restart,practice,sendPractice,call,look,saved,get latest(){return latest},notice:chinese
+  ?'比赛、画、练习、IP 地址和大致位置会保存，用来改进游戏、防作弊和匹配附近玩家。名字、战绩和城市会出现在公开的排行榜上。'
+  :'Matches, drawings, practice, your IP address and rough location are saved to improve the game, stop cheating and match nearby players. Your player name, scores and city appear on the public leaderboards.'}
  flush()
  if(waiting().length)flushPractice()
 })()

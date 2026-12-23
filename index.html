@@ -3072,6 +3072,7 @@ function finishBattle(actions){
   $('help').disabled=false
   $('arena').inert=$('studio').inert=false
   modal('<h2>'+['Victory!','Your castle lost','Draw!'][match.winner]+'</h2><p>Castle health · '+match.hp.join(' vs ')+'</p>',actions,true)
+  window.scores?.result(match)
  }
  collapse(startTime)
 }
@@ -3079,7 +3080,7 @@ function tick(now){
  if(!battle)return
  if(!dialog.open&&!document.hidden&&!window.sketchBook?.teaching)carry+=Math.min(250,now-previous)*.06
  previous=now
- while(carry>=1){battle.step();window.recorder?.watch(battle);carry--;if(battle.frame===1800)beep(900)}
+ while(carry>=1){battle.step();window.recorder?.watch(battle);window.film?.watch(battle);carry--;if(battle.frame===1800)beep(900)}
  hud();if(!preparing)drawBattle()
  if(battle.winner!==undefined){
   finishBattle(battle.rematch?[['Rematch',battle.rematch,'gold']]:[['Rematch',start,'gold'],['Edit army',editArmy]])
@@ -3377,6 +3378,8 @@ if(typeof module!=='undefined')module.exports=strokeMatch
 <script src="guide.js"></script>
 <script src="verdict.js"></script>
 <script src="practice.js"></script>
+<script src="film.js"></script>
+<script src="scores.js"></script>
 <script>if(new URLSearchParams(location.search).get("samples")==="1"){// Opt-in drawing notebook. No room connection, account or automatic upload.
 ;(()=>{
  const key='ink-siege-examples-v1'
@@ -3481,6 +3484,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  function screen(name,html){
   view=name
+  window.scores?.pause()
   document.body.classList.add('lobby')
   panel.innerHTML=html+'<div id="notice" role="status"></div>'
   window.scrollTo(0,0)
@@ -3491,6 +3495,11 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   panel.insertBefore(btn,$('notice'))
   return btn
  }
+ // Whoever opens an invite never sees the first screen, so a room asks as well.
+ function nameField(){
+  const field=window.scores?.field()
+  if(field)panel.querySelector('h2').after(field)
+ }
  function enter(){
   document.body.classList.remove('lobby')
   panel.replaceChildren()
@@ -3500,6 +3509,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   leave()
   window.practice?.close()
   screen('home','<h2>Choose your battle</h2>')
+  nameField()
   button('Single player',()=>{view='solo';enter()},'gold')
   if(location.protocol==='file:'){
    button('Multiplayer',()=>location.assign('https://stick-man.filda.workers.dev/'),'blue')
@@ -3509,6 +3519,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   }else button('Multiplayer',multiplayer,'blue')
   if(window.practice)button('Practice drawing',()=>{view='practice';enter();window.practice.open()})
   button('Instructions',()=>instructions(),'quiet')
+  if(window.scores?.ranked)button(window.scores.title,window.scores.open,'quiet')
   if(window.recorder)error(window.recorder.notice)
  }
  menu.onclick=home
@@ -3553,6 +3564,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   room=m.code;side=m.side
   const joined=m.ready.length===2
   screen('waiting','<h2>'+(joined?'Two players joined':'Invite a friend')+'</h2><div id="roomCode">'+room+'</div><p id="instructions"></p>')
+  nameField()
   $('instructions').textContent=joined?'Both start with a blank page. Draw during 30s prep and keep recruiting in battle. Your opponent sees soldier types. '+(window.recorder?.notice??'Your sketches stay on this device.'):'Send your friend a link to join, or share the room code.'
   if(joined){
    const ready=button(m.ready[side]?'Waiting for friend…':'Ready',()=>send({type:'ready'}),'gold')
@@ -3638,6 +3650,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   }
   Object.assign(battle,m,{mode:side?m.otherMode:m.mode})
   window.recorder?.watch(battle,{seat:side,code:room,round,modes:side?[m.otherMode,m.mode]:[m.mode,m.otherMode]})
+  window.film?.watch(battle)
   command()
   if(preparing&&m.count[0]!==lastCount){showTroops();lastCount=m.count[0]}
   hud()

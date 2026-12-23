@@ -56,13 +56,16 @@ ALTER TABLE reports ADD COLUMN site TEXT;
 
 练习用的 `practice` 表在 `0002_practice.sql` 里，同样带 `IF NOT EXISTS`，可以整段贴进 Console 运行。没建它之前，`/v1/health` 和比赛记录照常，练习的画留在玩家的浏览器里等下次。
 
+排行榜用的 `names` 和 `scores` 表在 `0003_scores.sql` 里，也一样。没建它们之前，比赛照常保存，但那段时间的比赛不会上榜。
+
 **部署会覆盖什么。** 部署用 `wrangler.jsonc` 替换 Worker 的代码、文件、绑定和普通变量，后台里手动加的变量和绑定会消失，加密的 secret 会保留。配置里没有写 `routes`，所以后台设的自定义域名 `stickman.kapy.bar` 不受影响。
 
 **出了问题怎么退回。** 在后台打开 `stick-man` 的 **Deployments**，在上一个版本右边的菜单里选 **Rollback**，或者运行 `npx wrangler@4 rollback`。退回不会改动 D1 里的数据。之后还要撤销仓库里的合并，否则下次自动部署又会换上新版本。
 
-`wrangler.jsonc` 里的两个设置：
+`wrangler.jsonc` 里的三个设置：
 
 - `ALLOWED_ORIGINS`：允许调用接口的网页。用逗号隔开，要带 `https://`，结尾不带斜杠。游戏换域名时，这里和 `recorder.js` 开头的 `homes` 都要改。
+- `LIVE_SITES`：共用正式排行榜的网站。其他网站（比如测试站）各有自己的榜，互不影响。
 - `IP_DAYS`：原始 IP 保留几天，默认 30。填 0 就一直保留。地理位置和比赛记录不受影响。
 
 改完要重新部署。
@@ -124,6 +127,8 @@ FROM matches m JOIN rulesets s ON s.hash = m.ruleset;
 | 识别代码 | `reader`，和 `rulesets.params` 里的 `readerCode` 相同 |
 | 来源 | `player_id`、`site`。不记 IP 和位置 |
 
+玩家名字存在 `names` 表，见下面的排行榜一节。
+
 不记录：浏览器指纹、完整的 User-Agent、Teach 里的示例、`?samples=1` 的画图本。
 
 ## 人人对战怎么对成一场
@@ -134,6 +139,52 @@ FROM matches m JOIN rulesets s ON s.hash = m.ruleset;
 - `partial`：至少一方中途离开，采用打完那一方的结果
 - `conflict`：都打完但对不上，`winner` 为空，分析时应排除
 - `single`：只收到一份。人机对战总是这样
+
+## 排行榜
+
+两个榜：人机（`solo`）和联机（`duel`）。金币模式不上榜。
+
+- **谁能上榜：** 摧毁了对方城堡的一局。时间到才赢、输了、平局和中途离开都不算。联机要两边都交上记录并且一致，同一个浏览器自己打自己不算。
+- **怎么排：** 杀敌多的在前；一样多，开战后用时短的在前；再一样，先打出来的在前。每人只占一个位置，用自己最好的一局；本地榜用在这个城市里最好的一局，所以出门打出更好的成绩也不会从家里的榜上消失。
+- **本地还是全网：** 同一个城市有 3 个人以上（含 3 个，包括自己）就排本地，否则排全网。城市是打那一局时 Cloudflare 按连接估算的。
+- **新纪录：** 只有超过榜上所有人和自己以前的成绩，并且榜上还有别人时才显示。
+
+规则都在 `server/src/scores.js` 开头的 `ranking` 里。`scores` 表存了每一局的杀敌数和用时，所以换规则不用重打。
+
+**换排名规则。** 改 `ranking`，部署，再运行一次下面的语句重选每个人的最好成绩，`ORDER BY` 要和 `ranking.order` 一致：
+
+```sql
+UPDATE scores SET best = (report_id = (
+  SELECT s.report_id FROM scores s
+  WHERE s.player_id = scores.player_id AND s.realm = scores.realm AND s.board = scores.board AND s.counted = 1
+  ORDER BY s.kills DESC, s.frames, s.ended_at LIMIT 1)),
+best_local = (report_id = (
+  SELECT s.report_id FROM scores s
+  WHERE s.player_id = scores.player_id AND s.realm = scores.realm AND s.board = scores.board AND s.counted = 1
+    AND s.country IS scores.country AND s.region IS scores.region AND s.city IS scores.city
+  ORDER BY s.kills DESC, s.frames, s.ended_at LIMIT 1));
+```
+
+**名字。** 最长 32 个字母或 16 个汉字，不能有网址、`@`、超过 4 个数字和 `server/src/names.js` 里的词。词表挡不住所有难听的名字。看到了就这样去掉，那个人的成绩还在，只是不显示名字：
+
+```sql
+UPDATE names SET name = NULL WHERE name = '要去掉的名字';
+```
+
+加上 `listed = 0` 就整个人都不上榜。玩家也可以自己在排行榜页面选择不上榜。
+
+**去掉一局可疑的成绩：** 先 `UPDATE scores SET counted = 0, best = 0, best_local = 0 WHERE report_id = '…'`，再运行上面重选最好成绩的语句。
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET /v1/place` | 访问者自己的国家、地区和城市，用来起默认名字 |
+| `PUT /v1/name` | `{name, listed}`，两项都可以省略。名字不合适时回 422 |
+| `GET /v1/scores/<比赛编号>` | 自己这一局的名次、前后各两名、离前一名差多少 |
+| `GET /v1/boards/<solo 或 duel>/<city 或 world>` | 前 20 名和自己的名次 |
+
+接口只返回名字、杀敌数、用时、难度和名次，不返回编号、IP 或别人的城市。
+
+战绩图片和短视频全部在玩家的浏览器里做（`film.js`），不经过服务器。
 
 ## 分析用的查询
 
@@ -174,7 +225,7 @@ FROM practice GROUP BY reader, meant;
 
 - **IP 和位置**由 Worker 从连接上读取，网页说了不算，接口也从不返回。但它不等于身份：同一家庭、学校或手机网络的人会共用 IP，VPN 会换掉 IP 和位置。所以适合当线索，不适合单凭 IP 封人。
 - **位置是估算。** Cloudflare 自己说明 IP 定位只是估计，不保证准确，字段也可能为空。经纬度只存到 0.1 度。
-- **比赛内容可以伪造。** 战斗在浏览器里算，懂技术的人能直接提交一份假报告。用来调参数问题不大，用来排名不行。做地区榜单前，要先有服务器能核实的结果，比如只计入 `agreed` 的人人对战，或由服务器重放人机对战（AI 和战斗没有随机数，理论上可以重放）。
+- **比赛内容可以伪造。** 战斗在浏览器里算，懂技术的人能直接提交一份假报告。排行榜只查数字对不对得上：用时不能比真实时间快，敌军数量不能超过 AI 的出兵速度（改 `aiPaces` 时 `scores.js` 里的 `paces` 也要改，有测试会提醒），联机两边的出兵数要一样，每个兵都要有一张画，同一个兵不能死两次。这能挡住随手改数字的人，挡不住照着规则编一整场的人。记录里有每个兵的出场时间和阵型，真出现可疑的第一名时，可以用同一版战斗代码在本地重放核对（AI 出什么兵是随机的，要按记录里的来）。
 - **随机编号跟着浏览器走。** 清除网站数据或换设备就会变成新玩家。
 - **限流挡不住决心刷量的人。** 每个玩家每 24 小时最多 200 份比赛、2000 张练习的画，每个 IP 每分钟 60 次请求，但计数是近似的。额度用完时只是记录暂停，游戏照常能玩，没送出的记录会留在浏览器里等下次。
 
@@ -193,9 +244,8 @@ UPDATE reports SET drawings = '[]' WHERE received_at < (unixepoch() - 90 * 86400
 ## 以后的功能
 
 - **按位置匹配玩家：** 读 `country`、`latitude`、`longitude`，不要读 `ip`。
-- **地区榜单：** 按 `country`、`region` 汇总，到时加索引。
 
-加功能时新增 `server/migrations/0003_*.sql`，不要改已经执行过的迁移文件。
+加功能时新增 `server/migrations/0004_*.sql`，不要改已经执行过的迁移文件。
 
 ## 本地测试
 
