@@ -1378,11 +1378,16 @@ roster();resize()
  }
  const send=data=>{exchange(data);return true}
  function error(text){
-  if(view==='joining')multiplayer()
+  if(view==='joining'){
+   screen('inviteError','<h2>Couldn’t join room</h2>')
+   button('Try again',joinInvite,'blue')
+   button('Back',()=>{clearInvite();home()},'quiet')
+  }
   if(active){$('hint').hidden=false;$('hint').textContent=text}
   else if($('notice'))$('notice').textContent=text
  }
  function leave(){
+  if(view==='waiting')clearInvite()
   if(room)api({type:'leave',key,code:room}).catch(()=>{})
   generation++;clearTimeout(poll);round=0;previous='';finished=false;key=crypto.randomUUID();own.clear()
   complete(false);room=null;rigs.clear()
@@ -1429,20 +1434,28 @@ roster();resize()
  window.addEventListener('hashchange',()=>{
   if(view==='home'||view==='multi')joinInvite()
  })
+ function clearInvite(){
+  const url=new URL(location.href)
+  url.searchParams.delete('join')
+  if(url.hash.startsWith('#join='))url.hash=''
+  if(url.href!==location.href)history.replaceState(null,'',url.href)
+ }
  function joinInvite(){
-  if(!location.hash.startsWith('#join='))return
-  const code=location.hash.slice(6).toUpperCase()
-  history.replaceState(null,'',location.pathname+location.search)
+  const value=new URL(location.href).searchParams.get('join')??new URLSearchParams(location.hash.slice(1)).get('join')
+  if(value===null)return
+  const code=value.trim().toUpperCase()
   if(!/^[A-Z0-9]{6}$/.test(code)){
-   multiplayer()
+   clearInvite()
+   home()
    error('Invalid invite. Ask your friend for a new link.')
    return
   }
   screen('joining','<h2>Joining room…</h2>')
-  button('Back',home,'quiet')
+  button('Back',()=>{clearInvite();home()},'quiet')
   send({type:'join',code})
  }
  function waiting(m){
+  if(view==='joining'||view==='waiting')clearInvite()
   room=m.code;side=m.side
   const joined=m.ready.length===2
   screen('waiting','<h2>'+(joined?'Two players joined':'Invite a friend')+'</h2><div id="roomCode">'+room+'</div><p id="instructions"></p>')
@@ -1453,7 +1466,9 @@ roster();resize()
    if(m.ready[1-side])error('Your friend is ready!')
   }else{
    const link=new URL('./',user.invite||location.href)
-   link.hash='join='+room
+   link.searchParams.set('join',room)
+   // Sharing the waiting tab from a phone should send the same invite.
+   if(link.origin===location.origin)history.replaceState(null,'',link.href)
    const copy=button('Copy invite link',async()=>{
     try{
      await navigator.clipboard.writeText(link.href)
