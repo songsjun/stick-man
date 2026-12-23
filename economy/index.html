@@ -863,7 +863,7 @@ function curve(x,y,rx,ry,from,to,n=24){
 }
 // The path to draw, with straight arms and legs. The finished picture may bend them.
 function lineSample(k){
- const spear=[[126,34]],sword=[[86,0],[79,40]],bow=[...curve(72,38,23,30,-90,90),[72,38]]
+ const spear=[[126,34]],sword=[[86,0],[79,40]],bow=curve(68,37,24,32,-90,90)
  const front=[[[79,39]],spear,sword,curve(79,44,15,15,150,510),bow,sword,spear][k]
  const shield=k>4?[[48.5,37],...curve(35.5,45,15,15,-32,-392).slice(1)]:[]
  return [...front,...shield,...curve(50,16,13.5,13.5,90,450),[50,64],[33,98],[50,64],[67,98]]
@@ -1893,7 +1893,7 @@ const lineSteps=[
  'Draw a long level spear straight in to the neck. Go on as for a Stickman. An upright spear works too.',
  'Draw the blade down to the hand, then the arm. Go on as for a Stickman.',
  'Draw a round shield, then the arm. Go on as for a Stickman.',
- 'Draw the bow from top to bottom and half the string back up, then the arm. Go on as for a Stickman.',
+ 'Draw the bow from top to bottom, then go straight to the neck. Go on as for a Stickman.',
  'Draw the blade and the arm, then a round shield behind the shoulder. Go on as for a Stickman.',
  'Draw a long level spear, then a round shield behind the shoulder. Go on as for a Stickman.'
 ]
