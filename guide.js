@@ -198,7 +198,7 @@
    const card=document.createElement('div'),screen=stage(heading+' form '+title(f)),text=document.createElement('p')
    text.innerHTML='<b></b><span></span>'
    text.firstChild.textContent=heading
-   text.lastChild.textContent=title(f)+' · '+f.tip
+   text.lastChild.textContent=title(f)+' · '+effectText(formations.indexOf(f))
    card.append(screen,text);box.append(card)
    player(screen.firstChild,show,{start:calm.matches?still:0})
   }
@@ -211,7 +211,7 @@
   const phalanx=formations.find(f=>f.name==='Phalanx'),maniple=formations.find(f=>f.name==='Maniple')
   const combo=(f,lead,draw,battle)=>[
    {seconds:draw,still:draw,text:lead+f.requires.map(([k])=>'a '+stats[k].name).join(' and ')+'...',show:sketch(f.requires.map(([k])=>k),draw)},
-   {seconds:battle,still:2.6,text:'...and they form a '+title(f)+' by themselves. '+f.tip+'.',show:fight(troops(f),casts[f.name][1])}]
+   {seconds:battle,still:2.6,text:'...and they form a '+title(f)+' by themselves. The glowing ones get '+effectText(formations.indexOf(f)).split(' · ')[0].toLowerCase()+'.',show:fight(troops(f),casts[f.name][1])}]
   return [
    {seconds:6.5,still:6.5,text:'Draw a soldier in one line: arm, head, body, legs. Straight lines are enough.',show:sketch([0],6.5,{labels:false,hold:1})},
    {seconds:4.5,still:2,text:'Pause, and it joins your army as a soldier.',show:fight([0],[],{from:.5,orders:9})},

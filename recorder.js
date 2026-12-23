@@ -101,7 +101,10 @@
   stats:stats.map(({hint,...s})=>s),
   damage:stats.map((_,a)=>stats.map((_,d)=>damage(a,d))),
   counters,
-  formations:formations.map(({description,tip,title,...f})=>f),
+  formations:formations.map(({description,title,...f})=>f),
+  // Who gets a formation's attack and armor. Absent in matches from when it was the
+  // whole army, as it still is on the server of two-player matches.
+  bonus:typeof inFormation==='undefined'?null:'members',
   strongAgainst:typeof strongAgainst==='undefined'?null:strongAgainst,
   aiPaces:typeof aiPaces==='undefined'?null:aiPaces,
   repairRate,tower,

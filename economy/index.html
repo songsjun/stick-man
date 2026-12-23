@@ -373,10 +373,13 @@ body.economy{background:#96d1fb}
  .economy.playing #enemyNext{font-size:11px}
 }
 /* The formation in force. It is only there to be read. */
-#tactic{display:none;border-radius:9px;padding:1px 6px;line-height:1.15;min-width:0}
-.playing #tactic{display:grid}
-#tactic b{font-size:clamp(17px,1.6vw,24px);white-space:nowrap}
-#tactic span{font-size:clamp(11px,1vw,14px);color:#3a4c69;white-space:nowrap}
+#tactic{display:none;border-radius:9px;padding:1px 6px;line-height:1.15;min-width:0;flex:1;flex-wrap:wrap;align-items:center;gap:3px 5px}
+.playing #tactic{display:flex}
+#tactic b{font-size:clamp(17px,1.6vw,24px);white-space:nowrap;margin-right:3px}
+#tacticEffect{display:contents}
+#tacticEffect span{font:clamp(11px,1vw,14px)/1.25 Text;white-space:nowrap;border-radius:6px;padding:0 5px;background:#dfe8f1;color:var(--ink)}
+#tacticEffect .member{background:#ffcf40;box-shadow:inset 0 0 0 1px #7a4b00}
+#tacticEffect .worse{color:#9c2415}
 
 /* While drawing or fighting on a phone or tablet the page is exactly the visible
    screen. Nothing scrolls, zooms or reloads under the pen, and nothing sits
@@ -414,7 +417,8 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
  .economy #next,.economy #enemyInk{display:none}
  .economy #opponent{padding:3px 8px}
  .economy #tactic b{font-size:15px}
- .economy #tactic span{font-size:10.5px}
+ .economy #tacticEffect span{font-size:10px}
+ .economy #tactic{flex:0 1 auto;width:232px;padding:3px 7px;gap:2px 4px}
 }
 @media(orientation:portrait),(max-width:670px) and (min-height:520px){
  .economy #studio{height:calc(100dvh - var(--stage) - 16px - var(--bottom))}
@@ -1285,23 +1289,63 @@ const damage=(a,d)=>{
 }
 // Multipliers are applied at impact, including to newly recruited troops.
 const formations=[
- {name:'Line',description:'Start here when you’re unsure. Your soldiers move, hit and defend at normal strength.',attack:1,taken:1,speed:1,tip:'Everyone charges'},
- {name:'Wall',description:'Use this to defend your castle or survive arrows. Soldiers take less damage but move more slowly.',attack:1,taken:.7,speed:.75,tip:'−30% damage taken · −25% speed'},
- {name:'Wedge',description:'Use this to break through defenders and smash a castle. Your soldiers hit harder but also take more damage.',attack:1.3,taken:1.2,speed:1,tip:'+30% damage · At their castle'},
- {name:'Column',description:'Use this to rush across the field or retreat quickly. Your soldiers move faster but hit less hard.',attack:.8,taken:1,speed:1.35,tip:'+35% speed · −20% damage dealt'},
- {name:'Phalanx',title:'Greek Phalanx',requires:[[1,3],[3,2]],description:'Spearmen reach 0.6 farther against troops. The army takes 20% less damage and moves 25% slower.',attack:1,taken:.8,speed:.75,tip:'Longer spears · −20% damage taken'},
- {name:'Square',title:'Roman Infantry Square',requires:[[2,2],[3,2]],description:'Close ranks to take 40% less damage. The army deals 10% less damage and moves 40% slower.',attack:.9,taken:.6,speed:.6,tip:'−40% damage taken · Slow'},
- {name:'Maniple',requires:[[5,2],[2,1]],description:'Staggered groups move 15% faster and deal 12% more damage, but take 8% more damage.',attack:1.12,taken:1.08,speed:1.15,tip:'+12% damage · +15% speed'},
- {name:'Triplex',title:'Triplex Acies',requires:[[2,2],[5,2],[1,1]],description:'Three lines deal 18% more damage and take 15% less, at the cost of 15% movement speed.',attack:1.18,taken:.85,speed:.85,tip:'+18% damage · −15% taken'},
- {name:'Tortoise',title:'Tortoise (Testudo)',requires:[[5,3],[3,2]],description:'Overlapping shields reduce archer and tower hits by 75%. Move 55% slower and deal 20% less damage.',attack:.8,taken:1,missile:.25,speed:.45,tip:'−75% arrow damage · Slow'},
- {name:'ShieldWall',title:'Shield Wall',requires:[[3,2],[6,2]],description:'A shield front with supporting spears takes 45% less melee damage. Deal 10% less damage and move 30% slower.',attack:.9,taken:.55,missile:1,speed:.7,tip:'−45% melee damage taken'},
- {name:'Hollow',title:'Hollow Square',requires:[[6,2],[5,2],[4,1]],description:'Protect archers in the center. Archers take half damage and gain 0.6 range against troops. The army moves 30% slower.',attack:1,taken:1,speed:.7,tip:'Archers take half damage'}
+ {name:'Line',description:'Start here when you’re unsure. Your soldiers move, hit and defend at normal strength.',attack:1,taken:1,speed:1},
+ {name:'Wall',description:'Use this to defend your castle or survive arrows. Soldiers take less damage but move more slowly.',attack:1,taken:.7,speed:.75},
+ {name:'Wedge',description:'Use this to break through defenders and smash a castle. Your soldiers hit harder but also take more damage.',attack:1.3,taken:1.2,speed:1},
+ {name:'Column',description:'Use this to rush across the field or retreat quickly. Your soldiers move faster but hit less hard.',attack:.8,taken:1,speed:1.35},
+ {name:'Phalanx',title:'Greek Phalanx',requires:[[1,3],[3,2]],description:'Spearmen and Shieldmaids take 20% less damage, and Spearmen reach farther against troops. The army moves 25% slower.',attack:1,taken:.8,speed:.75},
+ {name:'Square',title:'Roman Infantry Square',requires:[[2,2],[3,2]],description:'Swordsmen and Shieldmaids close ranks. They take 40% less damage and deal 10% less. The army moves 40% slower.',attack:.9,taken:.6,speed:.6},
+ {name:'Maniple',requires:[[5,2],[2,1]],description:'Legionaries and Swordsmen deal 12% more damage but take 8% more. The army moves 15% faster.',attack:1.12,taken:1.08,speed:1.15},
+ {name:'Triplex',title:'Triplex Acies',requires:[[2,2],[5,2],[1,1]],description:'Swordsmen, Legionaries and Spearmen deal 18% more damage and take 15% less. The army moves 15% slower.',attack:1.18,taken:.85,speed:.85},
+ {name:'Tortoise',title:'Tortoise (Testudo)',requires:[[5,3],[3,2]],description:'Legionaries and Shieldmaids overlap their shields. Arrows hurt them 75% less, and they deal 20% less damage. The army moves 55% slower.',attack:.8,taken:1,missile:.25,speed:.45},
+ {name:'ShieldWall',title:'Shield Wall',requires:[[3,2],[6,2]],description:'Shieldmaids and Hoplites take 45% less melee damage and deal 10% less. The army moves 30% slower.',attack:.9,taken:.55,missile:1,speed:.7},
+ {name:'Hollow',title:'Hollow Square',requires:[[6,2],[5,2],[4,1]],description:'Hoplites and Legionaries protect the archers in the center. Archers take half damage and shoot farther at troops. The army moves 30% slower.',attack:1,taken:1,speed:.7}
 ]
+// A combination helps the soldiers that make it up: all of the required types,
+// nobody else. Line, Wall, Wedge and Column need no types and help everyone.
+// Speed always counts for the whole army, so that the ranks stay together.
+function inFormation(formation,kind){
+ const {requires}=formations[formation]
+ return !requires||requires.some(([k])=>k===kind)
+}
+function attackBonus(formation,kind){
+ return inFormation(formation,kind)?formations[formation].attack:1
+}
+function extraReach(formation,kind){
+ return formation===4&&kind===1||formation===10&&kind===4?.6:0
+}
 function protection(formation,kind,missile){
+ if(!inFormation(formation,kind))return 1
  if(formation===10&&kind===4)return .5
  const f=formations[formation]
  return missile?(f.missile??f.taken):f.taken
 }
+// What a formation changes, in numbers taken from the rules above. More is always
+// better: +40% armor means 40% less damage taken.
+function formationEffects(index){
+ const f=formations[index],kinds=f.requires?f.requires.map(([kind])=>kind):stats.map((_,kind)=>kind),out=[]
+ const add=(name,value,army=!f.requires)=>{
+  const percent=Math.round(value*100)
+  if(percent)out.push({text:name+' '+(percent<0?'−':'+')+Math.abs(percent)+'%',good:percent>0,army})
+ }
+ // One number if all members have it, otherwise one for each type that differs.
+ const each=(name,value)=>{
+  const values=kinds.map(value)
+  if(values.every(v=>v===values[0]))add(name[0].toUpperCase()+name.slice(1),values[0])
+  else kinds.forEach((kind,i)=>add(stats[kind].name+' '+name,values[i]))
+ }
+ if(f.siege)add('Castle attack',f.siege-1)
+ each('attack',kind=>attackBonus(index,kind)-1)
+ if(f.missile===undefined)each('armor',kind=>1-protection(index,kind))
+ else{
+  each('melee armor',kind=>1-protection(index,kind))
+  each('arrow armor',kind=>1-protection(index,kind,true))
+ }
+ each('reach',kind=>extraReach(index,kind)/stats[kind].range)
+ add('Army speed',f.speed-1,true)
+ return out.sort((a,b)=>a.army-b.army||b.good-a.good)
+}
+const effectText=index=>formationEffects(index).map(e=>e.text).join(' · ')
 function formationNeeds(units,side,index){
  return (formations[index].requires||[]).map(([kind,need])=>{
   const have=units.filter(u=>u.side===side&&u.kind===kind&&u.hp>0).length
@@ -1475,7 +1519,7 @@ class Battle {
   }
   this.defend()
   const tactics=this.formation.map(i=>formations[i])
-  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*tactics[u.side].attack*protection(this.formation[v.side],v.kind,u.kind===4))
+  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*attackBonus(this.formation[u.side],u.kind)*protection(this.formation[v.side],v.kind,u.kind===4))
   // Resolve strikes together so neither castle wins by array order.
   const strikes=[],moves=[],planned=new Map()
   for(const u of this.units){
@@ -1484,7 +1528,7 @@ class Battle {
    u.cool=Math.max(0,u.cool-1)
    u.direction=(u.side?-1:1)*(back?-1:1)
    u.moving=false
-   const reach=s.range+((u.kind===1&&this.formation[u.side]===4)||(u.kind===4&&this.formation[u.side]===10) ? .6 : 0)
+   const reach=s.range+extraReach(this.formation[u.side],u.kind)
    let target,gap=Infinity,best=-Infinity
    for(const v of this.units){
     if(v.side===u.side)continue
@@ -1521,7 +1565,7 @@ class Battle {
   }
   for(const [u,v] of strikes){
    if(v){v.hp-=hit(u,v);v.hurt=this.frame}
-   else this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-Math.round(stats[u.kind].hit*tactics[u.side].attack))
+   else this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-Math.round(stats[u.kind].hit*attackBonus(this.formation[u.side],u.kind)))
   }
   this.arrows=this.arrows.filter(({target,start})=>{
    if(target.hp<=0)return false
@@ -1770,7 +1814,7 @@ function lineMiniature(canvas,k){
  for(const s of lines)path(c,s,null,ink,5/scale)
  c.restore()
 }
-function puppet(c,rig,x,y,height,color,walk=0,hit=0,flip=1,team=null){
+function puppet(c,rig,x,y,height,color,walk=0,hit=0,flip=1,team=null,width=team?.058:.049){
  c.save()
  c.translate(x,y)
  const scale=height/rig.height
@@ -1778,7 +1822,7 @@ function puppet(c,rig,x,y,height,color,walk=0,hit=0,flip=1,team=null){
  if(rig.lines){
   c.rotate(hit*.18+walk*.055)
   c.translate(-rig.center,-rig.bottom-Math.abs(walk)*rig.height*.07)
-  for(const line of rig.lines)path(c,line,null,color,rig.height*.05)
+  for(const line of rig.lines)path(c,line,null,color,rig.height*Math.max(width,.05))
   if(team)oval(c,rig.center,rig.bottom-rig.height*1.06,rig.height*.06,rig.height*.03,team)
   c.restore()
   return
@@ -1786,7 +1830,7 @@ function puppet(c,rig,x,y,height,color,walk=0,hit=0,flip=1,team=null){
  const [hx,hy]=rig.hip
  c.translate(-hx,-Math.max(hy,...rig.legs.flat().map(p=>p[1]))-Math.abs(walk)*rig.height*.022)
  function draw(line,col=color,fill=null){
-  path(c,line,fill,col,rig.height*(team?.058:.049))
+  path(c,line,fill,col,rig.height*width)
  }
  function pivot(p,a){
   c.translate(...p);c.rotate(a);c.translate(-p[0],-p[1])
@@ -2301,13 +2345,27 @@ const layouts={
  ShieldWall:[[3,1,0],[3,3,0],[6,1,1],[6,3,1]],
  Hollow:[[6,2,0],[6,2,2],[5,.35,1],[5,3.65,1],[4,2,1]]
 }
+// Gold is the color of the formation: the soldiers that get its numbers glow in it,
+// and so do the numbers. What counts for the whole army is plain.
+const gold='#ffbf1f'
+const shortTitle=f=>(f.title||f.name).replace(/^(Greek|Roman Infantry) | \(.*/g,'')
+// The outside server of a two-player match still gives every number to the whole army.
+const armyRules=()=>!!window.duel?.active
 // The army's formation, to read at a glance. Nothing here can be pressed.
-function showFormation(f){
- const name=f.title||f.name
- if($('tacticName').textContent===name)return
- $('tacticName').textContent=name
- $('tacticEffect').textContent=f.tip
- if(!reducedMotion.matches)$('tactic').animate([{background:'#ffda54'},{background:'#ffda5400'}],{duration:1600})
+let shownFormation
+function showFormation(index){
+ const key=index+' '+armyRules()+preparing
+ if(shownFormation===key)return
+ shownFormation=key
+ const changed=$('tacticName').textContent,f=formations[index]
+ $('tacticName').textContent=shortTitle(f)
+ $('tacticEffect').replaceChildren(...(index?formationEffects(index):[{text:'Everyone charges',army:true,good:true}]).map(e=>{
+  const el=document.createElement('span'),army=e.army||armyRules()
+  el.textContent=army&&!e.army?'Army '+e.text.toLowerCase():e.text
+  el.className=(army&&f.requires||!index?'':'member')+(e.good?'':' worse')
+  return el
+ }))
+ if(changed&&!reducedMotion.matches)$('tactic').animate([{background:'#ffda54'},{background:'#ffda5400'}],{duration:1600})
 }
 function hud(){
  const b=battle,prep=b.frame<1800
@@ -2336,7 +2394,7 @@ function hud(){
   el.querySelector('meter').value=b.hp[i]
   el.querySelector('small').hidden=b.hp[i]>=500||b.winner!==undefined
  })
- showFormation(formations[b.formation[0]])
+ showFormation(b.formation[0])
  const allies=b.units.filter(u=>!u.side).length
  const status='You '+allies+' · Enemy '+(b.units.length-allies)
  if($('next').innerHTML!==status)$('next').innerHTML=status
@@ -2368,6 +2426,11 @@ function paintBattle(c,b){
    if(soldier)slots.set(soldier,{lane,depth})
   }
  }
+ // The player's soldiers that make up the formation glow, brightest when it forms.
+ const formed=b.formation[0],figures=[]
+ if(b.glow?.formation!==formed)b.glow={formation:formed,since:now}
+ const burst=Math.max(0,1-(now-b.glow.since)/900)
+ const members=formed&&(kind=>inFormation(formed,kind))
  const ranks=[new Map(),new Map()]
  for(let u of b.units.slice().sort((a,b)=>a.lane-b.lane||a.side-b.side||(a.side?1:-1)*(a.x-b.x))){
   // Stagger soldiers sharing a lane without changing their combat distance.
@@ -2398,6 +2461,13 @@ function paintBattle(c,b){
   x+=face*size*((ranged?.04:.18)*thrust-.21*recoil)*motion
   const y=Y(b.ease?u.seenLane:lane,u.side)-size*.055*recoil*motion
   positions.set(u,[x,y-size*.52])
+  // The glow lies under all soldiers, so that it never covers one of them.
+  if(members&&!u.side&&members(u.kind)){
+   const wide=.2+.3*burst*motion
+   oval(c,x,y,size*.5,size*.15,gold,'#7a4b00',1)
+   puppet(c,u.rig||models[u.kind],x,y,size,gold,gait*motion,swing,face,null,wide)
+  }
+  figures.push(()=>{
   oval(c,x,y,size*.4,size*.08,'#24333330')
   puppet(c,u.rig||models[u.kind],x,y,size,impact?'#ff7537':u.color||ink,gait*motion,swing,face,col)
   if(ranged&&attack<.4){
@@ -2410,10 +2480,12 @@ function paintBattle(c,b){
    effects.push([tx,ty,size,attack-(ranged?.4:.16)])
   }
   if(motion&&hurt<.22)effects.push([x-face*size*.25,y-size*.57,size,hurt])
-  if(u.hp===stats[u.kind].hp)continue
+  if(u.hp===stats[u.kind].hp)return
   c.fillStyle=ink;c.fillRect(x-size*.26,y-size*1.16,size*.52,5)
   c.fillStyle=col;c.fillRect(x-size*.26+1,y-size*1.16+1,(size*.52-2)*u.hp/stats[u.kind].hp,3)
+  })
  }
+ for(const draw of figures)draw()
  for(const effect of effects)sparks(c,...effect)
  const scale=Math.min(w/950,h/500)
  for(const {target,side,start,seenAt} of b.arrows){
@@ -2586,7 +2658,7 @@ if(typeof module!=='undefined')module.exports={EconomyBattle,prices,upgrades}
   restart(level)
   requestAnimationFrame(tick)
  }
- $('help').onclick=()=>modal('<h2>Ink Siege Gold</h2>'+(window.recorder?'<p>'+window.recorder.notice+'</p>':'')+'<p>Buy troops to destroy the red castle. Each click spends the listed gold and sends one soldier. Your army charges by itself. Near the red castle it switches to Wedge.</p><p>Both sides start with 180 gold and earn 12 per second. Each mine upgrade adds 4 per second. The AI pays the same prices from its own treasury.</p><p>Both castles heal 50 HP each second. Lead on health after three minutes or destroy the enemy castle first.</p>'+'<p>The soldiers you send decide the formation:</p><div id="combos"></div><p>Restart on another difficulty</p>',
+ $('help').onclick=()=>modal('<h2>Ink Siege Gold</h2>'+(window.recorder?'<p>'+window.recorder.notice+'</p>':'')+'<p>Buy troops to destroy the red castle. Each click spends the listed gold and sends one soldier. Your army charges by itself. Near the red castle it switches to Wedge.</p><p>Both sides start with 180 gold and earn 12 per second. Each mine upgrade adds 4 per second. The AI pays the same prices from its own treasury.</p><p>Both castles heal 50 HP each second. Lead on health after three minutes or destroy the enemy castle first.</p>'+'<p>The soldiers you send decide the formation. Those that make it up glow in gold and get its attack, armor and reach. Speed counts for the whole army. Armor +40% means 40% less damage taken.</p><div id="combos"></div><p>Restart on another difficulty</p>',
   [['Resume',()=>{},'blue'],...Object.keys(difficulties).map(level=>[level,()=>restart(level)])])
  function restart(level){
   // The existing animation loop continues with the fresh battle.

@@ -107,6 +107,8 @@ SELECT m.*, json_extract(s.params, '$.autoOrders') IS NOT NULL AS auto_orders
 FROM matches m JOIN rulesets s ON s.hash = m.ruleset;
 ```
 
+参数里的 `bonus` 为 `members` 时，阵型的攻击、减伤和射程只给组成阵型的兵种，速度给全军；没有这一项的是以前全军都有加成时的比赛。人人对战由外部服务器结算，仍是全军都有。
+
 `drawings` 每张画一项：`lines`（笔画坐标）、`read`（识别成哪种兵，-1 是没认出）、`used`（实际出的兵）、`tries`（同一张画提交了几次）、`ms`（从落笔到提交）、`error`、`color`、`frame`。
 
 不记录：浏览器指纹、完整的 User-Agent、Teach 里的示例、画图练习本。
