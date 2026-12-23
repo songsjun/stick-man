@@ -450,6 +450,15 @@ dialog:has(#manual){width:min(680px,95vw);padding:14px 20px 22px}
 #manual .unitStats span{font-size:13px;padding:4px 7px;border-radius:6px;background:#dfedff}
 #manual .formationGuide b{display:block}
 @media(max-width:500px){dialog:has(#manual){padding-inline:11px}#manual{font-size:14px}}
+
+#formations button:is(.counter,.vulnerable){position:relative}
+#formations button.vulnerable{box-shadow:inset 0 0 0 2px #b52e25}
+#formations button:is(.counter,.vulnerable)::before{position:absolute;top:-4px;right:-3px;font:10px/14px Text;border-radius:50%;width:14px;color:white}
+#formations button.counter::before{content:'▲';background:#12613c}
+#formations button.vulnerable::before{content:'▼';background:#aa291e}
+#formationTip.counter{background:#12613c;color:white}
+#formationTip.vulnerable{background:#aa291e;color:white}
+@media(max-width:760px){#formations button:is(.counter,.vulnerable)::before{font-size:8px;width:11px;line-height:11px}}
 #lounge,.lobby #studio,.lobby #menu,.playing #menu,.preparing #menu,.duel #opponent{display:none}
 #menu{min-height:38px;font-size:18px;padding:5px 10px;position:absolute;right:7%;top:10px}
 header{position:relative}
@@ -975,18 +984,26 @@ const damage=(a,d)=>{
 const formations=[
  {name:'Line',description:'Start here when you’re unsure. Your soldiers move, hit and defend at normal strength.',attack:1,taken:1,speed:1,tip:'Balanced · Normal stats'},
  {name:'Wall',description:'Use this to defend your castle or survive arrows. Soldiers take less damage but move more slowly.',attack:1,taken:.7,speed:.75,tip:'−30% damage taken · −25% speed'},
- {name:'Wedge',description:'Use this to break through defenders and smash a castle. Your soldiers hit harder but also take more damage.',attack:1.3,taken:1.2,speed:1,tip:'+30% damage dealt · +20% taken'},
- {name:'Column',description:'Use this to rush across the field or retreat quickly. Your soldiers move faster but hit less hard.',attack:.8,taken:1,speed:1.35,tip:'+35% speed · −20% damage dealt'},
+ {name:'Wedge',description:'Use this to break through defenders and smash a castle. Hit troops 30% harder and castles 75% harder, but take 20% more damage.',attack:1.3,siege:1.75,taken:1.2,speed:1,tip:'+75% castle · +30% troops'},
+ {name:'Column',description:'Use this to rush across the field or retreat quickly. Move 75% faster but deal 20% less damage.',attack:.8,taken:1,speed:1.75,tip:'+75% speed · −20% damage dealt'},
  {name:'Phalanx',title:'Greek Phalanx',requires:[[1,1],[3,1]],description:'Spearmen reach 0.6 farther against troops. The army takes 20% less damage and moves 25% slower.',attack:1,taken:.8,speed:.75,tip:'Phalanx · +0.6 spear reach'},
  {name:'Square',title:'Roman Infantry Square',requires:[[2,1],[3,1]],description:'Close ranks to take 40% less damage. The army deals 10% less damage and moves 40% slower.',attack:.9,taken:.6,speed:.6,tip:'Square · −40% damage taken'},
- {name:'Maniple',requires:[[5,1],[2,1]],description:'Staggered groups move 15% faster and deal 12% more damage, but take 8% more damage.',attack:1.12,taken:1.08,speed:1.15,tip:'Maniple · +15% speed'},
+ {name:'Maniple',requires:[[5,1],[2,1]],description:'Staggered groups move 30% faster and deal 25% more damage, but take 8% more damage.',attack:1.25,taken:1.08,speed:1.3,tip:'Maniple · +30% speed'},
  {name:'Triplex',title:'Triplex Acies',requires:[[2,1],[5,1],[1,1]],description:'Three lines deal 18% more damage and take 15% less, at the cost of 15% movement speed.',attack:1.18,taken:.85,speed:.85,tip:'Triplex · +18% damage'},
  {name:'Tortoise',title:'Tortoise (Testudo)',requires:[[5,1],[3,1]],description:'Overlapping shields reduce archer and tower hits by 75%. Move 55% slower and deal 20% less damage.',attack:.8,taken:1,missile:.25,speed:.45,tip:'Tortoise · −75% arrows'},
  {name:'ShieldWall',title:'Shield Wall',requires:[[3,1],[6,1]],description:'A shield front with supporting spears takes 45% less melee damage. Deal 10% less damage and move 30% slower.',attack:.9,taken:.55,missile:1,speed:.7,tip:'Shield Wall · −45% melee'},
  {name:'Hollow',title:'Hollow Square',requires:[[6,1],[5,1],[4,1]],description:'Protect archers in the center. Archers take half damage and gain 0.6 range against troops. The army moves 30% slower.',attack:1,taken:1,speed:.7,tip:'Hollow · Guard archers'}
 ]
 // Formation indices this stance counters in troop combat.
-const strongAgainst=[[],[3],[1,9],[],[2,3],[2,6],[4,8],[5,9],[10],[4,7],[5,7]]
+const strongAgainst=[[],[3],[1,9],[],[2,3],[2,6],[4,8],[5,8],[10],[4,7],[5,7]]
+// A counter breaks through half of formation armor. Tower fire and
+// damage to castles use the normal formation rules.
+function troopModifier(attacker,defender,kind,missile){
+ const armor=protection(defender,kind,missile)
+ if(strongAgainst[attacker].includes(defender))return 1.6*(armor<1?(1+armor)/2:armor)
+ if(strongAgainst[defender].includes(attacker))return .75*armor
+ return armor
+}
 const aiPaces={Relaxed:7,Steady:5,Quick:3,Blitz:2}
 function protection(formation,kind,missile){
  if(formation===10&&kind===4)return .5
@@ -1090,12 +1107,18 @@ class Battle {
  }
  commandEnemy(){
   const expert=this.difficulty==='Expert'
-  if(!expert&&this.difficulty!=='Hard')return
+  const normal=this.difficulty==='Normal'&&this.enemyInterval
+  if(!expert&&!normal&&this.difficulty!=='Hard')return
   const army=this.units.filter(u=>u.side),opponents=this.units.filter(u=>!u.side)
   if(!army.length)return
   const front=Math.min(...army.map(u=>u.x))
   const gap=opponents.length?front-Math.max(...opponents.map(u=>u.x)):Infinity
   const attacking=army.some(u=>u.x<=stats[u.kind].range)
+  // Normal gives players a predictable six-second window to respond.
+  if(normal){
+   if(this.frame>=1920)this.form(attacking||Math.floor((this.frame-1920)/360)%2?2:1,1)
+   return
+  }
   // Use Wall in contact and Wedge on an exposed castle. Expert can
   // close open ground in Column and regroup under its own tower.
   const regroup=expert&&army.length<=opponents.length&&front>10&&gap>3&&
@@ -1115,6 +1138,11 @@ class Battle {
    const choices=arrows?[8,10,7,5,4]:[9,7,10,4,6]
    formation=choices.find(i=>canForm(army,1,i))??formation
   }else if(formation===3&&canForm(army,1,6))formation=6
+  // Expert waits for the player to commit before answering a formation.
+  if(expert&&!regroup&&gap<=5.5&&this.frame>=this.formReady[0]){
+   const reply=strongAgainst.findIndex((list,i)=>list.includes(this.formation[0])&&canForm(army,1,i))
+   if(reply>=0)formation=reply
+  }
   this.form(formation,1)
  }
  hammer(side=0){
@@ -1167,7 +1195,6 @@ class Battle {
   if(this.drawEnemy&&(this.frame-1801)%60===0)this.commandEnemy()
   this.defend()
   const tactics=this.formation.map(i=>formations[i])
-  const bonus=this.formation.map((f,i)=>strongAgainst[f].includes(this.formation[1-i])?1.4:1)
   // Pin only opponents in reach of a living anvil. Both armies use the
   // same pre-movement snapshot so simultaneous activations are symmetric.
   const active=[0,1].map(side=>this.hammerReady?.[side]>this.frame+hammerCooldown-hammerDuration&&
@@ -1191,12 +1218,12 @@ class Battle {
   }
   const ranks=[stats.map(()=>0),stats.map(()=>0)]
   const power=new Map()
-  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*power.get(u)*bonus[u.side]*(v.anvil?.6:1)*(flanks.get(u)===v?1.6:1)*protection(this.formation[v.side],v.kind,u.kind===4))
+  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*power.get(u)*tactics[u.side].attack*(v.anvil?.5:1)*(flanks.get(u)===v?2:1)*troopModifier(this.formation[u.side],this.formation[v.side],v.kind,u.kind===4))
   // Resolve strikes together so neither castle wins by array order.
   const strikes=[],moves=[],planned=new Map()
   for(const u of this.units){
    // Oldest surviving five of each type fight at full strength.
-   power.set(u,tactics[u.side].attack*(++ranks[u.side][u.kind]>5?.5:1))
+   power.set(u,++ranks[u.side][u.kind]>5?.5:1)
    const s=stats[u.kind],advance=(u.side?this.otherMode:this.mode)==='charge'
    const back=!advance&&(u.side?u.x<u.home:u.x>u.home)
    u.cool=Math.max(0,u.cool-1)
@@ -1254,7 +1281,7 @@ class Battle {
   }
   for(const [u,v] of strikes){
    if(v){v.hp-=hit(u,v);v.hurt=this.frame}
-   else this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-Math.round(stats[u.kind].hit*power.get(u)))
+   else this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-Math.round(stats[u.kind].hit*power.get(u)*(tactics[u.side].siege??tactics[u.side].attack)))
   }
   this.arrows=this.arrows.filter(({target,start})=>{
    if(target.hp<=0)return false
@@ -1281,7 +1308,7 @@ class Battle {
   }
  }
 }
-if(typeof module!=='undefined')module.exports={Battle,stats,damage,counters,formations}
+if(typeof module!=='undefined')module.exports={Battle,stats,damage,counters,formations,strongAgainst}
 </script><script>const ink='#1d273b',blue='#2466df',red='#ed5045'
 function surface(canvas,w,h){
  const r=Math.min(2,devicePixelRatio||1)
@@ -1693,9 +1720,9 @@ $('sound').onclick=()=>{
 function requiredTroops(f){
  return f.requires.map(([k,n])=>n+' '+(n===1?stats[k].name:['Stickmen','Spearmen','Swordsmen','Shieldmaids','Archers','Legionaries','Hoplites'][k])).join(' + ')
 }
-const hammerGuide='<p><b>Hammer &amp; Anvil</b> · Tap the gold button as the armies meet to charge in your current formation. Spearmen, Shieldmaids and Hoplites pin enemies in reach and take 40% less troop damage. Stickmen, Swordsmen and Legionaries run behind pinned enemies and hit them 60% harder. Keep at least one soldier from each group alive. For example, use a Spearman and a Stickman. Lasts 8 seconds, recharges in 18 seconds. Retreat pauses the attack but the timer keeps running.</p>'
+const hammerGuide='<p><b>Hammer &amp; Anvil</b> · Tap the gold button as the armies meet to charge in your current formation. Spearmen, Shieldmaids and Hoplites pin enemies in reach and take 50% less troop damage. Stickmen, Swordsmen and Legionaries run behind pinned enemies and deal double damage to them. Keep at least one soldier from each group alive. For example, use a Spearman and a Stickman. Lasts 8 seconds, recharges in 18 seconds. Retreat pauses the attack but the timer keeps running.</p>'
 function formationGuide(){
- return '<h3>Orders</h3><p>Combat starts with an automatic Charge. Press Retreat to return home and defend. Press Charge again to advance. Both commands are free and affect reinforcements.</p><h3>Active ability</h3>'+hammerGuide+'<h3>Formations</h3><p>After preparation, tap a formation to apply it to the whole army. You can switch every 2 seconds. Green outlines show counters, which deal 40% more damage to troops. Only the first five living soldiers of each type deal full damage. Extras deal half until a spot opens.</p><div class="formationGuide">'+formations.map((f,i)=>'<p><b>'+(f.title||f.name)+'</b> · '+(f.requires?'Requires '+requiredTroops(f):'Any army · '+f.tip)+'<br>'+f.description+(strongAgainst[i].length?' Counters '+strongAgainst[i].map(j=>formations[j].title||formations[j].name).join(', ')+'.':'')+'</p>').join('')+'</div><p>Special formations return to Line if too few required soldiers survive.</p>'
+ return '<h3>Orders</h3><p>Combat starts with an automatic Charge. Press Retreat to return home and defend. Press Charge again to advance. Both commands are free and affect reinforcements.</p><h3>Active ability</h3>'+hammerGuide+'<h3>Formations</h3><p>After preparation, tap a formation to apply it to the whole army. You can switch every 2 seconds. Choose a green ▲ to counter the enemy. Avoid a red ▼ because the enemy counters it. A counter deals 60% more damage to troops, ignores half their formation damage reduction and takes 25% less troop damage. These bonuses do not affect castles. For example, switch to Wedge against Wall, then use Phalanx or Roman Infantry Square if the enemy switches to Wedge. Only the first five living soldiers of each type deal full damage. Extras deal half until a spot opens.</p><div class="formationGuide">'+formations.map((f,i)=>'<p><b>'+(f.title||f.name)+'</b> · '+(f.requires?'Requires '+requiredTroops(f):'Any army · '+f.tip)+'<br>'+f.description+(strongAgainst[i].length?' Counters '+strongAgainst[i].map(j=>formations[j].title||formations[j].name).join(', ')+'.':'')+'</p>').join('')+'</div><p>Special formations return to Line if too few required soldiers survive.</p>'
 }
 $('formationTip').onclick=()=>instructions('Tactics')
 function modal(html,actions,locked=false){
@@ -1738,7 +1765,7 @@ function instructions(page='Basics',leave){
  const basics='<h3>Draw and deploy</h3><p>Draw a head, body, two arms and two legs. Add gear before pausing for half a second. A valid drawing deploys automatically. Open Soldiers for sample drawings. Teach saves examples without deploying them.</p>'+
  '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies.</p>'+
  '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. Both castles recover '+repairRate+' HP each second up to 500 and fire at nearby enemies. Attack together to overcome repairs.</p>'+
- '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. Easy repeats a lineup. Normal responds to your troop mix. Hard changes formations. Expert also adapts its opening orders.</p>'+
+ '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. Easy repeats a lineup. Normal responds to your troops and alternates Wall and Wedge every six seconds after opening in Line. It uses Wedge at your castle. Hard chooses special formations based on the fight. Expert also responds to your formation after two seconds in close combat.</p>'+
  '<h3>Keyboard drawing</h3><p>Tab to the paper. Use arrow keys to move and Space to start or stop a line.</p>'
  modal('<div id="manual"><h2>Instructions</h2>'+(duel?'<p>Multiplayer continues while you read.</p>':'')+
  '<nav aria-label="Instructions">'+['Basics','Soldiers','Tactics'].map(name=>'<button>'+name+'</button>').join('')+'</nav><div id="chapter"></div></div>',actions)
@@ -2151,12 +2178,22 @@ function hud(){
  hammerButton.classList.toggle('active',running)
  const label=running?'Active '+Math.ceil(duration/60)+'s':remaining?Math.ceil(remaining/60)+'s':missing?'Need '+missing:'Ready'
  if(hammerButton.lastChild.textContent!==label)hammerButton.lastChild.textContent=label
- const current=b.formation[0]
+ const [current,enemy]=b.formation
+ const enemyName=({ShieldWall:'Shield Wall',Square:'Roman Sq.'})[formations[enemy].name]||formations[enemy].name
+ const winning=strongAgainst[current].includes(enemy)
+ const losing=strongAgainst[enemy].includes(current)
  const wait=Math.max(0,(b.formReady?.[0]||0)-b.frame)
  for(const [i,f] of formations.entries()){
   const btn=formButtons[i]
   btn.disabled=wait>0&&i!==current
-  btn.classList.toggle('counter',strongAgainst[i].includes(b.formation[1])&&canForm(b.units,0,i))
+  const available=canForm(b.units,0,i)
+  const good=available&&strongAgainst[i].includes(enemy)
+  const bad=available&&strongAgainst[enemy].includes(i)
+  btn.classList.toggle('counter',good)
+  btn.classList.toggle('vulnerable',bad)
+  const hint=good?'Counters '+enemyName:bad?'Countered by '+enemyName:''
+  const title=(f.requires?requiredTroops(f):f.name)+' · '+f.description+(hint?' · '+hint:'')
+  if(btn.title!==title)btn.title=title
   if(btn.getAttribute('aria-pressed')!==String(i===current))btn.setAttribute('aria-pressed',i===current)
   if(!f.requires)continue
   const missing=formationNeeds(b.units,0,i).filter(r=>!r.have)
@@ -2165,12 +2202,14 @@ function hud(){
   btn.dataset.progress=progress
   btn.classList.toggle('locked',!!missing.length)
   btn.querySelector('small').textContent=missing.length?(missing.length>1?missing.length+' needed':'+ '+progress):'Ready'
-  btn.title=requiredTroops(f)+' · '+f.description
  }
- const tip=wait?'Switch in '+(Math.ceil(wait/6)/10).toFixed(1)+'s':strongAgainst[current].includes(b.formation[1])?'Counter · +40% vs troops':formations[current].tip
+ const advantage=winning?'▲ +60%':losing?'▼ Danger':'Enemy'
+ const tip=advantage+' · '+enemyName+(wait?' · '+(Math.ceil(wait/6)/10).toFixed(1)+'s':'')
+ $('formationTip').classList.toggle('counter',winning)
+ $('formationTip').classList.toggle('vulnerable',losing)
  if($('formationTip').textContent!==tip){
   $('formationTip').textContent=tip
-  $('formationTip').title=formations[current].description
+  $('formationTip').title=formations[current].tip+' · Enemy '+enemyName+' · Open tactics'
  }
  const allies=b.units.filter(u=>!u.side).length
  const action=b.mode==='hold'?'Tap Charge to attack':b.mode==='charge'?'Charging':'Regrouping'
