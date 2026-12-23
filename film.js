@@ -328,7 +328,7 @@
  .share .sites a{color:#174db1}
  .share .quiet{box-shadow:none;border-width:2px;min-height:38px;font-size:17px}
  .share small{display:block;margin-top:6px;font-size:12px;color:#516077}
- .share .how{font-size:14px;color:inherit;margin:2px 0 8px;text-align:center}
+ .share .how{font-size:14px;color:inherit;margin:2px 0 -5px;text-align:center}
  .share .how:empty{display:none}`
  document.head.append(style)
  function words(info){
@@ -389,7 +389,7 @@
     a.textContent=name;a.href=href;a.target='_blank';a.rel='noopener noreferrer'
     return a
    }))
-   note.textContent=say('这些链接只能带文字，图片和视频要先存好再贴上。','These links carry text only. Save the picture or video first, then add it to your post.')
+   note.textContent=say('链接只能带文字，图片和视频要先存好再贴。','These links carry text only. Save the picture or video first, then add it to your post.')
   }
   async function show(){
    const turn=++serial,mine=()=>turn===serial&&!gone()
