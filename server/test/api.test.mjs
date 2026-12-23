@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 
 const base = process.env.API || 'http://localhost:8787'
 // Every page in ALLOWED_ORIGINS. The other tests call from the first one.
-const origins = ['https://toktokfly.github.io', 'https://stickman.kapy.bar']
+const origins = ['https://toktokfly.github.io', 'https://stickman.kapy.bar', 'https://stick-man.filda.workers.dev']
 const [origin] = origins
 const wrangler = (process.env.WRANGLER || 'npx wrangler@4').split(' ')
 // The rate limits count per address, so each test pretends to be a new visitor.

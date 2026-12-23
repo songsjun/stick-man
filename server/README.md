@@ -14,17 +14,17 @@ index.html、economy/index.html ── recorder.js ──HTTPS──> Worker (sr
 
 1. 登录：`npx wrangler@4 login`，选 `stickman` 所在的账号
 2. 建表：`npx wrangler@4 d1 migrations apply stickman --remote`
-3. 部署：`npx wrangler@4 deploy`，记下输出的 `https://stick-man-api.<你的子域>.workers.dev`
-4. 检查：浏览器打开这个地址加 `/v1/health`，应看到 `{"ok":true}`
-5. 把这个地址填进仓库根目录 `recorder.js` 的 `const api=''`，提交后合并
+3. 部署：`npx wrangler@4 deploy`，输出的地址应是 `https://stick-man-api.filda.workers.dev`
+4. 检查：浏览器打开 `https://stick-man-api.filda.workers.dev/v1/health`，应看到 `{"ok":true}`
+5. 如果第 3 步输出的地址不同，改仓库根目录 `recorder.js` 里的 `const api`
 
-`api` 为空时，游戏不发任何请求，也不显示提示，所以先合并、后部署也不会弄坏线上的游戏。
+接口连不上时游戏照常能玩，没送出的记录留在玩家的浏览器里，下次再送。把 `api` 改成空的 `''` 就会关掉记录：不发请求，也不显示提示。
 
-Worker 特意不叫 `stick-man`：`index.html` 里已经有 `stick-man.filda.workers.dev` 这个地址，如果它在同一个账号下，用同名部署会把它覆盖掉。
+Worker 特意不叫 `stick-man`：`stick-man.filda.workers.dev` 已经在提供游戏网页，用同名部署会把它覆盖掉。
 
 `wrangler.jsonc` 里的两个设置：
 
-- `ALLOWED_ORIGINS`：允许调用接口的网页，现在是 `https://toktokfly.github.io` 和 `https://stickman.kapy.bar`。用逗号隔开，要带 `https://`，结尾不带斜杠。游戏换域名时要改。
+- `ALLOWED_ORIGINS`：允许调用接口的网页，现在是 `https://toktokfly.github.io`、`https://stickman.kapy.bar` 和 `https://stick-man.filda.workers.dev`。用逗号隔开，要带 `https://`，结尾不带斜杠。游戏换域名时要改。
 - `IP_DAYS`：原始 IP 保留几天，默认 30。填 0 就一直保留。地理位置和比赛记录不受影响。
 
 改完要重新部署。

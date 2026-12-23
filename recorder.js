@@ -8,7 +8,7 @@
 ;(()=>{
  // Address printed by `wrangler deploy`, without a trailing slash. It is public.
  // While this is empty the game runs exactly as before and sends nothing.
- const api=''
+ const api='https://stick-man-api.filda.workers.dev'
  if(!api||location.protocol==='file:'||new URLSearchParams(location.search).has('samples'))return
  const key='ink-siege-recorder-v1'
  // Leave room in localStorage for the player's own drawing examples.
