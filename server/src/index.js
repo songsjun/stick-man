@@ -21,8 +21,9 @@ class Refusal extends Error {
   }
 }
 
-export default {
-  async fetch(request, env) {
+const worker = {
+  async fetch(request, env, ctx) {
+    if (new URL(request.url).pathname === '/v1/probe') return probe(request, env, ctx)
     // Any other path only gets here when the game has no such file.
     if (!new URL(request.url).pathname.startsWith('/v1/')) return new Response('Not found', { status: 404 })
     const origin = request.headers.get('Origin')
@@ -372,4 +373,45 @@ async function savePractice(db, player, drawings, site) {
     ).bind(...Object.values(row), player, now - DAY)
   }))
   return [200, { saved: results.reduce((n, r) => n + r.meta.changes, 0) }]
+}
+
+export default worker
+
+// Temporary: two players of one match through real WebSockets, inside Cloudflare.
+function probe(request, env, ctx) {
+  const { readable, writable } = new TransformStream(), out = writable.getWriter(), t0 = Date.now(), enc = new TextEncoder()
+  const log = t => out.write(enc.encode(((Date.now() - t0) / 1000).toFixed(1) + ' ' + t + '\n'))
+  const wait = ms => new Promise(r => setTimeout(r, ms))
+  const until = async (f, what, ms = 30000) => { for (const e = Date.now() + ms; Date.now() < e;) { if (f()) return; await wait(50) } throw Error('timeout ' + what) }
+  const headers = { Origin: 'https://stick-man-fork.filda.workers.dev', 'CF-Connecting-IP': '10.9.9.9' }
+  const base = new URL(request.url).origin + '/v1/rooms'
+  const here = (url, init) => worker.fetch(new Request(url, init), env, ctx)
+  const enter = async (code, key) => {
+    const r = await here(base + '/' + code + '?key=' + key, { headers: { ...headers, Upgrade: 'websocket' } })
+    const ws = r.webSocket, p = { n: 0, bytes: 0, gap: 0, key, ws, send: m => ws.send(JSON.stringify(m)) }
+    ws.accept()
+    ws.addEventListener('message', e => { const now = Date.now(); if (e.data === 'pong') { p.pong = true; return } p.n++; p.bytes += e.data.length; if (p.at?.game?.frame > 1800) p.gap = Math.max(p.gap, now - p.last); p.last = now; const m = JSON.parse(e.data); if (m.closed) p.closed = m.closed; else p.at = m })
+    ws.addEventListener('close', e => { p.ended = e.code })
+    p.timer = setInterval(() => { try { ws.send('ping') } catch {} }, 3000)
+    return p
+  }
+  ctx.waitUntil((async () => {
+    try {
+      const ka = crypto.randomUUID(), { code } = await (await here(base, { method: 'POST', headers, body: JSON.stringify({ key: ka }) })).json()
+      const a = await enter(code, ka); let b = await enter(code, crypto.randomUUID())
+      await until(() => a.at?.ready.length === 2 && b.at, 'both'); log('room ' + code)
+      await wait(15000); log('after 15 quiet seconds: pong ' + a.pong)
+      a.send({ type: 'ready', round: 0 }); b.send({ type: 'ready', round: 0 }); await until(() => a.at.round === 1 && b.at.round === 1, 'round'); log('battle')
+      let n = 0, k = 0; const f0 = a.at.game.frame, s0 = Date.now()
+      for (let i = 0; i < 5; i++) { a.send({ type: 'recruit', round: 1, number: ++n, kind: [2, 5, 3][i % 3] }); await wait(1200) }
+      b.send({ type: 'recruit', round: 1, number: ++k, kind: 0 }); await wait(6000); log('speed ' + ((a.at.game.frame - f0) / (Date.now() - s0) * 1000).toFixed(1) + ' frames a second')
+      b.ws.close(); clearInterval(b.timer); await until(() => a.at.away[1], 'away'); log('b gone, a sees it'); b = await enter(code, b.key); await until(() => b.at && !a.at.away[1], 'back'); log('b back, taken ' + b.at.taken)
+      let last = 0; await until(() => { if (Date.now() - last > 4000 && a.at.game.winner === undefined && n < 40) { last = Date.now(); a.send({ type: 'recruit', round: 1, number: ++n, kind: 2 }); if (n % 4 === 0) { b.send({ type: 'recruit', round: 1, number: ++k, kind: 1 }); log(a.at.game.frame + ' ' + a.at.game.hp + ' ' + a.at.game.formation) } } return a.at.game.winner !== undefined && b.at.game.winner !== undefined }, 'end', 240000)
+      log('END ' + JSON.stringify([a.at.game.frame, a.at.game.winner, a.at.game.hp, a.at.game.count]) + ' same ' + (JSON.stringify(a.at.game) === JSON.stringify(b.at.game)) + ' messages ' + a.n + ' bytes ' + a.bytes + ' longest gap ms ' + a.gap)
+      a.send({ type: 'ready', round: 1 }); b.send({ type: 'ready', round: 1 }); await until(() => a.at.round === 2 && b.at.round === 2, 'rematch'); log('rematch began')
+      a.send({ type: 'leave' }); await until(() => b.closed, 'left'); log('b hears: ' + b.closed)
+    } catch (e) { log('FAILED ' + e.message) }
+    log('done'); await out.close()
+  })())
+  return new Response(readable, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
 }

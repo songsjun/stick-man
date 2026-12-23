@@ -3359,8 +3359,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   const old=socket
   socket=null;old?.close()
   if(!met&&++tries>(view==='returning'?12:3))return over('Multiplayer can’t be reached now. Check your connection and try again.')
-  if(met)tries++
-  link('Connection lost. Reconnecting…')
+  if(met){tries++;link('Connection lost. Reconnecting…')}
   retry=setTimeout(connect,Math.max(wait,Math.min(4000,250*2**tries))*(.75+Math.random()/2))
  }
  // The room is gone, or this player is not in it.
