@@ -96,7 +96,7 @@ ALTER TABLE reports ADD COLUMN site TEXT;
 
 0 号位是房主，或人机对战里的人。1 号位是客人，或 AI。
 
-**参数版本是自动的。** 网页把兵种数值、伤害表、阵型、AI 速度等，加上战斗代码和识别代码的摘要一起交上来。任何一项改了，就会成为一个新的 `ruleset`，不用手动改版本号。摘要按整段脚本算，所以只改这段里的说明文字也会产生新版本，但不会漏掉藏在函数里的倍率。联机的规则由原来的服务器执行，这里记的是网页上的那份，两边不同步时会不准。
+**参数版本是自动的。** 网页把兵种数值、伤害表、阵型、AI 速度等，加上战斗代码和识别代码的摘要一起交上来。任何一项改了，就会成为一个新的 `ruleset`，不用手动改版本号。摘要按整段脚本算，所以只改这段里的说明文字也会产生新版本，但不会漏掉藏在函数里的倍率。联机房间用的是同一份 `battle.js`。
 
 `timeline` 是一个数组，每项开头是帧号（每秒 60 帧）和事件名：
 
@@ -117,7 +117,7 @@ SELECT m.*, json_extract(s.params, '$.autoOrders') IS NOT NULL AS auto_orders
 FROM matches m JOIN rulesets s ON s.hash = m.ruleset;
 ```
 
-参数里的 `bonus` 为 `members` 时，阵型的攻击、减伤和射程只给组成阵型的兵种，速度给全军；没有这一项的是以前全军都有加成时的比赛。人人对战由外部服务器结算，仍是全军都有。
+参数里的 `bonus` 为 `members` 时，阵型的攻击、减伤和射程只给组成阵型的兵种，速度给全军；没有这一项的是以前全军都有加成时的比赛。联机搬进自己的房间以前，人人对战由外部服务器结算，全军都有加成，不管参数里怎么写。
 
 `drawings` 每张画一项：`lines`（笔画坐标）、`read`（识别成哪种兵，-1 是没认出）、`used`（实际出的兵）、`tries`（同一张画提交了几次）、`ms`（从落笔到提交）、`error`、`color`、`frame`。
 
@@ -136,6 +136,25 @@ FROM matches m JOIN rulesets s ON s.hash = m.ruleset;
 
 不记录：浏览器指纹、完整的 User-Agent、Teach 里的示例、`?samples=1` 的画图本。
 
+## 联机房间
+
+一个房间是一个 Durable Object，名字就是 6 位房间号，代码在 `server/src/room.js`。战斗在房间里跑，用的是和人机对战同一份 `battle.js`，冲锋和阵型由房间给两边自动下令。网页只告诉房间“出哪种兵”，画留在自己这边。刷新网页回来后，自己先前的兵会显示成标准样子，那之前的画也不在比赛记录里。
+
+网页用 WebSocket 连着房间，开战后房间每 0.15 秒把战场发给两边一次。有些网络（比如学校的过滤网关）不放行 WebSocket，网页连不上两次后就改成每秒问几次，同一个地址、普通请求。
+
+| 发生了什么 | 会怎样 |
+| --- | --- |
+| 断网、切到别的应用、刷新网页 | 战斗继续，1 分钟内回来就接着打，没送到的那个兵会补送 |
+| 走开超过 1 分钟 | 房间关闭，两边都算中途离开 |
+| 点 Leave room | 开打前客人离开会空出位置，其他情况房间关闭 |
+| 还没开打，30 分钟没有动静 | 房间关闭 |
+| 开战中部署了新版本 | 房间最多等 5 分钟再换代码，一局最长 3 分半。万一中途重启，从最近一次存档（不超过 5 秒前）接着打 |
+
+- **存什么：** 房间只存当前这局和每回合的结果，不进 D1。关闭后结果留 24 小时，给晚到的比赛记录核对，然后全部删掉。没打完过一局的房间立刻删掉。
+- **陌生人：** 房间号约有 10 亿种，每个 IP 每分钟最多创建、加入或重连 40 次。满两人后别人进不来。座位凭网页自己生成的随机钥匙认人，钥匙不会给对方看到。
+- **正式站和测试站：** 每个 Worker 有自己的一套房间，互相看不到。`toktokfly.github.io` 上的游戏用正式站的房间。
+- **用量：** 一局最长 210 秒，算 27 GB-s。免费计划每天有 13,000 GB-s，约够 480 局，另外每天 10 万次请求和 10 万行写入也差不多够这么多。用完后当天开不了房间，不会扣钱，人机对战不受影响，UTC 零点恢复。付费计划每月含 40 万 GB-s，约 1.4 万局，超出后每百万 GB-s 12.5 美元，约合每 1000 局 0.34 美元。等人的房间会休眠，不算时间。走普通请求的玩家每人每局约 900 次请求，所以全是这种玩家时，免费计划每天只够约 50 局。
+
 ## 人人对战怎么对成一场
 
 两个浏览器各交一份。房间码和回合相同、位置不同、结束时间相差 10 分钟以内的，归到同一个 `match_id`。两份都原样保留，由 `matches` 视图比较：
@@ -149,7 +168,7 @@ FROM matches m JOIN rulesets s ON s.hash = m.ruleset;
 
 两个榜：人机（`solo`）和联机（`duel`）。金币模式不上榜。
 
-- **谁能上榜：** 摧毁了对方城堡的一局。时间到才赢、输了、平局和中途离开都不算。联机要两边都交上记录并且一致，同一个浏览器自己打自己不算。
+- **谁能上榜：** 摧毁了对方城堡的一局。时间到才赢、输了、平局和中途离开都不算。联机要两边都交上记录并且一致，还要和房间自己记下的结果一致，杀敌数也以房间为准。同一个浏览器自己打自己不算。
 - **怎么排：** 杀敌多的在前；一样多，开战后用时短的在前；再一样，先打出来的在前。每人只占一个位置，用自己最好的一局；本地榜用在这个城市里最好的一局，所以出门打出更好的成绩也不会从家里的榜上消失。
 - **本地还是全网：** 同一个城市有 3 个人以上（含 3 个，包括自己）就排本地，否则排全网。城市是打那一局时 Cloudflare 按连接估算的。
 - **新纪录：** 只有超过榜上所有人和自己以前的成绩，并且榜上还有别人时才显示。
@@ -230,7 +249,8 @@ FROM practice GROUP BY reader, meant;
 
 - **IP 和位置**由 Worker 从连接上读取，网页说了不算，接口也从不返回。但它不等于身份：同一家庭、学校或手机网络的人会共用 IP，VPN 会换掉 IP 和位置。所以适合当线索，不适合单凭 IP 封人。
 - **位置是估算。** Cloudflare 自己说明 IP 定位只是估计，不保证准确，字段也可能为空。经纬度只存到 0.1 度。
-- **比赛内容可以伪造。** 战斗在浏览器里算，懂技术的人能直接提交一份假报告。排行榜只查数字对不对得上：用时不能比真实时间快，敌军数量不能超过 AI 的出兵速度（改 `aiPaces` 时 `scores.js` 里的 `paces` 也要改，有测试会提醒），联机两边的出兵数要一样，每个兵都要有一张画，同一个兵不能死两次。这能挡住随手改数字的人，挡不住照着规则编一整场的人。记录里有每个兵的出场时间和阵型，真出现可疑的第一名时，可以用同一版战斗代码在本地重放核对（AI 出什么兵是随机的，要按记录里的来）。
+- **比赛内容可以伪造。** 战斗在浏览器里算，懂技术的人能直接提交一份假报告。排行榜只查数字对不对得上：用时不能比真实时间快，敌军数量不能超过 AI 的出兵速度（改 `aiPaces` 时 `scores.js` 里的 `paces` 也要改，有测试会提醒），每个兵都要有一张画，同一个兵不能死两次。这能挡住随手改数字的人，挡不住照着规则编一整场的人。记录里有每个兵的出场时间和阵型，真出现可疑的第一名时，可以用同一版战斗代码在本地重放核对（AI 出什么兵是随机的，要按记录里的来）。
+- **联机的胜负伪造不了，画可以。** 战斗在房间里算，网页交上来的结果和房间不一致就不上榜。但房间只收到“出哪种兵”，看不到画，所以有人可以写程序直接出兵，只是不能快过平均每秒一个。一个人用两台设备自己打自己也挡不住。
 - **随机编号跟着浏览器走。** 清除网站数据或换设备就会变成新玩家。
 - **限流挡不住决心刷量的人。** 每个玩家每 24 小时最多 200 份比赛、2000 张练习的画，每个 IP 每分钟 60 次请求，但计数是近似的。额度用完时只是记录暂停，游戏照常能玩，没送出的记录会留在浏览器里等下次。
 
@@ -242,9 +262,9 @@ FROM practice GROUP BY reader, meant;
 UPDATE reports SET drawings = '[]' WHERE received_at < (unixepoch() - 90 * 86400) * 1000;
 ```
 
-联机状态不适合放进 D1：现有代码每次收到回复后隔 180 毫秒再问一次，一局最长 210 秒，两个人最多约 2300 次请求，每天 10 万次只够约 43 局。以后要自己做联机服务器，适合用 Durable Objects 加 WebSocket，对局结束再写 D1。
+联机的用量见上面“联机房间”一节。
 
-来源：[D1 限制](https://developers.cloudflare.com/d1/platform/limits/)、[D1 价格](https://developers.cloudflare.com/d1/platform/pricing/)、[Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)、[请求的地理字段](https://developers.cloudflare.com/workers/runtime-apis/request/)、[IP 定位](https://developers.cloudflare.com/support/network/configuring-ip-geolocation/)、[Durable Objects 价格](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+来源：[D1 限制](https://developers.cloudflare.com/d1/platform/limits/)、[D1 价格](https://developers.cloudflare.com/d1/platform/pricing/)、[Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)、[请求的地理字段](https://developers.cloudflare.com/workers/runtime-apis/request/)、[IP 定位](https://developers.cloudflare.com/support/network/configuring-ip-geolocation/)、[Durable Objects 价格](https://developers.cloudflare.com/durable-objects/platform/pricing/)、[退回的限制](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)、[代码更新时的房间](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/)
 
 ## 以后的功能
 
@@ -256,7 +276,10 @@ UPDATE reports SET drawings = '[]' WHERE received_at < (unixepoch() - 90 * 86400
 
 ```sh
 npx wrangler@4 d1 migrations apply stickman --local
-npx wrangler@4 dev --test-scheduled
+npx wrangler@4 dev --test-scheduled --var ROOM_SPEED:20
 # 另开一个终端
 node --test server/test/api.test.mjs
+node --test server/test/rooms.test.mjs
 ```
+
+`ROOM_SPEED` 让联机战斗快 20 倍，只在测试时用，不要写进 `wrangler.jsonc`。
