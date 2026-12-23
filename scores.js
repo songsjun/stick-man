@@ -81,9 +81,10 @@
  }
  const pick=list=>list[Math.floor(Math.random()*list.length)]
  // 26 letters fit on the smallest phones and the Worker accepts 32, so a long city
- // gets one of the shorter animals. No dots, which could make a web address.
+ // gets one of the shorter animals. The Worker takes no dots, which could make a web
+ // address, and no brackets, commas or slashes: "Biel/Bienne" becomes Biel.
  function usual(city){
-  const place=city?city.replace(/\./g,'')+' ':''
+  const short=city?.replace(/[(,/].*|\./g,'').trim(),place=short?short+' ':''
   for(const most of [26,32]){
    const fits=dinosaurs.filter(animal=>(place+animal).length<=most)
    if(fits.length)return place+pick(fits)

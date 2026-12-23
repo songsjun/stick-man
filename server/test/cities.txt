@@ -1,0 +1,267 @@
+Adelaide
+Amsterdam
+Anchorage
+Ann Arbor
+Athens
+Atlanta
+Auckland
+Austin
+Baltimore
+Banff
+Bangkok
+Barcelona
+Beijing
+Bellevue
+Bengaluru
+Berlin
+Birmingham
+Bogota
+Bogotá
+Boston
+Brampton
+Brisbane
+Brooklyn
+Brussels
+Budapest
+Buenos Aires
+Burnaby
+Busan
+Cairo
+Calgary
+Cambridge
+Canberra
+Canmore
+Cape Town
+Changchun
+Changsha
+Chengdu
+Chiang Mai
+Chicago
+Chongqing
+Christchurch
+Cincinnati
+Cleveland
+Cologne
+Columbus
+Copenhagen
+Coquitlam
+Council Bluffs
+Cupertino
+Dalian
+Dallas
+Denver
+Detroit
+Doha
+Dongguan
+Dubai
+Dublin
+Dusseldorf
+Düsseldorf
+Edinburgh
+Edmonton
+Florence
+Flushing
+Fort McMurray
+Foshan
+Frankfurt
+Frankfurt am Main
+Fredericton
+Fremont
+Fukuoka
+Fukushima
+Fuzhou
+Gatineau
+Geneva
+George Town
+Glasgow
+Gold Coast
+Grande Prairie
+Guangzhou
+Guelph
+Guiyang
+Haikou
+Halifax
+Hamburg
+Hamilton
+Hangzhou
+Hanoi
+Harbin
+Hefei
+Helsinki
+Ho Chi Minh City
+Hohhot
+Hong Kong
+Honolulu
+Houston
+Hsinchu
+Incheon
+Indianapolis
+Irvine
+Istanbul
+Jakarta
+Jasper
+Jinan
+Johannesburg
+Johor Bahru
+Kansas City
+Kaohsiung
+Kelowna
+Kingston
+Kitchener
+Kowloon
+Kraków
+Kuala Lumpur
+Kunming
+Kyoto
+Lanzhou
+Las Vegas
+Laval
+Leeds
+Lethbridge
+Lhasa
+Lima
+Lisbon
+Liverpool
+Llanfairpwllgwyngyll
+London
+Los Angeles
+Lyon
+Macao
+Macau
+Madrid
+Manchester
+Manila
+Markham
+Marseille
+Medicine Hat
+Melbourne
+Mexico City
+Miami
+Milan
+Minneapolis
+Mississauga
+Moncton
+Montreal
+Montréal
+Moscow
+Mountain View
+Mumbai
+Munich
+Nagoya
+Nairobi
+Nanchang
+Nanjing
+Nanning
+New Delhi
+New Taipei City
+New York
+Ningbo
+North York
+Oakland
+Orlando
+Osaka
+Oslo
+Ottawa
+Oxford
+Palo Alto
+Paris
+Pasadena
+Penistone
+Perth
+Philadelphia
+Phoenix
+Pittsburgh
+Plano
+Portland
+Prague
+Qingdao
+Quebec
+Queens
+Québec
+Rancho Cucamonga
+Red Deer
+Redmond
+Regina
+Reykjavik
+Reykjavík
+Richmond
+Richmond Hill
+Rio de Janeiro
+Rome
+Rotterdam
+Sacramento
+Salt Lake City
+San Antonio
+San Diego
+San Francisco
+San Francisco de Macorís
+San Jose
+Santiago
+Sanya
+Sao Paulo
+Sapporo
+Saskatoon
+Sault Ste. Marie
+Scarborough
+Scunthorpe
+Seattle
+Seoul
+Shanghai
+Shenyang
+Shenzhen
+Sherwood Park
+Shijiazhuang
+Singapore
+St Louis
+St. Albert
+St. Catharines
+St. John's
+St. Louis
+Stockholm
+Surrey
+Suzhou
+Sydney
+São Paulo
+Taichung
+Tainan
+Taipei
+Taiyuan
+Tampa
+Taoyuan
+Tel Aviv
+The Hague
+Tianjin
+Tokyo
+Toronto
+Urumqi
+Vancouver
+Venice
+Victoria
+Vienna
+Warsaw
+Washington
+Washington, D.C.
+Waterloo
+Wellington
+Wenzhou
+Whitehorse
+Windsor
+Winnipeg
+Winston-Salem
+Wuhan
+Wuxi
+Xi'an
+Xiamen
+Xian
+Xining
+Yellowknife
+Yinchuan
+Yokohama
+Zhengzhou
+Zhongshan
+Zhuhai
+Zurich
+Zürich
+Łódź
+Biel/Bienne
+Frankfurt am Main (Höchst)
