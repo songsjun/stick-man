@@ -1,7 +1,8 @@
 // A player for the tests: what the page does, without the page.
 export const base = process.env.API || 'http://localhost:8787'
 export const origin = 'https://stickman.kapy.bar'
-// See api.test.mjs: a new address for every visitor.
+// The rate limits count per address, so each test pretends to be a new visitor.
+// Cloudflare overwrites this header in production. Only the local server believes it.
 const net = '10.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250) + '.'
 let visitors = 0
 export const visit = () => net + ++visitors
