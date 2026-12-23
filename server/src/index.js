@@ -1,7 +1,7 @@
 // JSON API between the game page and D1. See server/README.md.
 import { cleanName } from './names.js'
 import { refuse } from './room.js'
-import { countKills, realmOf, saveScore, settleDuel, standing, topScores } from './scores.js'
+import { countKills, duelKills, realmOf, saveScore, settleDuel, standing, topScores } from './scores.js'
 
 export { Room } from './room.js'
 
@@ -133,6 +133,14 @@ async function createRoom(env, data) {
     if (await env.ROOMS.getByName(code).open(code, data.key)) return [201, { code }]
   }
   throw new Refusal(503, 'No free room code')
+}
+
+// What the room of a duel remembers. proof is the key of the reporting player's
+// seat there. It is checked and never stored.
+async function playedIn(env, { room, seat, proof }) {
+  if (!UUID.test(proof)) return null
+  const [code, round] = room.split(':')
+  return env.ROOMS.getByName(code).result(Number(round), seat, proof)
 }
 
 async function enterRoom(request, env, code) {
@@ -309,7 +317,7 @@ async function saveReport(env, player, id, r, v) {
   if (saved.meta.changes) {
     // A match is worth keeping even when the boards are out of order.
     try {
-      const kills = countKills(r)
+      const kills = r.mode === 'duel' ? duelKills(r, await playedIn(env, r)) : countKills(r)
       if (kills !== null) await saveScore(db, id, r, v, player, kills, endedAt, env)
       if (r.mode === 'duel' && r.ended === 'finished') await settleDuel(db, id)
     } catch (error) {

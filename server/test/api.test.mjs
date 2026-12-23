@@ -1,21 +1,16 @@
-// Runs against a local Worker. See server/README.md.
+// Runs against a local Worker, whose battles are 20 times faster. See server/README.md.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { cleanName } from '../src/names.js'
 import { paces } from '../src/scores.js'
+import { base, enter, open, until, visit } from './rooms.mjs'
 
-const base = process.env.API || 'http://localhost:8787'
 // Every page in ALLOWED_ORIGINS. The other tests call from the first one.
 const origins = ['https://stickman.kapy.bar', 'https://stick-man.filda.workers.dev', 'https://toktokfly.github.io', 'https://stick-man-fork.filda.workers.dev']
 const [origin] = origins
 const wrangler = (process.env.WRANGLER || 'npx wrangler@4').split(' ')
-// The rate limits count per address, so each test pretends to be a new visitor.
-// Cloudflare overwrites this header in production. Only the local server believes it.
-const net = '10.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250) + '.'
-let visitors = 0
-const visit = () => net + ++visitors
 
 function sql(command) {
   const [run, ...args] = [...wrangler, 'd1', 'execute', 'stickman', '--local', '--json', '--command', command]
@@ -319,36 +314,54 @@ test('only a destroyed castle and numbers that fit together count', async () => 
   assert.equal(sql('SELECT COUNT(*) AS n FROM scores')[0].n, 0)
 })
 
-test('a duel counts once both players report the same end', async () => {
+// One round in a real room, up to a castle that falls. The host wins.
+async function duelled() {
+  const a = await open(), b = await enter(a.code)
+  await until(() => a.at.ready.length === 2 && b.at, 'two players')
+  for (const p of [a, b]) p.send({ type: 'ready', round: 0 })
+  await until(() => a.at.round === 1 && b.at.round === 1, 'a battle')
+  for (let i = 1; i <= 5; i++) a.recruit(2, i)
+  b.recruit(0, 1); b.recruit(3, 2)
+  await until(() => b.at.game.winner !== undefined, 'the end')
+  const { winner, hp, count, frame } = b.at.game
+  assert.deepEqual([winner, hp[1]], [0, 0])
+  a.leave()
+  const report = (player, more) => ({
+    ...duel(a.code + ':1', player === a ? 0 : 1), winner, hp, recruits: count, frames: frame, seconds: 60, proof: player.key, ...more
+  })
+  return { report, a, b }
+}
+
+test('a duel counts once both players report what their room saw', async () => {
   clearBoards()
-  const room = code(), ticket = { mode: 'duel', difficulty: null, pace: null }
-  const winner = await play('Win', won(9, 60, { ...ticket, side: 1, seat: 1, room: room + ':1' }))
+  const { report, a, b } = await duelled()
+  const winner = await play('Win', report(a))
   assert.deepEqual(await winner.at(), { counted: false, reason: 'waiting' })
-  const loser = await play('Lose', won(9, 60, { ...ticket, side: 1, seat: 0, room: room + ':1', drawings: [...Array(10)].map(() => solo.drawings[0]) }))
-  const s = await winner.at()
-  assert.deepEqual([s.counted, s.board, s.rank, s.near[0].kills], [true, 'duel', 1, 9])
+  const loser = await play('Lose', report(b)), s = await winner.at()
+  assert.deepEqual([s.counted, s.board, s.rank, s.near[0].kills], [true, 'duel', 1, 2])
   assert.equal((await loser.at()).counted, false)
-  // Another outcome, or the same browser on both sides.
-  const x = await play(null, won(9, 60, { ...ticket, seat: 0, room: room + ':2' }))
-  await play(null, won(9, 70, { ...ticket, seat: 1, room: room + ':2' }))
-  assert.equal((await x.at()).counted, false)
-  const y = await play(null, won(9, 60, { ...ticket, seat: 0, room: room + ':3' }))
-  await play(null, won(9, 60, { ...ticket, seat: 1, room: room + ':3' }), { token: y.token })
-  assert.equal((await y.at()).counted, false)
+  assert.ok(!JSON.stringify(sql(`SELECT * FROM reports WHERE id = '${winner.id}'`)).includes(a.key))
 })
 
-test('a duel needs the same numbers and drawings from both sides', async () => {
+test('a duel that the room did not see that way does not count', async () => {
   clearBoards()
-  const ticket = { mode: 'duel', difficulty: null, pace: null }
-  const pairUp = async (mine, theirs) => {
-    const room = code() + ':1', a = await play(null, won(9, 60, { ...ticket, seat: 0, room, ...mine }))
-    await play(null, won(9, 60, { ...ticket, seat: 1, room, ...theirs }))
-    return (await a.at()).counted
+  const { report, a, b } = await duelled()
+  const tried = async (mine, theirs = {}, token) => {
+    // Another report of the same round never joins the pair of an earlier one.
+    const x = await play(null, report(a, mine)), y = await play(null, report(b, theirs), { token: token && x.token })
+    const { counted } = await x.at()
+    sql(`DELETE FROM reports WHERE id IN ('${x.id}', '${y.id}')`)
+    return counted
   }
-  const drawn = [...Array(10)].map(() => solo.drawings[0])
-  assert.equal(await pairUp({}, { drawings: drawn }), true)
-  assert.equal(await pairUp({ recruits: [1, 12] }, { drawings: drawn }), false)
-  assert.equal(await pairUp({}, {}), false) // ten soldiers, one drawing
+  assert.equal(await tried({ proof: undefined }), false) // an old page
+  assert.equal(await tried({ proof: crypto.randomUUID() }), false) // somebody else
+  assert.equal(await tried({ proof: b.key }), false) // the other seat
+  assert.equal(await tried({ frames: 2000 }, { frames: 2000 }), false)
+  assert.equal(await tried({ recruits: [5, 40] }, { recruits: [5, 40] }), false)
+  assert.equal(await tried({ room: a.code + ':2' }, { room: a.code + ':2' }), false)
+  assert.equal(await tried({}, { ended: 'abandoned', winner: null }), false)
+  assert.equal(await tried({}, {}, true), false) // one browser on both sides
+  assert.equal(await tried({}), true)
 })
 
 test('a better match elsewhere leaves the place at home', async () => {
