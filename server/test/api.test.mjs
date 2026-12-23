@@ -4,7 +4,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 
 const base = process.env.API || 'http://localhost:8787'
-const origin = 'https://toktokfly.github.io'
+// Every page in ALLOWED_ORIGINS. The other tests call from the first one.
+const origins = ['https://toktokfly.github.io', 'https://stickman.kapy.bar']
+const [origin] = origins
 const wrangler = (process.env.WRANGLER || 'npx wrangler@4').split(' ')
 // The rate limits count per address, so each test pretends to be a new visitor.
 // Cloudflare overwrites this header in production. Only the local server believes it.
@@ -133,14 +135,26 @@ test('refuses malformed reports', async () => {
 
 test('only listed pages may call it from a browser', async () => {
   const ip = visit()
-  const other = await call(ip, 'POST', '/v1/players', { headers: { Origin: 'https://example.com' } })
-  assert.equal(other.status, 403)
-  assert.equal(other.headers.get('Access-Control-Allow-Origin'), null)
-  const preflight = await call(ip, 'OPTIONS', '/v1/players')
-  assert.equal(preflight.status, 204)
-  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), origin)
-  // Errors need the header too, or the page cannot read why it was refused.
-  assert.equal((await put(ip, 'x', solo)).headers.get('Access-Control-Allow-Origin'), origin)
+  // Unrelated, not https, and only looking like a listed page.
+  for (const Origin of ['https://example.com', 'http://stickman.kapy.bar', 'https://stickman.kapy.bar.example.com']) {
+    const other = await call(ip, 'POST', '/v1/players', { headers: { Origin } })
+    assert.equal(other.status, 403, Origin)
+    assert.equal(other.headers.get('Access-Control-Allow-Origin'), null, Origin)
+  }
+  for (const Origin of origins) {
+    const from = visit(), headers = { Origin }
+    const allowed = response => assert.equal(response.headers.get('Access-Control-Allow-Origin'), Origin)
+    const preflight = await call(from, 'OPTIONS', '/v1/players', { headers })
+    assert.equal(preflight.status, 204, Origin)
+    allowed(preflight)
+    const joined = await call(from, 'POST', '/v1/players', { headers })
+    allowed(joined)
+    const stored = await put(from, joined.body.token, solo, undefined, headers)
+    assert.equal(stored.status, 201, Origin)
+    allowed(stored)
+    // Errors need the header too, or the page cannot read why it was refused.
+    allowed(await put(from, 'x', solo, undefined, headers))
+  }
 })
 
 test('limits new players and requests per address', async () => {

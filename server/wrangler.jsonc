@@ -7,7 +7,7 @@
   "observability": { "logs": { "enabled": true, "invocation_logs": false } },
   "vars": {
     // Pages allowed to call this API, separated by commas. No trailing slash.
-    "ALLOWED_ORIGINS": "https://toktokfly.github.io",
+    "ALLOWED_ORIGINS": "https://toktokfly.github.io,https://stickman.kapy.bar",
     // Raw IP addresses are cleared after this many days. 0 keeps them for good.
     "IP_DAYS": 30
   },

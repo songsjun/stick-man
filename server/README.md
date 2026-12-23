@@ -24,7 +24,7 @@ Worker 特意不叫 `stick-man`：`index.html` 里已经有 `stick-man.filda.wor
 
 `wrangler.jsonc` 里的两个设置：
 
-- `ALLOWED_ORIGINS`：允许调用接口的网页。游戏换域名时要改。
+- `ALLOWED_ORIGINS`：允许调用接口的网页，现在是 `https://toktokfly.github.io` 和 `https://stickman.kapy.bar`。用逗号隔开，要带 `https://`，结尾不带斜杠。游戏换域名时要改。
 - `IP_DAYS`：原始 IP 保留几天，默认 30。填 0 就一直保留。地理位置和比赛记录不受影响。
 
 改完要重新部署。
