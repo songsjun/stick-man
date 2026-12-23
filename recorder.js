@@ -324,10 +324,8 @@
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stash(false)})
  window.addEventListener('pagehide',e=>stash(!e.persisted))
 
- const chinese=/^zh/i.test(new URLSearchParams(location.search).get('lang')||navigator.language)
- window.recorder={watch,sketch,restart,practice,sendPractice,call,look,saved,get latest(){return latest},notice:chinese
-  ?'比赛、画、练习、IP 地址和大致位置会保存，用来改进游戏、防作弊和匹配附近玩家。名字、战绩和城市会出现在公开的排行榜上。'
-  :'Matches, drawings, practice, your IP address and rough location are saved to improve the game, stop cheating and match nearby players. Your player name, scores and city appear on the public leaderboards.'}
+ window.recorder={watch,sketch,restart,practice,sendPractice,call,look,saved,get latest(){return latest},notice:
+  'Matches, drawings, practice, your IP address and rough location are saved to improve the game, stop cheating and match nearby players. Your player name, scores and city appear on the public leaderboards.'}
  flush()
  if(waiting().length)flushPractice()
 })()

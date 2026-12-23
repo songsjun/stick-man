@@ -7,8 +7,6 @@
 // It works for two-player matches too, which cannot be run again here because their
 // server decides them.
 ;(()=>{
- const chinese=/^zh/i.test(new URLSearchParams(location.search).get('lang')||navigator.language)
- const say=(zh,en)=>chinese?zh:en
  const home='https://stickman.kapy.bar/'
  // The same address as a QR code, one number in base 36 for each row.
  const code='jvn27 a7dxd ejkv1 ekpjx ejvx9 a5pa9 jvfy7 24g0 eahxn 2yisi fsqow gn58 jm0hj 3ulm9 720ye cv20h 308vz 2adx jv4uv a709f ejpix ek4in ekmom a6b6c jvu0v'
@@ -148,15 +146,15 @@
    }
   }
  }
- const counted=kills=>say('杀敌 '+kills,kills+(kills===1?' kill':' kills'))
+ const counted=kills=>kills+(kills===1?' kill':' kills')
  // The final words, for the picture and for the end of the video.
  function verdict(s,y,info,army){
   const {c,H}=s,room=H-y
-  const title=info.razed?say('攻破红色城堡！','Red castle destroyed!'):info.winner===0?say('守住了，胜利！','Victory!'):info.winner===2?say('平局','Draw'):say('奋战到底','A brave fight')
+  const title=info.razed?'Red castle destroyed!':info.winner===0?'Victory!':info.winner===2?'Draw':'A brave fight'
   write(c,info.name,54,y+76,46,{width:560,color:'#205adb'})
   write(c,title,W-54,y+76,46,{width:380,align:'right',color:info.winner===0?'#1b7a4c':'#7d3a0c'})
   write(c,counted(info.kills),54,y+212,128,{width:560})
-  write(c,say('用时 ','in ')+window.scores.lasting(info.frames),W-54,y+206,62,{align:'right',width:400,color:'#516077'})
+  write(c,'in '+window.scores.lasting(info.frames),W-54,y+206,62,{align:'right',width:400,color:'#516077'})
   if(info.rank){
    plate(c,40,y+242,W-80,86,20,'#ffda54')
    write(c,info.rank,W/2,y+303,52,{align:'center',width:W-130})
@@ -164,7 +162,7 @@
   const line=y+(info.rank?350:262),size=170
   qr(c,W-54-size,H-54-size,size)
   write(c,home.replace(/^https:..|\/$/g,''),W-54-size-26,H-66,38,{align:'right',width:480,color:'#205adb'})
-  write(c,say('你能超过我吗？','Can you beat me?'),W-54-size-26,H-122,44,{align:'right',width:600})
+  write(c,'Can you beat me?',W-54-size-26,H-122,44,{align:'right',width:600})
   // The soldiers this player drew: a row of their own, or beside the address.
   const row=room>700,some=row?army:army.slice(-3),span=row?W-108:390,foot=row?H-54-size-40:H-54
   const each=Math.min(150,span/Math.max(1,some.length)),tall=Math.min(185,foot-line)
@@ -195,7 +193,7 @@
   else cuts.push(tail)
   const frames=[]
   cuts.forEach((shots,i)=>{
-   for(let f=shots[0].frame;f<=shots.at(-1).frame;f+=60/rate)frames.push({shots,frame:f,label:cuts.length>1&&i===0?say('最猛的几秒','Best moment'):say('最后几秒','The end')})
+   for(let f=shots[0].frame;f<=shots.at(-1).frame;f+=60/rate)frames.push({shots,frame:f,label:cuts.length>1&&i===0?'Best moment':'The end'})
   })
   const last=cuts.at(-1),razed=lastShot().hp.includes(0)
   if(razed)for(let i=1;i<=50;i++)frames.push({shots:last,frame:end,fall:Math.min(1,i/rate/1.35),label:''})
@@ -220,8 +218,8 @@
    plate(c,54,z,W-108,38,19,'#dfe6ee')
    if(hp)plate(c,54,z,Math.max(38,(W-108)*hp/500),38,19,color)
   }
-  bar(y+400,b.hp[0],'#2867ec',say('我的城堡','My castle'))
-  bar(y+520,b.hp[1],'#ee5943',say('敌方城堡','Enemy castle'))
+  bar(y+400,b.hp[0],'#2867ec','My castle')
+  bar(y+520,b.hp[1],'#ee5943','Enemy castle')
   write(c,home.replace(/^https:..|\/$/g,''),W/2,H-52,40,{align:'center',color:'#205adb'})
  }
  // H.264 in MP4 is what phones and social apps take. Baseline has no frames out of order.
@@ -333,13 +331,12 @@
  document.head.append(style)
  function words(info){
   const time=window.scores.lasting(info.frames)
-  return say('我在 INK SIEGE 用 '+time+'消灭了 '+info.kills+' 个敌人'+(info.rank?'，'+info.rank:'')+(/！$/.test(info.rank)?'':'。')+'你能超过我吗？',
-   'I beat '+info.kills+(info.kills===1?' enemy':' enemies')+' in '+time+' in INK SIEGE'+(info.rank?' · '+info.rank:'')+(/!$/.test(info.rank)?'':'.')+' Can you beat me?')
+  return 'I beat '+info.kills+(info.kills===1?' enemy':' enemies')+' in '+time+' in INK SIEGE'+(info.rank?' · '+info.rank:'')+(/!$/.test(info.rank)?'':'.')+' Can you beat me?'
  }
  function button(describe){
   if(!take||!take.ring.length)return null
   const btn=document.createElement('button')
-  btn.className='blue';btn.textContent=say('分享战绩','Share')
+  btn.className='blue';btn.textContent='Share'
   btn.onclick=()=>open(describe())
   return btn
  }
@@ -372,7 +369,7 @@
    return btn
   }
   function tabs(){
-   nav.replaceChildren(...[['picture',say('图片','Picture')],['video',say('短视频','Video')]].map(([value,text])=>{
+   nav.replaceChildren(...[['picture','Picture'],['video','Video']].map(([value,text])=>{
     const btn=act(text,'',()=>{if(kind!==value||failed){kind=value;show()}})
     btn.setAttribute('aria-pressed',kind===value)
     return btn
@@ -383,13 +380,13 @@
    const all=[['X','https://x.com/intent/post?text='+e(text)+'&url='+e(home)],
     ['Facebook','https://www.facebook.com/sharer/sharer.php?u='+e(home)],
     ['WhatsApp','https://wa.me/?text='+e(text+' '+home)],
-    [say('微博','Weibo'),'https://service.weibo.com/share/share.php?url='+e(home)+'&title='+e(text)]]
-   sites.replaceChildren(...(chinese?all.reverse():all).map(([name,href])=>{
+    ['Weibo','https://service.weibo.com/share/share.php?url='+e(home)+'&title='+e(text)]]
+   sites.replaceChildren(...all.map(([name,href])=>{
     const a=document.createElement('a')
     a.textContent=name;a.href=href;a.target='_blank';a.rel='noopener noreferrer'
     return a
    }))
-   note.textContent=say('链接只能带文字，图片和视频要先存好再贴。','These links carry text only. Save the picture or video first, then add it to your post.')
+   note.textContent='These links carry text only. Save the picture or video first, then add it to your post.'
   }
   async function show(){
    const turn=++serial,mine=()=>turn===serial&&!gone()
@@ -397,7 +394,7 @@
    tabs();actions.replaceChildren(back())
    if(!made[kind]){
     const bar=document.createElement('progress')
-    bar.setAttribute('aria-label',say('正在制作','Making it'))
+    bar.setAttribute('aria-label','Making it')
     stage.replaceChildren(bar)
     try{
      const blob=kind==='picture'?await picture(info):await video(info,v=>bar.value=v,()=>!mine())
@@ -409,8 +406,8 @@
      if(!mine())return
      failed=true
      const p=document.createElement('p')
-     p.textContent=error.message==='No encoder'?say('这个浏览器做不了视频，请分享图片。','This browser can’t make videos. Share the picture instead.')
-      :say('没做出来，点上面的按钮再试一次。','That didn’t work. Tap the button above to try again.')
+     p.textContent=error.message==='No encoder'?'This browser can’t make videos. Share the picture instead.'
+      :'That didn’t work. Tap the button above to try again.'
      stage.replaceChildren(p)
      return
     }
@@ -428,7 +425,7 @@
    const download=()=>{
     const a=document.createElement('a')
     a.href=url;a.download=file.name;a.click()
-    if(android)how.textContent=say('已保存，在相册的“下载”（Download）文件夹里。','Saved. Look in the Download folder of your gallery.')
+    if(android)how.textContent='Saved. Look in the Download folder of your gallery.'
    }
    // Only the file: with a text or a title beside it, an iPhone leaves out Save Image and
    // some apps drop the picture. The picture itself shows the address. The buttons stay
@@ -442,22 +439,22 @@
    }
    const failure=error=>{
     if(error.name==='AbortError'||!how.isConnected)return
-    how.textContent=!apple?say('没能打开分享，请先保存。','Sharing didn’t open. Save it instead.')
-     :still?say('菜单没打开。长按上面的图片，也能存到相册。','The menu didn’t open. Touch and hold the picture to save it to Photos.')
-     :say('菜单没打开，改存到“文件”。在那里点共享，再选“存储视频”。','The menu didn’t open, so it goes to Files. Tap Share there and choose Save Video.')
+    how.textContent=!apple?'Sharing didn’t open. Save it instead.'
+     :still?'The menu didn’t open. Touch and hold the picture to save it to Photos.'
+     :'The menu didn’t open, so it goes to Files. Tap Share there and choose Save Video.'
     if(apple&&!still)download()
    }
    const pair=row()
-   if(sheet)pair.append(act(say('发送到…','Share to…'),'gold',share))
-   if(!apple)pair.append(act(say('保存','Save'),sheet?'':'gold',download))
+   if(sheet)pair.append(act('Share to…','gold',share))
+   if(!apple)pair.append(act('Save',sheet?'':'gold',download))
    else if(sheet){
-    pair.append(act(say('存到相册','Save to Photos'),'',share))
-    how.textContent=still?say('点开后选“存储图像”，或长按图片。','Then choose Save Image, or touch and hold the picture.')
-     :say('点开后选“存储视频”。','Then choose Save Video.')
+    pair.append(act('Save to Photos','',share))
+    how.textContent=still?'Then choose Save Image, or touch and hold the picture.'
+     :'Then choose Save Video.'
    }else{
-    pair.append(act(say('存到“文件”','Save to Files'),'gold',download))
-    how.textContent=still?say('想存到相册，请长按上面的图片。','To save it to Photos, touch and hold the picture.')
-     :say('想存到相册：先存到“文件”，在那里点共享，再选“存储视频”。','For Photos: save it to Files, tap Share there and choose Save Video.')
+    pair.append(act('Save to Files','gold',download))
+    how.textContent=still?'To save it to Photos, touch and hold the picture.'
+     :'For Photos: save it to Files, tap Share there and choose Save Video.'
    }
    actions.replaceChildren(pair,how,row(copy(),back()))
   }
@@ -467,12 +464,12 @@
    div.append(...buttons)
    return div
   }
-  const copy=()=>act(say('复制文字链接','Copy text'),'quiet',async e=>{
+  const copy=()=>act('Copy text','quiet',async e=>{
    const btn=e.currentTarget
-   try{await navigator.clipboard.writeText(words(info)+' '+home);btn.textContent=say('已复制','Copied')}
-   catch{btn.textContent=say('复制不了','Can’t copy')}
+   try{await navigator.clipboard.writeText(words(info)+' '+home);btn.textContent='Copied'}
+   catch{btn.textContent='Can’t copy'}
   })
-  const back=()=>act(say('返回','Back'),'quiet',leave)
+  const back=()=>act('Back','quiet',leave)
   box.replaceChildren(root)
   dialog.scrollTop=0
   links();show()
