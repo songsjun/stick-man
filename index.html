@@ -344,6 +344,14 @@ body.playing{--strip:60px;--stage:calc(100dvh - 94px - var(--strip))}
  #battleInfo{gap:3px}
  #formationTip,.playing #next{font-size:10px;padding:2px 5px}
 }
+#formationTip{min-height:26px;gap:5px;box-shadow:none;transform:none;font-family:Text,sans-serif}
+#formationTip::after{content:'?';border-radius:50%;background:var(--blue);color:white;font:14px Show;width:17px;line-height:17px}
+.formationGuide p{text-align:left;font-size:14px;line-height:1.35;margin:10px 0;padding:8px 0;border-bottom:1px dashed #1d273b55}
+.formationGuide b{color:#205adb;font-size:18px}
+@media(max-width:360px),(max-width:680px) and (orientation:landscape){
+ #formationTip{gap:2px}
+ #formationTip::after{width:13px;line-height:13px;font-size:11px}
+}
 #lounge,.lobby #studio,.lobby #menu,.playing #menu,.preparing #menu,.duel #opponent{display:none}
 #menu{min-height:38px;font-size:18px;padding:5px 10px;position:absolute;right:7%;top:10px}
 header{position:relative}
@@ -377,7 +385,7 @@ header{position:relative}
 <canvas id="land" aria-hidden="true"></canvas>
 <canvas id="skirmish" aria-hidden="true"></canvas>
 <header>
-<button id="sound" aria-label="Toggle sound" class="icon"></button>
+<button id="sound" aria-label="Toggle sound" aria-pressed="true" class="icon"></button>
 <div id="brand"><h1>INK <em>SIEGE</em></h1><div id="goal">Draw your army. Destroy the red castle!</div></div>
 <div id="prepBar" hidden>
 <b id="prepClock"></b><div><span id="numbers"></span><small id="event" role="status"></small></div>
@@ -422,7 +430,7 @@ header{position:relative}
 <section id="time"></section>
 <section class="hp">Enemy castle <strong></strong><meter max="500"></meter><small hidden></small></section></div>
 <canvas id="field"></canvas>
-<div id="battleInfo"><div id="next"></div><div id="formationTip" role="status"></div></div>
+<div id="battleInfo"><div id="next"></div><button id="formationTip" aria-label="Formation guide"></button></div>
 <div id="formations" role="group" aria-label="Army formation"></div>
 <div id="orders"><div id="opponent"><canvas id="enemyInk"></canvas><div>Enemy drawing<b id="enemyNext"></b></div></div><div class="row">
 <button id="charge" class="gold"><i data-i="swords"></i>Charge</button>
@@ -653,12 +661,12 @@ if(typeof module!=='undefined')module.exports={read,looksLikeSoldier}
 const damage=(a,d)=>Math.ceil(stats[a].hit/(a===4&&d===3?2:1))
 // Multipliers are applied at impact, including to newly recruited troops.
 const formations=[
- {name:'Line',attack:1,taken:1,speed:1,tip:'Balanced · Normal stats'},
- {name:'Wall',attack:1,taken:.7,speed:.75,tip:'−30% damage taken · −25% speed'},
- {name:'Wedge',attack:1.3,taken:1.2,speed:1,tip:'+30% damage dealt · +20% taken'},
- {name:'Column',attack:.8,taken:1,speed:1.35,tip:'+35% speed · −20% damage dealt'}
+ {name:'Line',description:'Start here when you’re unsure. Your soldiers move, hit and defend at normal strength.',attack:1,taken:1,speed:1,tip:'Balanced · Normal stats'},
+ {name:'Wall',description:'Use this to defend your castle or survive arrows. Soldiers take less damage but move more slowly.',attack:1,taken:.7,speed:.75,tip:'−30% damage taken · −25% speed'},
+ {name:'Wedge',description:'Use this to break through defenders and smash a castle. Your soldiers hit harder but also take more damage.',attack:1.3,taken:1.2,speed:1,tip:'+30% damage dealt · +20% taken'},
+ {name:'Column',description:'Use this to rush across the field or retreat quickly. Your soldiers move faster but hit less hard.',attack:.8,taken:1,speed:1.35,tip:'+35% speed · −20% damage dealt'}
 ]
-const repairRate=500
+const repairRate=200
 const tower={range:5,interval:90,flight:30,hit:12}
 const drawSpeed=Object.freeze({Easy:.75,Normal:1,Hard:1.5,Expert:2})
 const trainingFrames=(kind,level)=>Math.round(60*stats[kind].time/drawSpeed[level])
@@ -824,15 +832,24 @@ function oval(c,x,y,w,h,color,line,width=2){
  if(color){c.fillStyle=color;c.fill()}
  if(line){c.strokeStyle=line;c.lineWidth=width;c.stroke()}
 }
-function castle(c,x,y,scale,side){
+function castle(c,x,y,scale,side,fall=0){
  const team=side?red:blue
  c.save();c.translate(x,y);c.scale(side?-scale:scale,scale)
  const draw=(p,f,s=ink,w=2.5)=>path(c,p,f,s,w)
+ // Sections fall at different times. Keep the crumbled foundations on screen.
+ const drop=delay=>Math.min(1,Math.max(0,(fall-delay)*1.85))**2
+ c.save()
+ const flag=drop(.02)
+ c.translate(-12,-111+98*flag);c.rotate(-1.52*flag);c.translate(12,111)
  draw([[-12,-111],[-12,-196]],null,ink,4)
  draw([[-12,-194],[3,-197],[23,-190],[48,-192],[36,-181],[48,-166],[26,-166],[5,-173],[-12,-169]],team)
  draw([[-4,-189],[7,-189],[20,-184]],null,'#ffffffad',3)
  oval(c,-12,-198,4,4,'#ffcf44',ink)
+ c.restore()
  function tower(x,y,w,h){
+  const t=drop(x>0?0:x<-30?.26:.14)
+  c.save();c.translate(x,0);c.rotate(t*(x>0?.48:-.4))
+  c.scale(1,1-t*.82);c.translate(-x,0)
   c.save();c.translate(x,y);c.scale(w/50,h/100)
   draw([[-22,0],[-20,-79],[-25,-84],[-25,-100],[-13,-100],[-13,-91],[-6,-91],[-6,-100],[6,-100],[6,-91],[13,-91],[13,-100],[25,-100],[25,-84],[20,-79],[22,0]],'#fff4d6')
   draw([[-20,-79],[20,-79],[21,-73],[-10,-73],[-10,0],[-21,0]],'#c8bdac',null)
@@ -842,14 +859,37 @@ function castle(c,x,y,scale,side){
    draw([[xx,yy],[xx+8,yy],[xx+8,yy-4]],null,'#a39990',1.4)
   }
   draw([[-3,-48],[-3,-61],[0,-65],[3,-61],[3,-48]],ink)
-  c.restore()
+  c.restore();c.restore()
  }
  tower(-12,-24,66,118)
+ c.save();c.scale(1,1-drop(.18)*.87)
  draw([[-57,0],[-56,-77],[52,-77],[54,0]],'#dccfb9')
  draw([[-53,-68],[48,-68]],null)
+ c.restore()
  tower(-53,0,42,102);tower(48,0,43,95)
+ c.save();c.scale(1,1-drop(.18)*.87)
  draw([[-20,0],[-20,-29],[-16,-41],[-7,-48],[2,-50],[12,-46],[19,-38],[21,-29],[21,0]],'#4d3940')
  for(let i=-12;i<20;i+=8)draw([[i,-36],[i,-8]],null,'#916548')
+ c.restore()
+ if(fall>0){
+  for(let i=0;i<32;i++){
+   const t=Math.min(1,Math.max(0,(fall-(i%7)*.055)*1.65))
+   if(!t)continue
+   const start=-110+(i*31%96),end=-5-(i*11%17)
+   const dx=(i*43%107)-52
+   c.save()
+   c.translate(dx*(1+.35*t)+Math.sin(i)*22*t,start+(end-start)*t*t-90*t*(1-t))
+   c.rotate(Math.sin(i)*5*t)
+   draw([[-7,-5],[7,-4],[8,5],[-7,4]],i%2?'#fff4d6':'#c8bdac',ink,1.8)
+   c.restore()
+  }
+  for(let i=0;i<14;i++){
+   const t=Math.min(1,Math.max(0,(fall-.13-(i%4)*.07)*1.45))
+   c.globalAlpha=.68*Math.sin(t*Math.PI)
+   oval(c,(i-6.5)*(7+10*t),-9-(20+i%3*19)*t,10+26*t,9+20*t,'#f8e3bb')
+  }
+  c.globalAlpha=1
+ }
  draw([[-74,-1],[72,-1]],null,ink,4)
  c.restore()
 }
@@ -908,7 +948,7 @@ function scenery(canvas,play){
    oval(c,w*.5,y,w*.46,h*.026,'#fff4ad50')
   }
  }
- for(let side=0;side<2;side++)castle(c,side?w-margin:margin,play?h*(w<h?.556:.63):floor,sz,side)
+ if(!play)for(let side=0;side<2;side++)castle(c,side?w-margin:margin,floor,sz,side)
  // Subtle paper grain
  for(let i=0;i<w*h*.065;i++){c.fillStyle=rand()>.5?'#fff9cc36':'#2330310c';c.fillRect(rand()*w,rand()*h,1,1)}
 }
@@ -1024,6 +1064,130 @@ function skirmish(c,time){
  }
  sparks(c,mid,ground-size*.75,size,(pulse%.8)-.38)
 }
+</script><script>// Original Web Audio score and effects. Unlock on a gesture, including guest play.
+const soundtrack=(()=>{
+ let ctx,master,noise,enabled=true,beat=0,next=0,lastHit=-1,lastBow=-1,lastCry=-5
+ let lastStrike=-1,lastArrow=-1
+ function unlock(){
+  if(!enabled||!window.AudioContext)return
+  if(!ctx){
+   try{ctx=new AudioContext()}catch{return}
+   master=ctx.createGain()
+   master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination)
+   noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
+   const samples=noise.getChannelData(0)
+   for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
+  }
+  if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{})
+ }
+ for(const event of ['pointerdown','keydown','touchend'])document.addEventListener(event,unlock,{passive:true})
+ const audible=()=>enabled&&ctx?.state==='running'&&!document.hidden
+ function volume(){
+  if(master)master.gain.setTargetAtTime(enabled&&!document.hidden?1:0,ctx.currentTime,.008)
+ }
+ document.addEventListener('visibilitychange',volume)
+ function voice(source,t,d,level,attack=.008){
+  const envelope=ctx.createGain(),g=envelope.gain
+  g.setValueAtTime(0,t);g.linearRampToValueAtTime(level,t+attack)
+  g.exponentialRampToValueAtTime(.0001,t+d)
+  source.connect(envelope).connect(master)
+ }
+ function note(t,hz,d,level,type='triangle',end=hz){
+  const o=ctx.createOscillator()
+  o.type=type;o.frequency.setValueAtTime(hz,t);o.frequency.exponentialRampToValueAtTime(end,t+d)
+  voice(o,t,d,level);o.start(t);o.stop(t+d)
+ }
+ function rush(t,hz,end,d,level){
+  const n=ctx.createBufferSource(),f=ctx.createBiquadFilter()
+  n.buffer=noise;f.type='bandpass';f.Q.value=.8
+  f.frequency.setValueAtTime(hz,t);f.frequency.exponentialRampToValueAtTime(end,t+d)
+  n.connect(f);voice(f,t,d,level,.018);n.start(t);n.stop(t+d)
+ }
+ // Stagger several voices and shape their harmonics into a shouted "ah".
+ function rally(){
+  if(!audible()||ctx.currentTime-lastCry<2.5)return
+  lastCry=ctx.currentTime
+  for(let i=0;i<6;i++){
+   const t=lastCry+i*.043,hz=112+i*15,d=.55+(i%3)*.09
+   const o=ctx.createOscillator();o.type='sawtooth'
+   o.frequency.setValueAtTime(hz,t)
+   o.frequency.linearRampToValueAtTime(hz*1.62,t+.14)
+   o.frequency.exponentialRampToValueAtTime(hz*.88,t+d)
+   for(const freq of [780,1190,2480]){
+    const f=ctx.createBiquadFilter()
+    f.type='bandpass';f.frequency.value=freq+i*13;f.Q.value=5
+    o.connect(f);voice(f,t,d,freq>2000?.022:.065,.14)
+   }
+   o.start(t);o.stop(t+d)
+  }
+  rush(lastCry,900,2400,.62,.09)
+ }
+ const tune=[0,7,12,10,7,3,7,10,0,7,12,15,14,10,7,3]
+ const roots=[146.83,116.54,130.81,110]
+ function score(fighting){
+  const now=ctx.currentTime
+  if(next<now)next=now+.015
+  while(next<now+(fighting?.12:.35)){
+   const t=next,base=roots[Math.floor(beat/8)%4]
+   if(beat%2===0||fighting){
+    const pitch=base*2**(tune[beat%16]/12)
+    note(t,pitch*2,.42,.042)
+    note(t,pitch*4,.14,.012,'sine')
+   }
+   if(beat%4===0)note(t,base/2,.86,.086)
+   if(fighting){
+    if([0,3,4,6].includes(beat%8))note(t,155,.26,.15,'sine',46)
+    if(beat%4===2)rush(t,1900,650,.17,.085)
+    if(beat%2)rush(t,6400,3900,.08,.027)
+   }
+   next+=fighting?.23:.31;beat++
+  }
+ }
+ function update(b){
+  if(!audible()||b.winner!==undefined||dialog.open)return
+  score(b.frame>=1800)
+  const now=ctx.currentTime
+  let hit=false,bow=false
+  for(const u of b.units){
+   if(u.strike>lastStrike&&b.frame-u.strike<30){
+    if(u.kind===4)bow=true
+    else hit=true
+   }
+  }
+  for(const a of b.arrows)if(a.start>lastArrow)bow=true
+  lastStrike=lastArrow=b.frame
+  if(hit&&now-lastHit>.12){
+   lastHit=now
+   rush(now,900,3600,.15,.11)
+   note(now+.13,165,.15,.14,'sine',48)
+   note(now+.14,1120,.22,.044,'triangle',890)
+   note(now+.14,1760,.18,.022,'sine',1680)
+  }
+  if(bow&&now-lastBow>.18){
+   lastBow=now
+   rush(now,4300,550,.32,.14)
+   note(now,480,.12,.045,'triangle',105)
+  }
+ }
+ function finish(winner,broken){
+  if(!audible())return
+  const now=ctx.currentTime
+  if(broken){
+   for(let i=0;i<9;i++){
+    const t=now+i*.094
+    note(t,112+i*7,.39,.19,'sine',32)
+    rush(t,1500-i*105,100,.45,.25)
+   }
+  }
+  const end=winner===0?[0,4,7,12]:winner===1?[7,3,0,-5]:[0,7,0]
+  end.forEach((n,i)=>note(now+(broken?.92:0)+i*.15,293.66*2**(n/12),.72,.095))
+ }
+ return {update,rally,finish,
+  reset(){beat=next=0;lastStrike=lastArrow=-1;lastCry=-5},
+  toggle(){enabled=!enabled;unlock();volume();return enabled},
+  beep(hz){if(audible())note(ctx.currentTime,hz,.11,.045,'sine')}
+ }
+})()
 </script><script>const $=id=>document.getElementById(id)
 const dialog=document.querySelector('dialog')
 for(const [level,speed] of Object.entries(drawSpeed)){
@@ -1046,16 +1210,17 @@ const icons={
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[name]+'"/></svg>'}
 for(let i of document.querySelectorAll('[data-i]'))i.innerHTML=icon(i.dataset.i)
 for(let id of ['undo','clear','sound'])$(id).innerHTML=icon(id)
-let sound=true,audio
-function beep(freq=490){
- if(!sound||!window.AudioContext)return
- audio??=new AudioContext()
- if(audio.state==='interrupted'||audio.state==='suspended')audio.resume().catch(()=>{})
- const o=audio.createOscillator(),v=audio.createGain()
- o.frequency.value=freq;v.gain.value=.045;v.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+.105)
- o.connect(v).connect(audio.destination);o.start();o.stop(audio.currentTime+.11)
+function beep(freq=490){soundtrack.beep(freq)}
+$('sound').onclick=()=>{
+ const on=soundtrack.toggle()
+ $('sound').innerHTML=icon(on?'sound':'mute')
+ $('sound').setAttribute('aria-pressed',on)
+ beep()
 }
-$('sound').onclick=()=>{$('sound').innerHTML=icon((sound=!sound)?'sound':'mute');beep()}
+function formationGuide(){
+ return '<div class="formationGuide">'+formations.map(f=>'<p><b>'+f.name+'</b> · '+f.tip+'<br>'+f.description+'</p>').join('')+'</div>'
+}
+$('formationTip').onclick=()=>modal('<h2>Army formations</h2>'+formationGuide(),[['Resume',()=>{},'blue']])
 function modal(html,actions,locked=false){
  const box=$('dialogBody')
  box.innerHTML=html
@@ -1070,7 +1235,7 @@ function modal(html,actions,locked=false){
  if(!dialog.open)dialog.showModal()
 }
 $('close').onclick=()=>dialog.close()
-$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body and at least one arm or leg. Rough lines are fine. Equipment tells us the class. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. Line restores normal stats. Wall protects troops, Wedge boosts attacks, and Column moves faster. Difficulty changes how fast the enemy draws. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
+$('help').onclick=()=>window.duel?.active?window.duel.help():modal('<h2>How to play</h2><p>Draw a round head, a body and at least one arm or leg. Rough lines are fine. Equipment tells us the class. Check your drawing and save up to five soldiers.</p><p>Each saved drawing enters once. During 30 seconds of preparation, draw extra soldiers and tap Recruit. The enemy builds a counterarmy. Keep drawing during combat. Both sides can reinforce until the match ends. New soldiers follow your current order.</p><p>Charge to attack. Retreat to run home and defend. Tap a formation to change your whole army, including new recruits. </p>'+formationGuide()+'<p>Difficulty changes how fast the enemy draws. Both castles recover '+repairRate+' HP every second, up to 500, and fire arrows at nearby attackers. Charge together to break through! Take down their castle or have more health when time runs out!</p><p>Keyboard players can Tab to the paper, move with arrows and tap Space to start or stop a line. Drawings stay here until you reload.</p>',battle?[['Resume',()=>{},'blue'],['End battle & edit army',editArmy]]:[['Got it',()=>{},'blue']])
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
 let pencil=null,penDown=false
@@ -1270,6 +1435,8 @@ function endPrep(){
  $('prepBar').hidden=$('reserves').hidden=true
 }
 function restoreDraft(){
+ $('help').disabled=false
+ $('arena').inert=$('studio').inert=false
  if(!draft)return
  pointer=null
  ;({strokes,editing,color,problem}=draft)
@@ -1307,6 +1474,7 @@ function start(){beginGame(new Battle(team,enemySketch,$('difficulty').value))}
 function beginGame(game){
  restoreDraft()
  battle=game
+ soundtrack.reset()
  draft={strokes,editing,color,problem}
  strokes=[];editing=-1;problem=null;pointer=null;color=ink
  preparing=true
@@ -1332,11 +1500,11 @@ const ranksByForm=[
  [[5,3],[12,7],[19,12],[12,17],[5,21]],
  [[3,12],[9,12],[15,12],[21,12]]
 ]
-const formButtons=formations.map(({name,tip},i)=>{
+const formButtons=formations.map(({name,tip,description},i)=>{
  const btn=document.createElement('button')
  btn.id='form'+name
- btn.title=tip
- btn.setAttribute('aria-description',tip)
+ btn.title=description+' '+tip
+ btn.setAttribute('aria-description',btn.title)
  btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ranksByForm[i].map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="2.4"/>').join('')+'</svg>'+name
  btn.onclick=()=>{
   if(window.duel?.active)window.duel.form(i)
@@ -1346,9 +1514,10 @@ const formButtons=formations.map(({name,tip},i)=>{
  $('formations').append(btn)
  return btn
 })
-for(const id of ['charge','retreat'])$(id).onclick=()=>{if(window.duel?.active)window.duel.order(id);else battle.order(id);beep(id==='charge'?770:330);hud()}
+for(const id of ['charge','retreat'])$(id).onclick=()=>{if(window.duel?.active)window.duel.order(id);else battle.order(id);if(id==='charge')soundtrack.rally();else beep(330);hud()}
 function hud(){
  const b=battle,prep=b.frame<1800
+ if(prep)soundtrack.update(b)
  const seconds=Math.ceil(((prep?1800:12600)-b.frame)/60)
  const clock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
  if(prep){
@@ -1381,6 +1550,7 @@ function hud(){
  if(formButtons[current].getAttribute('aria-pressed')!=='true'){
   formButtons.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===current))
   $('formationTip').textContent=formations[current].tip
+  $('formationTip').title=formations[current].description
  }
  const allies=b.units.filter(u=>!u.side).length
  const action=b.mode==='hold'?'Tap Charge to attack':b.mode==='charge'?'Charging':'Regrouping'
@@ -1388,8 +1558,12 @@ function hud(){
  if($('next').innerHTML!==status)$('next').innerHTML=status
 }
 function drawBattle(){
+ soundtrack.update(battle)
  const c=field,w=c.canvas.clientWidth,h=c.canvas.clientHeight,b=battle
  c.clearRect(0,0,w,h)
+ for(let side=0;side<2;side++){
+  castle(c,w*(side?.915:.085),h*(w<h?.556:.63),Math.min(w/950,h/500),side,b.hp[side]===0?b.fall||0:0)
+ }
  const size=Math.min(w/11,h*.089)
  const X=x=>w*(.132+.736*x/16)
  const spacing=Math.min(h*.087,size*1.32)
@@ -1447,6 +1621,26 @@ function drawBattle(){
   if(progress<1)arrow(c,x0,y0,x1,y1,progress,size*1.22,Math.max(17,size*.68),side?red:blue)
  }
 }
+function finishBattle(actions){
+ const match=battle
+ if(match.ending)return
+ match.ending=true
+ if(dialog.open)dialog.close()
+ const broken=match.hp.includes(0),startTime=performance.now()
+ soundtrack.finish(match.winner,broken)
+ $('help').disabled=true
+ $('arena').inert=$('studio').inert=true
+ function collapse(now){
+  if(match!==battle)return
+  match.fall=reducedMotion.matches||!broken?1:Math.min(1,(now-startTime)/1350)
+  drawBattle()
+  if(match.fall<1){requestAnimationFrame(collapse);return}
+  $('help').disabled=false
+  $('arena').inert=$('studio').inert=false
+  modal('<h2>'+['Victory!','Your castle lost','Draw!'][match.winner]+'</h2><p>Castle health · '+match.hp.join(' vs ')+'</p>',actions,true)
+ }
+ collapse(startTime)
+}
 function tick(now){
  if(!battle)return
  if((!dialog.open||dialog.querySelector('.classIcon')&&!preparing)&&!document.hidden)carry+=Math.min(250,now-previous)*.06
@@ -1454,9 +1648,7 @@ function tick(now){
  while(carry>=1){battle.step();carry--;if(battle.frame===1800)beep(900)}
  hud();if(!preparing)drawBattle()
  if(battle.winner!==undefined){
-  if(dialog.open)dialog.close()
-  beep(battle.winner===0?860:225)
-  modal('<h2>'+['Victory!','Your castle lost','Draw!'][battle.winner]+'</h2><p>Castle health · '+battle.hp.join(' vs ')+'</p>',[['Rematch',start,'gold'],['Edit army',editArmy]],true)
+  finishBattle([['Rematch',start,'gold'],['Edit army',editArmy]])
  }else if(!window.duel?.active)requestAnimationFrame(tick)
 }
 let scene,animation
@@ -1667,9 +1859,7 @@ roster();resize()
   if(!preparing)drawBattle()
   if(m.winner!==undefined){
    complete(false)
-   if(dialog.open)dialog.close()
-   modal('<h2>'+['Victory!','Your castle lost','Draw!'][m.winner]+'</h2><p>Castle health · '+m.hp.join(' vs ')+'</p>',
-    [['Rematch',()=>send({type:'ready'}),'gold'],['Main menu',home]],true)
+   finishBattle([['Rematch',()=>send({type:'ready'}),'gold'],['Main menu',home]])
   }
  }
  let key=crypto.randomUUID(),seq=0,round=0,poll,previous='',finished=false,serial=Promise.resolve(),generation=0
@@ -1749,7 +1939,7 @@ roster();resize()
     $('paper').inert=true
    }
   },
-  help:()=>modal('<h2>Room '+room+'</h2><p>Battle continues while you’re here. Draw soldiers, tap Recruit and charge together to overpower castle repairs.</p>',[['Resume',()=>{},'blue'],['Leave room',home]],true)
+  help:()=>modal('<h2>Room '+room+'</h2><p>Battle continues while you’re here. Draw soldiers, tap Recruit and charge together to overpower castle repairs.</p>'+formationGuide(),[['Resume',()=>{},'blue'],['Leave room',home]],true)
  }
  home();joinInvite()
 })()
