@@ -382,17 +382,17 @@ test('the Worker and the page agree on the AI and on names', async () => {
   const rules = readFileSync(new URL('../../battle.js', import.meta.url), 'utf8')
   assert.deepEqual(paces, new Function('return ' + rules.match(/const aiPaces=(\{.*?\})/)[1])())
   const script = readFileSync(new URL('../../scores.js', import.meta.url), 'utf8')
-  const cities = [...script.match(/const cityNames=[^]*?\.matchAll/)[0].matchAll(/([A-Z][A-Za-z.' \\]+)([\u4e00-\u9fff]+)/g)]
-  const animals = [...script.match(/const dinosaurs=.*/)[0].matchAll(/([\u4e00-\u9fff]+)([\w-]+)/g)]
-  assert.ok(cities.length > 200 && animals.length === 50)
-  const bad = []
-  const extra = ["St. John's", 'St. Louis', 'St. Catharines', 'Fukushima', 'Sault Ste. Marie', 'Penistone', 'Scunthorpe']
-  for (const [, zh, en] of animals) {
-    for (const [, city, chinese] of cities) for (const name of [chinese + zh, city.replace(/[.\\]/g, '') + ' ' + en]) if (!cleanName(name)) bad.push(name)
-    for (const city of extra) if (!cleanName(city.replace(/\./g, '') + ' ' + en)) bad.push(city + ' ' + en)
-  }
-  // Names that are too wide are never made: the page then uses the dinosaur alone.
-  assert.deepEqual(bad.filter(name => name.length <= 32), [])
+  // The page's own code, with a pick that takes every animal instead of one.
+  const list = script.match(/const dinosaurs=\([^]*?\.split\(' '\)/)[0], usual = script.match(/function usual\(city\)\{[^]*?\n \}/)[0]
+  const { dinosaurs, every } = new Function(`const made=[],pick=list=>{made.push(list);return ''};${list};${usual}
+    return {dinosaurs,every(city){made.length=0;const place=usual(city);return made[0].map(animal=>place+animal)}}`)()
+  const cities = readFileSync(new URL('cities.txt', import.meta.url), 'utf8').trim().split('\n')
+  assert.ok(cities.length > 200 && dinosaurs.length === 50)
+  assert.deepEqual(every(), dinosaurs)
+  assert.ok(every('Edmonton').includes('Edmonton Dilophosaurus'))
+  // The Worker takes every name the page can make, and takes it unchanged.
+  const names = [undefined, ...cities].flatMap(every)
+  assert.deepEqual(names.filter(name => cleanName(name) !== name), [])
 })
 
 test('the test site has boards of its own', async () => {
