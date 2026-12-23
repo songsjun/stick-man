@@ -166,7 +166,7 @@
   counters,
   formations:formations.map(({description,title,...f})=>f),
   // Who gets a formation's attack and armor. Absent in matches from when it was the
-  // whole army, as it still is on the server of two-player matches.
+  // whole army.
   bonus:typeof inFormation==='undefined'?null:'members',
   strongAgainst:typeof strongAgainst==='undefined'?null:strongAgainst,
   aiPaces:typeof aiPaces==='undefined'?null:aiPaces,
@@ -239,7 +239,8 @@
    // The same entries, because a sketch may be finished after the battle begins.
    drawings:[...before].map(d=>Object.assign(d,{frame:0})),
    report:{
-    id:crypto.randomUUID(),mode:link?'duel':economy?'economy':'solo',seat,
+    // After a reload, a player goes on with the report of the same round.
+    id:link?.report??crypto.randomUUID(),proof:link?.proof,mode:link?'duel':economy?'economy':'solo',seat,
     room:link?link.code+':'+link.round:null,
     difficulty:link?null:b.difficulty,pace:link||economy?null:picked('pace')
    }
@@ -249,7 +250,8 @@
  function watch(b,link){
   if(live&&live.battle!==b)close('abandoned')
   if(!live){
-   if(!b||b.winner!==undefined)return
+   // Somebody can come back to a duel that has just ended.
+   if(!b||b.winner!==undefined&&!link)return
    open(b,link)
   }
   const {seat,events}=live,frame=b.frame
@@ -268,7 +270,7 @@
    live.units.delete(id)
    add('lost',unit.side,unit.kind,unit.number)
   }
-  const modes=link?.modes||[b.mode,b.otherMode]
+  const modes=[b.mode,b.otherMode]
   for(const own of [0,1]){
    const side=own^seat
    if(b.formation[own]!==live.formation[own])add('formation',side,live.formation[own]=b.formation[own])
