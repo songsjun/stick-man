@@ -3660,10 +3660,21 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    finishBattle([['Rematch',()=>send({type:'ready'}),'gold'],['Main menu',home]])
   }
  }
+ // The room server answers only pages at addresses on its own list. The game's
+ // newer address is not on it yet, so rooms open at the older one, which shows the
+ // same game. Once the address is on the list, this is never reached.
+ const roomServer='https://ink-siege.kapysfamily.chatgpt.site/game-api'
+ async function openElsewhere({type,code}){
+  if(location.origin!=='https://stickman.kapy.bar'||type!=='create'&&type!=='join')return false
+  // Being offline looks the same to a page, except that this fails as well.
+  try{await fetch(roomServer,{mode:'no-cors'})}catch{return false}
+  location.assign('https://stick-man.filda.workers.dev/'+(type==='join'?'?join='+code:'#create'))
+  return true
+ }
  let key=crypto.randomUUID(),seq=0,round=0,poll,previous='',finished=false,serial=Promise.resolve(),generation=0
  const own=new Map()
  async function api(data){
-  const response=await fetch('https://ink-siege.kapysfamily.chatgpt.site/game-api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const response=await fetch(roomServer,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
   const result=await response.json()
   if(result.message)throw Error(result.message)
   return result
@@ -3713,6 +3724,8 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    }catch(e){
     if(g!==generation)return
     if(local)complete(false)
+    if(e instanceof TypeError&&await openElsewhere(data))return
+    if(g!==generation)return
     error(e.message)
    }finally{
     if(g===generation&&room){
@@ -3723,7 +3736,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   })
  }
  window.addEventListener('pagehide',e=>{
-  if(room&&!e.persisted)fetch('https://ink-siege.kapysfamily.chatgpt.site/game-api',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'leave',key,code:room})}).catch(()=>{})
+  if(room&&!e.persisted)fetch(roomServer,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'leave',key,code:room})}).catch(()=>{})
  })
  window.duel={
   get active(){return active},
@@ -3739,7 +3752,11 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   },
   help:()=>instructions('Basics',home)
  }
- home();joinInvite()
+ home()
+ if(location.hash==='#create'){
+  history.replaceState(null,'',location.pathname+location.search)
+  multiplayer();send({type:'create'})
+ }else joinInvite()
 })()
 }</script></body></html>
 <!--Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com) Kalam-Regular.ttf: Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com) Kalam-Bold.ttf: Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)
