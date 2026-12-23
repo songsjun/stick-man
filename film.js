@@ -327,7 +327,8 @@
  .share .quiet{box-shadow:none;border-width:2px;min-height:38px;font-size:17px}
  .share small{display:block;margin-top:6px;font-size:12px;color:#516077}
  .share .how{font-size:14px;color:inherit;margin:2px 0 -5px;text-align:center}
- .share .how:empty{display:none}`
+ .share .how:empty{display:none}
+ @media(max-height:700px){.share .stagePicture{height:37dvh}.share :is(img,video){max-height:37dvh}}`
  document.head.append(style)
  function words(info){
   const time=window.scores.lasting(info.frames)
