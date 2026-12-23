@@ -153,7 +153,6 @@ meter::-webkit-meter-optimum-value{background:#2867ec}
 .hp{position:relative}
 .hp small{position:absolute;top:100%;left:50%;transform:translateX(-50%);white-space:nowrap;background:#ddffcb;color:#175f36;border:2px solid #1d273b;border-radius:11px;padding:2px 8px;font-size:13px}
 /* Live drawing sits beside the field or below it on portrait screens. */
-#join{position:absolute;opacity:0;pointer-events:none;top:2%;width:100%;text-align:center;color:#164cb8;font:19px Show}
 body.playing{--map:60vw;--stage:100dvh;padding:0;overflow:hidden;background:#bfe6fc}
 .playing #land,.playing #field{width:var(--map);height:var(--stage)}
 .playing header{width:var(--map);position:fixed;top:0;left:0;right:auto;margin:0;height:72px;padding:0 12px;max-width:none;pointer-events:none}
@@ -560,9 +559,9 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 <div class="row tools"><button aria-label="Undo" id="undo" class="icon"></button><button aria-label="Clear drawing" class="icon" id="clear"></button></div></div>
 <div id="types" aria-label="Troop type"></div>
 <div id="area">
+<div id="join" role="status"></div>
 <canvas id="pad" tabindex="0" aria-label="Draw a soldier. Arrow keys move the pencil. Space toggles drawing."></canvas>
 <div id="ghost">Draw here!<svg viewBox="0 0 70 55"><path d="M64 5Q80 43 7 40m12-10L6 40l12 10"/></svg></div>
-<div id="join" role="status"></div>
 <div id="hint" role="status" hidden></div>
 </div>
 <div id="actions" class="row"><div id="colors" class="row" aria-label="Ink color"></div>
@@ -2124,7 +2123,7 @@ function skirmish(c,time){
 }
 </script><script>// Original Web Audio score and effects. Unlock on a gesture, including guest play.
 const soundtrack=(()=>{
- let ctx,master,noise,enabled=true,beat=0,next=0,lastHit=-1,lastBow=-1,lastCry=-5
+ let ctx,master,bed,out,noise,enabled=true,beat=0,next=0,lastHit=-1,lastBow=-1,lastCry=-5
  let lastStrike=-1,lastArrow=-1
  function unlock(){
   if(!enabled||!window.AudioContext)return
@@ -2132,6 +2131,9 @@ const soundtrack=(()=>{
    try{ctx=new AudioContext()}catch{return}
    master=ctx.createGain()
    master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination)
+   // Music and battle go through bed, which steps back while a cue plays.
+   bed=out=ctx.createGain()
+   bed.connect(master)
    noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
    const samples=noise.getChannelData(0)
    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
@@ -2148,7 +2150,7 @@ const soundtrack=(()=>{
   const envelope=ctx.createGain(),g=envelope.gain
   g.setValueAtTime(0,t);g.linearRampToValueAtTime(level,t+attack)
   g.exponentialRampToValueAtTime(.0001,t+d)
-  source.connect(envelope).connect(master)
+  source.connect(envelope).connect(out)
  }
  function note(t,hz,d,level,type='triangle',end=hz){
   const o=ctx.createOscillator()
@@ -2179,6 +2181,14 @@ const soundtrack=(()=>{
    o.start(t);o.stop(t+d)
   }
   rush(lastCry,900,2400,.62,.09)
+ }
+ // A short sound that the player should notice, whatever else is going on.
+ function cue(play){
+  if(!audible())return
+  const t=ctx.currentTime,g=bed.gain
+  g.cancelScheduledValues(t)
+  g.setTargetAtTime(.25,t,.02);g.setTargetAtTime(1,t+.6,.15)
+  out=master;play({note,rush},t);out=bed
  }
  const tune=[0,7,12,10,7,3,7,10,0,7,12,15,14,10,7,3]
  const roots=[146.83,116.54,130.81,110]
@@ -2240,7 +2250,7 @@ const soundtrack=(()=>{
   const end=winner===0?[0,4,7,12]:winner===1?[7,3,0,-5]:[0,7,0]
   end.forEach((n,i)=>note(now+(broken?.92:0)+i*.15,293.66*2**(n/12),.72,.095))
  }
- return {update,rally,finish,
+ return {update,rally,finish,cue,
   reset(){beat=next=0;lastStrike=lastArrow=-1;lastCry=-5},
   toggle(){enabled=!enabled;unlock();volume();return enabled},
   beep(hz){if(audible())note(ctx.currentTime,hz,.11,.045,'sine')}
@@ -2541,21 +2551,17 @@ function submitSketch(automatic){
  if(result.error){
   window.recorder?.sketch(strokes,result,-1)
   // Never erase an unfinished drawing when its author pauses.
-  if(automatic){problem=result;paint();return}
+  if(automatic){problem=result;paint();window.verdict?.refuse();return}
   if(!window.sketchBook){strokes=[];pencil=null;penDown=false}
-  problem=result;paint();beep(190);return
+  problem=result;paint();window.verdict?.refuse();return
  }
  const rig=result.rig,kind=!battle||preparing||chosenType<0?result.kind:chosenType
  window.recorder?.sketch(strokes,result,kind)
  function recruit(kind){
   function joined(){
    $('event').textContent=stats[kind].name+' joined! Draw another.'
-   strokes=[];pencil=null;penDown=false;problem=null;paint();beep(740)
+   strokes=[];pencil=null;penDown=false;problem=null;paint();window.verdict?.show(kind)
    if(preparing)showTroops()
-   else{
-    $('join').textContent=stats[kind].name+' joined!'
-    $('join').animate([{opacity:1},{opacity:1,offset:.7},{opacity:0}],{duration:1300})
-   }
    hud()
   }
   if(window.duel?.active)window.duel.recruit(kind,strokes,color,joined)
@@ -2569,7 +2575,7 @@ function submitSketch(automatic){
 
  team[editing>=0?editing:team.length]={kind,rig,strokes,color}
  pencil=null;penDown=false
- beep(740);reset()
+ window.verdict?.show(kind);reset()
  $('note').textContent=stats[kind].name+' joined · '+team.length+' / 5'
 }
 let preparing=false,draft
@@ -2598,6 +2604,7 @@ function endPrep(){
 }
 function restoreDraft(){
  window.sketchBook?.exit()
+ window.verdict?.clear()
  stopAuto()
  chosenType=-1
  typeButtons.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===0))
@@ -3155,6 +3162,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
 </script>
 <script src="recorder.js"></script>
 <script src="guide.js"></script>
+<script src="verdict.js"></script>
 <script>if(new URLSearchParams(location.search).get("samples")==="1"){// Opt-in drawing notebook. No room connection, account or automatic upload.
 ;(()=>{
  const key='ink-siege-examples-v1'

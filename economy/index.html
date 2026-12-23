@@ -1918,7 +1918,7 @@ function skirmish(c,time){
 }
 </script><script>// Original Web Audio score and effects. Unlock on a gesture, including guest play.
 const soundtrack=(()=>{
- let ctx,master,noise,enabled=true,beat=0,next=0,lastHit=-1,lastBow=-1,lastCry=-5
+ let ctx,master,bed,out,noise,enabled=true,beat=0,next=0,lastHit=-1,lastBow=-1,lastCry=-5
  let lastStrike=-1,lastArrow=-1
  function unlock(){
   if(!enabled||!window.AudioContext)return
@@ -1926,6 +1926,9 @@ const soundtrack=(()=>{
    try{ctx=new AudioContext()}catch{return}
    master=ctx.createGain()
    master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination)
+   // Music and battle go through bed, which steps back while a cue plays.
+   bed=out=ctx.createGain()
+   bed.connect(master)
    noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
    const samples=noise.getChannelData(0)
    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
@@ -1942,7 +1945,7 @@ const soundtrack=(()=>{
   const envelope=ctx.createGain(),g=envelope.gain
   g.setValueAtTime(0,t);g.linearRampToValueAtTime(level,t+attack)
   g.exponentialRampToValueAtTime(.0001,t+d)
-  source.connect(envelope).connect(master)
+  source.connect(envelope).connect(out)
  }
  function note(t,hz,d,level,type='triangle',end=hz){
   const o=ctx.createOscillator()
@@ -1973,6 +1976,14 @@ const soundtrack=(()=>{
    o.start(t);o.stop(t+d)
   }
   rush(lastCry,900,2400,.62,.09)
+ }
+ // A short sound that the player should notice, whatever else is going on.
+ function cue(play){
+  if(!audible())return
+  const t=ctx.currentTime,g=bed.gain
+  g.cancelScheduledValues(t)
+  g.setTargetAtTime(.25,t,.02);g.setTargetAtTime(1,t+.6,.15)
+  out=master;play({note,rush},t);out=bed
  }
  const tune=[0,7,12,10,7,3,7,10,0,7,12,15,14,10,7,3]
  const roots=[146.83,116.54,130.81,110]
@@ -2034,7 +2045,7 @@ const soundtrack=(()=>{
   const end=winner===0?[0,4,7,12]:winner===1?[7,3,0,-5]:[0,7,0]
   end.forEach((n,i)=>note(now+(broken?.92:0)+i*.15,293.66*2**(n/12),.72,.095))
  }
- return {update,rally,finish,
+ return {update,rally,finish,cue,
   reset(){beat=next=0;lastStrike=lastArrow=-1;lastCry=-5},
   toggle(){enabled=!enabled;unlock();volume();return enabled},
   beep(hz){if(audible())note(ctx.currentTime,hz,.11,.045,'sine')}
@@ -2606,7 +2617,7 @@ class EconomyBattle extends BaseBattle{
  }
 }
 if(typeof module!=='undefined')module.exports={EconomyBattle,prices,upgrades}
-</script><script src="../recorder.js"></script><script src="../guide.js"></script><script>;(()=>{
+</script><script src="../recorder.js"></script><script src="../guide.js"></script><script src="../verdict.js"></script><script>;(()=>{
  const shop=document.createElement('section')
  shop.id='shop'
  shop.innerHTML=`<div id="treasury"><div><h2>Ink Siege <em>Gold</em></h2><span>Click a soldier to recruit</span></div><div id="balance"><b id="gold"></b><span id="income"></span></div></div>
@@ -2621,7 +2632,7 @@ if(typeof module!=='undefined')module.exports={EconomyBattle,prices,upgrades}
   card.onclick=()=>{
    if(!battle.buy(0,k))return
    receipt(s.name+' joined · −'+prices[k]+' gold')
-   beep(610);hud()
+   window.verdict?.cue(k);hud()
   }
   $('market').append(card)
   return card
