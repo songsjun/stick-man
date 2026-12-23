@@ -1,7 +1,7 @@
 // JSON API between the game page and D1. See server/README.md.
 import { cleanName } from './names.js'
 import { refuse } from './room.js'
-import { countKills, realmOf, saveScore, settleDuel, standing, topScores } from './scores.js'
+import { countKills, duelKills, realmOf, saveScore, settleDuel, standing, topScores } from './scores.js'
 
 export { Room } from './room.js'
 
@@ -133,6 +133,21 @@ async function createRoom(env, data) {
     if (await env.ROOMS.getByName(code).open(code, data.key)) return [201, { code }]
   }
   throw new Refusal(503, 'No free room code')
+}
+
+// What the room of a duel remembers. proof is the key of the reporting player's
+// seat there. It is checked and never stored.
+async function playedIn(env, player, { mode, ended, endedAgo, room, seat, proof }) {
+  if (mode !== 'duel' || ended !== 'finished' || !UUID.test(proof)) return null
+  const [code, round] = room.split(':')
+  try {
+    return await env.ROOMS.getByName(code).result(Number(round), seat, proof, player)
+  } catch (error) {
+    console.error(error)
+    // The page sends the report again later, but a broken room does not hold it up for long.
+    if (endedAgo < 60 * 60 * 1000) throw new Refusal(503, 'Room unavailable')
+    return null
+  }
 }
 
 async function enterRoom(request, env, code) {
@@ -272,6 +287,7 @@ async function saveName(db, player, data) {
 }
 
 async function saveReport(env, player, id, r, v) {
+  const played = await playedIn(env, player, r)
   const db = env.DB
   const now = Date.now()
   const ruleset = await hash(r.params)
@@ -309,7 +325,7 @@ async function saveReport(env, player, id, r, v) {
   if (saved.meta.changes) {
     // A match is worth keeping even when the boards are out of order.
     try {
-      const kills = countKills(r)
+      const kills = r.mode === 'duel' ? duelKills(r, played) : countKills(r)
       if (kills !== null) await saveScore(db, id, r, v, player, kills, endedAt, env)
       if (r.mode === 'duel' && r.ended === 'finished') await settleDuel(db, id)
     } catch (error) {

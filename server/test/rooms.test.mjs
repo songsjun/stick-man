@@ -6,7 +6,7 @@ import { call, enter, open, until, visit } from './rooms.mjs'
 
 const friends = async () => {
   const a = await open(), b = await enter(a.code)
-  await until(() => a.at.ready?.length === 2 && b.at, 'both in the room')
+  await until(() => a.at?.ready.length === 2 && b.at, 'both in the room')
   return [a, b]
 }
 const fight = async () => {
