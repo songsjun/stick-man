@@ -2025,7 +2025,7 @@ function tick(now){
  if(!battle)return
  if(!dialog.open&&!document.hidden)carry+=Math.min(250,now-previous)*.06
  previous=now
- while(carry>=1){battle.step();carry--;if(battle.frame===1800)beep(900)}
+ while(carry>=1){battle.step();window.recorder?.watch(battle);carry--;if(battle.frame===1800)beep(900)}
  hud();if(!preparing)drawBattle()
  if(battle.winner!==undefined){
   finishBattle(battle.rematch?[['Rematch',battle.rematch,'gold']]:[['Rematch',start,'gold'],['Edit army',editArmy]])
@@ -2111,7 +2111,7 @@ class EconomyBattle extends BaseBattle{
  }
 }
 if(typeof module!=='undefined')module.exports={EconomyBattle,prices,upgrades}
-</script><script>;(()=>{
+</script><script src="../recorder.js"></script><script>;(()=>{
  const shop=document.createElement('section')
  shop.id='shop'
  shop.innerHTML=`<div id="treasury"><div><h2>Ink Siege <em>Gold</em></h2><span>Click a soldier to recruit</span></div><div id="balance"><b id="gold"></b><span id="income"></span></div></div>
@@ -2163,14 +2163,14 @@ if(typeof module!=='undefined')module.exports={EconomyBattle,prices,upgrades}
   restart(level)
   requestAnimationFrame(tick)
  }
- $('help').onclick=()=>modal('<h2>Ink Siege Gold</h2><p>Buy troops to destroy the red castle. Each click spends the listed gold and sends one soldier. Charge is automatic. Retreat brings your army home.</p><p>Both sides start with 180 gold and earn 12 per second. Each mine upgrade adds 4 per second. The AI pays the same prices from its own treasury.</p><p>Both castles heal 50 HP each second. Lead on health after three minutes or destroy the enemy castle first.</p><p>Restart on another difficulty</p>',
+ $('help').onclick=()=>modal('<h2>Ink Siege Gold</h2>'+(window.recorder?'<p>'+window.recorder.notice+'</p>':'')+'<p>Buy troops to destroy the red castle. Each click spends the listed gold and sends one soldier. Charge is automatic. Retreat brings your army home.</p><p>Both sides start with 180 gold and earn 12 per second. Each mine upgrade adds 4 per second. The AI pays the same prices from its own treasury.</p><p>Both castles heal 50 HP each second. Lead on health after three minutes or destroy the enemy castle first.</p><p>Restart on another difficulty</p>',
   [['Resume',()=>{},'blue'],...Object.keys(difficulties).map(level=>[level,()=>restart(level)])])
  function restart(level){
   // The existing animation loop continues with the fresh battle.
   battle=new EconomyBattle(enemySketch,level)
   battle.updateShop=update
   battle.rematch=()=>play(level)
-  $('receipt').textContent='Your army is charging!'
+  $('receipt').textContent='Your army is charging! '+(window.recorder?.notice??'')
   carry=0;previous=performance.now();soundtrack.reset();resize()
  }
  play()
