@@ -1,0 +1,60 @@
+<!doctype html><meta charset="utf-8"><title>check</title>
+<style>body{margin:6px;font:13px sans-serif;background:#ccc}iframe{border:1px solid #000;background:#fff}pre{margin:4px 0;white-space:pre-wrap}</style>
+<pre id="log">start</pre><div id="f"></div>
+<script>
+// Temporary: drives the real page at phone sizes. ?s=390x690&lang=zh&do=home|win|lose|share|video|board|live
+const q=new URLSearchParams(location.search),log=t=>document.getElementById('log').textContent+='\n'+t
+const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+async function run(size){
+ const [w,h]=size.split('x'),f=document.createElement('iframe');f.width=w;f.height=h
+ f.src='/?lang='+(q.get('lang')||'zh');document.getElementById('f').append(f)
+ await new Promise(r=>f.onload=r);await sleep(1200)
+ const g=f.contentWindow,d=g.document,ev=s=>g.eval(s),job=q.get('do')||'home'
+ g.addEventListener('error',e=>log('ERROR '+e.message))
+ const click=t=>{const b=[...d.querySelectorAll('button')].filter(b=>b.isConnected&&b.textContent.trim()===t).at(-1);if(!b)throw Error('no '+t);b.click()}
+ if(q.get('as')){
+  // as=iphone|ipad|android|desktop, sheet=0: film.js once more, on a device it takes for that one.
+  const ua={iphone:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X)',ipad:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',android:'Mozilla/5.0 (Linux; Android 10; K)',desktop:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'}[q.get('as')]
+  const set=(k,v)=>Object.defineProperty(g.navigator,k,{value:v,configurable:true})
+  set('userAgent',ua);set('maxTouchPoints',q.get('as')==='desktop'?0:5)
+  set('canShare',q.get('sheet')==='0'?undefined:()=>true)
+  set('share',async x=>{log('share called with '+Object.keys(x)+' '+x.files.map(f=>f.name+' '+f.type)+' active '+g.navigator.userActivation?.isActive);if(q.get('sheet')==='fail')throw new g.DOMException('x','InvalidStateError')})
+  await new Promise(r=>{const s=d.createElement('script');s.src='/film.js';s.onload=r;d.head.append(s)})
+ }
+ if(job==='home')return log(size+' home scroll '+d.documentElement.scrollHeight+' of '+h)
+ if(job==='board'){click('Leaderboard');return}
+ const draw=k=>ev("pointer=null;strokes=[dense(lineSample("+k+")).map(([x,y])=>[x*2.1-110+Math.random()*2,y*2.1-105])];color=[ink,blue,red,'#2c9e67'][Math.floor(Math.random()*4)];submitSketch(false);problem&&problem.error||'ok'")
+ if(job==='fake'){
+  // Neighbours that do not exist, only on this page, to see a full result.
+  const row=(rank,name,kills,frames,me)=>({rank,name,kills,frames,difficulty:'Normal',pace:'Quick',...(me&&{me})})
+  g.recorder.call=async()=>({counted:true,board:'solo',scope:'city',city:'Edmonton',rank:98,total:320,listed:true,record:null,best:{kills:31,frames:4000,rank:12},goal:{name:'Edmonton Dilophosaurus',kills:2},near:[row(96,'A very long name of thirty-two ch',19,3600),row(97,'Edmonton Parasaurolophus',18,8940),row(98,'Edmonton Dilophosaurus',16,1700,true),row(99,'小明',16,2100),row(100,null,15,1900)]})
+ }
+ click('Single player')
+ const kinds=job==='lose'?[0]:[2,5,3,4,2],every=job==='lose'?20:2.4;let n=0
+ for(let t=0;t<8;t++){
+  ev('team=[];roster()');for(const k of [2,3,5,2,3])draw(k)
+  click('Start 30s prep');g.__draw=()=>draw(kinds[n++%5])
+  // The page's clock jumps ahead with the match, so that the times stay true.
+  ev("if(!window.__clock){window.__clock=performance.now.bind(performance);window.__skip=0;performance.now=()=>__clock()+__skip;const raf=requestAnimationFrame.bind(window);window.requestAnimationFrame=f=>raf(()=>f(performance.now()))}")
+  ev("cancelAnimationFrame(0);{let due=0,b=battle;while(b.winner===undefined&&battle===b){if(b.frame&&b.frame>=due){__draw();due=b.frame+"+every*60+"}b.step();__skip+=1000/60;recorder?.watch(b);film.watch(b)}}")
+  for(let i=0;i<60&&!ev('dialog.open');i++)await sleep(100)
+  if(job==='lose'||ev('battle.winner===0&&battle.hp[1]===0'))break
+  click('Edit army')
+ }
+ log(size+' '+ev('battle.winner')+' '+ev('battle.hp.join()')+' frame '+ev('battle.frame'))
+ await sleep(3500);log(d.getElementById('dialogBody').textContent)
+ const box=d.querySelector('dialog');log('dialog '+box.offsetHeight+' content '+box.scrollHeight)
+ if(job==='share'||job==='video'){
+  click('Share');await sleep(1500);log('canShare '+!!g.navigator.canShare)
+  if(job==='video'){
+   for(const c of ['avc1.42E01F','avc1.4D401F','avc1.64001F','vp09.00.31.08'])try{log(c+' '+(await g.VideoEncoder.isConfigSupported({codec:c,width:720,height:1280,framerate:30,bitrate:4e6})).supported)}catch(e){log(c+' '+e.message)}
+   const t=__now();click('Video')
+   for(let i=0;i<600&&!d.querySelector('.share video')&&!/can’t|didn/.test(d.querySelector('.share').textContent);i++)await sleep(100)
+   const v=d.querySelector('.share video');log('took '+Math.round(__now()-t)+' ms');if(v){await sleep(800);log('video '+v.duration+' s '+v.videoWidth+'x'+v.videoHeight+' error '+(v.error&&v.error.message)+' at '+v.currentTime)
+    if(q.get('t')){v.pause();v.currentTime=+q.get('t')}}
+  }
+ }
+}
+const __now=()=>performance.now()
+;(async()=>{for(const s of (q.get('s')||'390x690').split(','))await run(s).catch(e=>log('FAILED '+e.message));log('done')})()
+</script>
