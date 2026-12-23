@@ -2,6 +2,7 @@
 # New game files are served without being listed anywhere.
 .*
 /server/
+/portals/
 /wrangler.*
 /package*.json
 node_modules/
