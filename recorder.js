@@ -325,7 +325,7 @@
  window.addEventListener('pagehide',e=>stash(!e.persisted))
 
  window.recorder={watch,sketch,restart,practice,sendPractice,call,look,saved,get latest(){return latest},notice:
-  'Matches, drawings, practice, your IP address and rough location are saved to improve the game, stop cheating and match nearby players. Your player name, scores and city appear on the public leaderboards.'}
+  'We save matches, drawings, your IP address and rough location to improve the game, stop cheating and match nearby players. Names, scores and cities are public.'}
  flush()
  if(waiting().length)flushPractice()
 })()
