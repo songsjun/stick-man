@@ -124,7 +124,7 @@ test('it also works without a WebSocket', async () => {
   const c = visitor(a.code); await c.ask()
   assert.match(c.closed, /two players/)
   c.closed = undefined; await c.ask(); assert.match(c.closed, /closed/)
-  await b.ask({ type: 'recruit', round: 1, number: 2, kind: 2 })
+  await b.ask(...[2, 3, 4, 5].map(number => ({ type: 'recruit', round: 1, number, kind: 2 })))
   await until(async () => (await b.ask()).at.game.winner !== undefined, 'the end')
   assert.deepEqual([b.at.game.winner, b.at.away], [1, [false, false]])
   await b.ask({ type: 'leave' }); await until(() => a.closed, 'closed'); assert.match(a.closed, /left/)
