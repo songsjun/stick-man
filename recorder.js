@@ -1,0 +1,253 @@
+// Records each match for game design analysis and sends it to the Worker in
+// server/. It only watches: nothing here changes a battle.
+//
+// Sent: drawings made for the match, a timeline of both armies, the rules in
+// force and the outcome. The Worker adds the IP address, rough location and
+// browser type it sees on the connection.
+// Never sent: names, a browser fingerprint, Teach examples or the notebook.
+;(()=>{
+ // Address printed by `wrangler deploy`, without a trailing slash. It is public.
+ // While this is empty the game runs exactly as before and sends nothing.
+ const api=''
+ if(!api||location.protocol==='file:'||new URLSearchParams(location.search).has('samples'))return
+ const key='ink-siege-recorder-v1'
+ // Leave room in localStorage for the player's own drawing examples.
+ const queueBytes=1_000_000,drawingBytes=150_000,eventLimit=4000,sampleFrames=120
+ // token is a random id for this browser. queue holds matches not yet saved.
+ function load(){
+  try{
+   const saved=JSON.parse(localStorage.getItem(key))
+   return {token:saved.token||null,queue:Array.isArray(saved.queue)?saved.queue:[]}
+  }catch{return {token:null,queue:[]}}
+ }
+ function change(edit){
+  const data=load()
+  edit(data)
+  let text=JSON.stringify(data)
+  while(text.length>queueBytes&&data.queue.length){data.queue.shift();text=JSON.stringify(data)}
+  localStorage.setItem(key,text)
+ }
+ // Without storage every visit would look like a new player, so stay off.
+ try{change(()=>{})}catch{return}
+
+ // ---- Sending ----
+ async function request(method,path,token,body,keepalive=false){
+  const headers={}
+  if(token)headers.Authorization='Bearer '+token
+  if(body)headers['Content-Type']='application/json'
+  const response=await fetch(api+path,{method,headers,keepalive,body})
+  const result=await response.json().catch(()=>({}))
+  if(!response.ok)throw Object.assign(Error(result.error||'Server error'),{status:response.status})
+  return result
+ }
+ async function signIn(){
+  const {token}=load()
+  if(token)return token
+  const created=(await request('POST','/v1/players')).token
+  change(data=>{data.token=created})
+  return created
+ }
+ const body=({endedAt,...report})=>JSON.stringify({...report,endedAgo:Math.max(0,Date.now()-endedAt)})
+ async function put(report){
+  for(let retry=false;;retry=true){
+   const token=await signIn()
+   try{return await request('PUT','/v1/reports/'+report.id,token,body(report))}
+   catch(error){
+    // The database no longer knows this token, for example after a reset.
+    if(error.status!==401||retry)throw error
+    change(data=>{data.token=null})
+   }
+  }
+ }
+ // One tab at a time, so two tabs cannot create two players.
+ let last=Promise.resolve()
+ function alone(task){
+  if(navigator.locks)return navigator.locks.request(key,task)
+  last=last.then(task,task)
+  return last
+ }
+ const flush=()=>alone(async()=>{
+  for(const report of load().queue){
+   try{await put(report)}
+   catch(error){
+    // Never acceptable, so drop it. Anything else can be retried later.
+    if(error.status!==400&&error.status!==413)throw error
+   }
+   // Keep a newer version that was queued while this one was on its way.
+   change(data=>{data.queue=data.queue.filter(r=>r.id!==report.id||r.ended!==report.ended||r.frames!==report.frames)})
+  }
+ }).catch(()=>{})
+ function enqueue(report){
+  try{change(data=>{data.queue=[...data.queue.filter(r=>r.id!==report.id),report]})}catch{}
+ }
+
+ // ---- Rules in force ----
+ // Read from the running game, so a tuning change starts a new ruleset by itself.
+ function digest(text){
+  let a=0xdeadbeef,b=0x41c6ce57
+  for(let i=0;i<text.length;i++){
+   const c=text.charCodeAt(i)
+   a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)
+  }
+  a=Math.imul(a^a>>>16,2246822507)^Math.imul(b^b>>>13,3266489909)
+  b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909)
+  return (b>>>0).toString(16).padStart(8,'0')+(a>>>0).toString(16).padStart(8,'0')
+ }
+ const source=text=>[...document.scripts].find(s=>s.textContent.includes(text))?.textContent||''
+ const economy=typeof EconomyBattle!=='undefined'
+ const rules={
+  stats:stats.map(({hint,...s})=>s),
+  damage:stats.map((_,a)=>stats.map((_,d)=>damage(a,d))),
+  counters,
+  formations:formations.map(({description,tip,title,...f})=>f),
+  strongAgainst:typeof strongAgainst==='undefined'?null:strongAgainst,
+  aiPaces:typeof aiPaces==='undefined'?null:aiPaces,
+  repairRate,tower,
+  hammer:typeof hammerCooldown==='undefined'?null:{duration:hammerDuration,cooldown:hammerCooldown,anvilKinds,hammerKinds},
+  economy:economy?{prices,upgrades}:null,
+  // Changes in code that the numbers above cannot show, such as a multiplier
+  // inside a function. Whole script blocks, so new helpers are covered too.
+  battleCode:digest(source('class Battle ')+(economy?EconomyBattle:'')),
+  readerCode:digest(source('const soldierModel=')+source('function checkFigure('))
+ }
+
+ // ---- Drawings ----
+ // One entry per sketch. Pausing mid-drawing submits it early, so refused
+ // attempts at the same sketch are counted instead of stored again.
+ let sketches=new WeakMap(),loose=[],firstTouch=null,pen=null
+ const pad=document.getElementById('pad')
+ pad.addEventListener('pointerdown',e=>{
+  pen=e.pointerType||pen
+  // The game's own handler has already added this line.
+  if(strokes.length<=1)firstTouch=performance.now()
+ })
+ pad.addEventListener('keydown',()=>{
+  if(!strokes.length){pen='keyboard';firstTouch=performance.now()}
+ })
+ // used is the troop that was deployed, or -1 when the sketch was refused.
+ function sketch(lines,result,used){
+  if(!lines.length)return
+  let entry=sketches.get(lines)
+  if(!entry){
+   entry={frame:0,tries:0}
+   sketches.set(lines,entry)
+   ;(live?live.drawings:loose).push(entry)
+  }
+  entry.tries++
+  entry.frame=live?battle.frame:0
+  entry.read=result.error?-1:result.kind
+  entry.used=used
+  if(result.error)entry.error??=String(result.error).slice(0,80)
+  entry.ms=firstTouch===null?null:Math.round(performance.now()-firstTouch)
+  entry.color=color
+  entry.lines=lines.map(line=>line.map(p=>p.map(Math.round)))
+ }
+
+ // ---- Timeline ----
+ // Seat 0 is the host, or the player against the AI. A guest sees the field
+ // mirrored, so every side is turned back to its seat before it is stored.
+ let live=null
+ function open(b,link){
+  const seat=link?.seat||0
+  const starters=b.team.map(u=>{
+   if(!sketches.has(u.strokes))sketch(u.strokes,{kind:u.kind},u.kind)
+   return sketches.get(u.strokes)
+  }).filter(Boolean)
+  const before=new Set([...loose,...starters])
+  loose=[]
+  const picked=id=>document.getElementById(id)?.selectedOptions?.[0]?.value||null
+  live={
+   battle:b,seat,start:performance.now(),events:[],units:new Map(),serial:0,nextSample:0,
+   formation:[0,0],mode:[null,null],hammer:[0,0],level:[0,0],
+   drawings:[...before].map(d=>({...d,frame:0})),
+   report:{
+    id:crypto.randomUUID(),mode:link?'duel':economy?'economy':'solo',seat,
+    room:link?link.code+':'+link.round:null,
+    difficulty:link?null:b.difficulty,pace:link||economy?null:picked('pace')
+   }
+  }
+  alone(signIn).catch(()=>{})
+ }
+ function watch(b,link){
+  if(live&&live.battle!==b)close('abandoned')
+  if(!live){
+   if(!b||b.winner!==undefined)return
+   open(b,link)
+  }
+  const {seat,events}=live,frame=b.frame
+  const add=(...event)=>{if(events.length<eventLimit)events.push([frame,...event])}
+  const present=new Set()
+  for(const u of b.units){
+   const id=u.id??u
+   present.add(id)
+   if(live.units.has(id))continue
+   const unit={side:u.side^seat,kind:u.kind,number:live.serial++}
+   live.units.set(id,unit)
+   add('recruit',unit.side,unit.kind,unit.number)
+  }
+  for(const [id,unit] of live.units){
+   if(present.has(id))continue
+   live.units.delete(id)
+   add('lost',unit.side,unit.kind,unit.number)
+  }
+  const modes=link?.modes||[b.mode,b.otherMode]
+  for(const own of [0,1]){
+   const side=own^seat
+   if(b.formation[own]!==live.formation[own])add('formation',side,live.formation[own]=b.formation[own])
+   if(modes[own]!==live.mode[own])add('order',side,live.mode[own]=modes[own])
+   const hammer=b.hammerReady?.[own]||0
+   if(hammer>live.hammer[own])add('hammer',side)
+   live.hammer[own]=hammer
+   const level=b.level?.[own]||0
+   if(level!==live.level[own])add('mine',side,live.level[own]=level)
+  }
+  const done=b.winner!==undefined
+  if(frame>=live.nextSample||done){
+   live.nextSample=frame+sampleFrames
+   const army=[0,1].map(()=>stats.map(()=>0))
+   for(const u of b.units)army[u.side^seat][u.kind]++
+   const seats=pair=>seat?[pair[1],pair[0]]:[...pair]
+   add('state',seats(b.hp),army,...(b.gold?[seats(b.gold)]:[]))
+  }
+  if(done)close('finished')
+ }
+ function snapshot(ended){
+  const {battle:b,seat,drawings,report,events,start}=live
+  const seats=pair=>seat?[pair[1],pair[0]]:[...pair]
+  // Later drawings lose their lines first if a match somehow has too many.
+  let bytes=0
+  const kept=drawings.map(d=>{
+   bytes+=JSON.stringify(d.lines).length
+   return bytes>drawingBytes?{...d,lines:null}:d
+  })
+  return {
+   ...report,ended,
+   winner:b.winner===undefined?null:b.winner===2?2:b.winner^seat,
+   hp:seats(b.hp),recruits:seats(b.count),frames:b.frame,
+   seconds:Math.round((performance.now()-start)/1000),
+   pen,view:[innerWidth,innerHeight],
+   rules,timeline:events,drawings:kept,endedAt:Date.now()
+  }
+ }
+ function close(ended){
+  enqueue(snapshot(ended))
+  live=null
+  // The next battle may start from the same sketches.
+  flush()
+ }
+ // A closed tab counts as abandoned. If the player comes back and the match
+ // goes on, the finished version replaces this one.
+ function stash(send){
+  if(!live)return
+  const report=snapshot('abandoned')
+  enqueue(report)
+  const {token}=load(),text=body(report)
+  // Browsers cap what may outlive a page at 64 KB. The rest goes next visit.
+  if(send&&token&&text.length<60_000)request('PUT','/v1/reports/'+report.id,token,text,true).catch(()=>{})
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stash(false)})
+ window.addEventListener('pagehide',e=>stash(!e.persisted))
+
+ window.recorder={watch,sketch,notice:'Matches, drawings, your IP address and rough location are saved to improve the game, stop cheating and match nearby players.'}
+ flush()
+})()

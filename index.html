@@ -1955,12 +1955,14 @@ function submitSketch(automatic){
  if(window.sketchBook?.teaching||pointer!=null||$('paper').inert||battle?.winner!==undefined)return
  const result=window.sketchBook?.check(strokes)??read(strokes)
  if(result.error){
+  window.recorder?.sketch(strokes,result,-1)
   // Never erase an unfinished drawing when its author pauses.
   if(automatic){problem=result;paint();return}
   if(!window.sketchBook){strokes=[];pencil=null;penDown=false}
   problem=result;paint();beep(190);return
  }
  const rig=result.rig,kind=!battle||preparing||chosenType<0?result.kind:chosenType
+ window.recorder?.sketch(strokes,result,kind)
  function recruit(kind){
   function joined(){
    $('event').textContent=stats[kind].name+' joined! Draw another.'
@@ -2023,6 +2025,7 @@ function restoreDraft(){
  $('checkLabel').textContent='Check drawing'
 }
 function editArmy(){
+ window.recorder?.watch(null)
  endPrep();restoreDraft()
  battle=null;document.body.classList.remove('playing')
  $('arena').hidden=true;$('studio').hidden=false;resize()
@@ -2316,7 +2319,7 @@ function tick(now){
  if(!battle)return
  if(!dialog.open&&!document.hidden&&!window.sketchBook?.teaching)carry+=Math.min(250,now-previous)*.06
  previous=now
- while(carry>=1){battle.step();carry--;if(battle.frame===1800)beep(900)}
+ while(carry>=1){battle.step();window.recorder?.watch(battle);carry--;if(battle.frame===1800)beep(900)}
  hud();if(!preparing)drawBattle()
  if(battle.winner!==undefined){
   finishBattle(battle.rematch?[['Rematch',battle.rematch,'gold']]:[['Rematch',start,'gold'],['Edit army',editArmy]])
@@ -2610,6 +2613,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  })
 })()
 </script>
+<script src="recorder.js"></script>
 <script>if(new URLSearchParams(location.search).get("samples")==="1"){// Opt-in drawing notebook. No room connection, account or automatic upload.
 ;(()=>{
  const key='ink-siege-examples-v1'
@@ -2740,6 +2744,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    panel.insertBefore(note,$('notice'))
   }else button('Multiplayer',multiplayer,'blue')
   button('Instructions',()=>instructions(),'quiet')
+  if(window.recorder)error(window.recorder.notice)
  }
  menu.onclick=home
  function multiplayer(){
@@ -2783,7 +2788,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   room=m.code;side=m.side
   const joined=m.ready.length===2
   screen('waiting','<h2>'+(joined?'Two players joined':'Invite a friend')+'</h2><div id="roomCode">'+room+'</div><p id="instructions"></p>')
-  $('instructions').textContent=joined?'Both start with a blank page. Draw during 30s prep and keep recruiting in battle. Your opponent sees soldier types. Your sketches stay on this device.':'Send your friend a link to join, or share the room code.'
+  $('instructions').textContent=joined?'Both start with a blank page. Draw during 30s prep and keep recruiting in battle. Your opponent sees soldier types. '+(window.recorder?.notice??'Your sketches stay on this device.'):'Send your friend a link to join, or share the room code.'
   if(joined){
    const ready=button(m.ready[side]?'Waiting for friend…':'Ready',()=>send({type:'ready'}),'gold')
    ready.disabled=m.ready[side]
@@ -2855,6 +2860,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    a.seenAt=now
   }
   Object.assign(battle,m,{mode:side?m.otherMode:m.mode})
+  window.recorder?.watch(battle,{seat:side,code:room,round,modes:side?[m.otherMode,m.mode]:[m.mode,m.otherMode]})
   if(preparing&&m.count[0]!==lastCount){showTroops();lastCount=m.count[0]}
   hud()
   if(!preparing)drawBattle()
