@@ -19,6 +19,10 @@ const go=async()=>{
    e('window.onerror=m=>window.bad=(window.bad||"")+m')
    const put="window.put=k=>{strokes=sample(k).map(l=>dense(l).map(([x,y])=>[x*2.2-60,y*2.2-110]));submitSketch(false)};"
    if(scene==='multi')press('Multiplayer')
+   if(scene==='wait'||scene==='joined'){
+    e("window.fetch=async()=>new Response(JSON.stringify({code:'ABC234'}));window.WebSocket=function(){const s={readyState:1,send(){},close(){}};setTimeout(()=>s.onmessage({data:JSON.stringify({side:0,taken:0,code:'ABC234',map:'"+(two?'two-roads':'field')+"',round:0,ready:"+(scene==='wait'?'[false]':'[false,false]')+",away:[false,false]})}),50);return s}")
+    press('Multiplayer');press('Create room')
+   }
    if(scene==='boards')e('scores.open()')
    if(scene==='studio'||scene==='wrong'||scene==='battle'){press('Single player');e(put+(scene==='battle'?'[1,2,3]':'[1,3,4]')+'.forEach(put)')}
    if(scene==='wrong'||scene==='battle')e("$('map').value='two-roads';$('map').onchange()")
