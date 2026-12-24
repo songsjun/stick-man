@@ -73,6 +73,7 @@ p{font-size:15px;color:#516077;margin:8px 0 14px;line-height:1.4}
 .grid canvas{width:100%;display:block;aspect-ratio:.8;margin:auto}
 #guide button:hover{color:#185ada;background:#eaf3ff}
 #army{display:flex;flex-direction:column}
+#slots .stranger{border-color:#ed5045;opacity:.6}
 #count{background:#dfedff;color:#184dad;padding:4px 11px;border-radius:20px;font-size:17px}
 #slots{margin:18px 0 3px;gap:8px}
 #slots button{border:2px dashed #b0b9c0;border-radius:11px;background:#f5f4ec;aspect-ratio:.76;box-shadow:none;color:#9ca7b2;font:26px Text}
@@ -403,6 +404,12 @@ header{position:relative}
 #lounge input{display:block;font:18px Text;width:100%;padding:9px;border-radius:10px;border:2px solid var(--ink);background:white}
 #lounge label{display:block;text-align:left;margin:12px auto}
 #lounge form{margin-top:16px}
+#lounge select{display:block;width:100%;margin-top:4px;min-height:42px;font:16px Text;color:var(--ink);background:#e6f1ff;border:2px solid;border-radius:10px;padding:6px 8px}
+@media(max-width:500px) and (max-height:700px){
+ .lobby #lounge:has(select){padding:12px 20px 16px}
+ #lounge:has(select)>p{display:none}
+ #lounge:has(select) :is(button,form,label){margin-top:9px}
+}
 #lounge input[name=code],#roomCode{text-align:center;font:30px Show;letter-spacing:.14em;text-transform:uppercase}
 #roomCode{color:#205adb;font-size:40px;margin-top:14px}
 #linkNote{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:3;max-width:92vw;padding:6px 14px;border-radius:14px;border:2px solid var(--ink);background:#ffda54;font-size:14px;line-height:1.2;text-align:center;pointer-events:none}
@@ -2307,7 +2314,11 @@ function showMap(map){
 $('map').onchange=()=>{
  // The type that was picked may not fight here.
  typeButtons[0].click()
- showMap(chosenMap());roster()
+ showMap(chosenMap())
+ const stranger=roster()
+ // Phones have no room for the note.
+ problem=stranger?{error:noPlace(stranger.kind)+' Tap it to remove it.'}:null
+ paint()
 }
 showMap(chosenMap())
 function roster(){
@@ -2317,6 +2328,8 @@ function roster(){
   btn.ariaLabel=u?'Edit '+stats[u.kind].name:'Draw another soldier'
   if(u){
    btn.innerHTML='<canvas></canvas>';btn.className='filled'
+   // Drawn before another map was chosen.
+   if(!chosenMap().troops.includes(u.kind))btn.classList.add('stranger')
    miniature(btn.firstChild,u.rig,u.color)
    btn.onclick=()=>{
     modal('<h2>'+stats[u.kind].name+'</h2><canvas id="preview"></canvas>',[
@@ -2334,12 +2347,12 @@ function roster(){
  $('count').textContent=team.length+' / 5'
  $('note').textContent=editing>=0?'Editing soldier '+(editing+1)+' · Pause to save.':team.length===5?'Army ready. Start to draw reinforcements.':'Draw a soldier, then pause to add it.'
  $('start').disabled=!team.length
- // Drawn before another map was chosen.
  const stranger=team.find(u=>!chosenMap().troops.includes(u.kind))
  if(stranger){
-  $('note').textContent=noPlace(stranger.kind)+' Remove it to start.'
+  $('note').textContent=noPlace(stranger.kind)+' Tap it to remove it.'
   $('start').disabled=true
  }
+ return stranger
 }
 $('check').onclick=()=>submitSketch(false)
 function submitSketch(automatic){
