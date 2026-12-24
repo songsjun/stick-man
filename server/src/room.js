@@ -4,7 +4,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import rules from '../../battle.js'
 
-const { Battle, stats } = rules
+const { Battle, maps, findMap } = rules
 const SECOND = 1000, MINUTE = 60 * SECOND
 // How long a player may be gone once a match has begun. In a room that still waits
 // for its first match, only the guest's seat is given up then.
@@ -29,7 +29,7 @@ export class Room extends DurableObject {
     const saved = ctx.storage.kv.get('room')
     this.room = saved?.room ?? null
     // Storage keeps a plain copy, in which arrows still point at the same soldiers.
-    this.battle = saved?.battle ? Object.assign(newBattle(), saved.battle) : null
+    this.battle = saved?.battle ? Object.assign(newBattle(saved.room.map), saved.battle) : null
     // Only for tests, which cannot wait for a whole battle.
     this.speed = Number(env.ROOM_SPEED) || 1
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
@@ -39,16 +39,17 @@ export class Room extends DurableObject {
 
   // ---- Called by the Worker ----
 
-  // False when the code is taken.
-  open(code, key) {
+  // False when the code is taken. Whoever opens the room picks the map for good.
+  open(code, key, map) {
     if (this.room) return false
-    this.room = { code, round: 0, seats: [seat(key)], results: [], touched: Date.now(), closed: 0 }
+    this.room = { code, map, round: 0, seats: [seat(key)], results: [], touched: Date.now(), closed: 0 }
     this.save()
     return true
   }
 
   async fetch(request) {
-    const { side, refusal } = this.sit(new URL(request.url).searchParams.get('key'))
+    const asked = new URL(request.url).searchParams
+    const { side, refusal } = this.sit(asked.get('key'), asked.get('maps')?.split(','))
     if (refusal) return refuse(refusal)
     const { 0: page, 1: socket } = new WebSocketPair()
     // The same player again, after a lost connection or in a second tab.
@@ -61,8 +62,8 @@ export class Room extends DurableObject {
 
   // For networks that let no WebSocket through: the page calls this over and over.
   // Only a page that joins may take a seat, because the Worker counts those visits.
-  visit(key, joins, messages) {
-    const { side, refusal } = this.sit(key, !joins)
+  visit(key, joins, messages, known) {
+    const { side, refusal } = this.sit(key, known, !joins)
     if (refusal) return [{ closed: refusal }]
     const own = this.room.seats[side], answers = []
     own.asked = Date.now()
@@ -73,10 +74,15 @@ export class Room extends DurableObject {
     return [...answers, ...(state ? [state] : [])]
   }
 
-  sit(key, onlySeated) {
+  // known are the ids of the maps that the page can show. A page from before there
+  // were maps says nothing and can show the first one.
+  sit(key, known, onlySeated) {
     const { room } = this
     let side = room ? room.seats.findIndex(s => s.key === key) : -1
     if (!room || room.closed) return { refusal: side < 0 ? 'This room is closed. Ask your friend for a new invite.' : room.farewell }
+    if (findMap(room.map) !== maps[0] && !known?.includes(room.map)) {
+      return { refusal: 'This room plays on a newer map. Reload the page and join again.' }
+    }
     if (side < 0) {
       if (onlySeated) return { refusal: 'This room is closed. Ask your friend for a new invite.' }
       // Before the first match, a guest who is gone does not keep the seat. It may be
@@ -159,7 +165,7 @@ export class Room extends DurableObject {
   // A number that was already used comes from a page that did not hear the answer.
   recruit(side, { number, kind }, answer) {
     const { battle } = this, own = this.room.seats[side]
-    if (!battle || !Number.isInteger(number) || !Number.isInteger(kind) || !stats[kind]) return
+    if (!battle || !Number.isInteger(number) || !battle.map.troops.includes(kind)) return
     if (number > own.taken) {
       // The leaderboard believes the same number, see scores.js.
       if (battle.count[side] >= 5 + battle.frame / 60) return answer({ refused: 'That was too fast. Try again.', number })
@@ -197,7 +203,7 @@ export class Room extends DurableObject {
     if (room.seats.length < 2 || !room.seats.every(s => s.ready && !s.away)) return false
     room.round++
     for (const s of room.seats) { s.ready = false; s.taken = 0 }
-    this.battle = newBattle()
+    this.battle = newBattle(room.map)
     this.save()
     this.run()
     return true
@@ -239,7 +245,7 @@ export class Room extends DurableObject {
     for (const [side, own] of room.seats.entries()) if (this.here(side)) own.away = 0
     const alive = [0, 1].map(side => battle.units.filter(u => u.side === side).length)
     room.results.push({
-      round: room.round, winner: battle.winner, hp: battle.hp, recruits: battle.count, frames: battle.frame,
+      round: room.round, map: room.map, winner: battle.winner, hp: battle.hp, recruits: battle.count, frames: battle.frame,
       kills: [battle.count[1] - alive[1], battle.count[0] - alive[0]], claims: [null, null]
     })
     room.touched = Date.now()
@@ -250,9 +256,9 @@ export class Room extends DurableObject {
   // ---- What the pages see ----
 
   view(side) {
-    const { room: { code, round, seats }, battle } = this
+    const { room: { code, map, round, seats }, battle } = this
     return {
-      side, taken: seats[side].taken, code, round, ready: seats.map(s => s.ready), away: seats.map(s => !!s.away),
+      side, taken: seats[side].taken, code, map, round, ready: seats.map(s => s.ready), away: seats.map(s => !!s.away),
       ...(battle && { game: picture(battle) })
     }
   }
@@ -336,7 +342,7 @@ export class Room extends DurableObject {
 
 const seat = key => ({ key, ready: false, taken: 0, away: 0, asked: 0 })
 
-const newBattle = () => new Battle([], null, 'Duel')
+const newBattle = map => new Battle([], null, 'Duel', undefined, findMap(map))
 
 // A browser cannot read why a connection was refused, so it is opened to say so.
 // Someone who already has a seat tries again when the refusal is only for now.

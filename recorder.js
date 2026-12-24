@@ -170,7 +170,9 @@
   bonus:typeof inFormation==='undefined'?null:'members',
   strongAgainst:typeof strongAgainst==='undefined'?null:strongAgainst,
   aiPaces:typeof aiPaces==='undefined'?null:aiPaces,
-  repairRate,tower,
+  // Each map of the main game has its own, see snapshot().
+  repairRate:typeof repairRate==='undefined'?null:repairRate,
+  tower,
   // Who orders the player's army. Absent in matches from when there were buttons.
   autoOrders:typeof wedgeReach==='undefined'?null:{order:'charge',wedgeReach,formation:'most troops'},
   hammer:typeof hammerCooldown==='undefined'?null:{duration:hammerDuration,cooldown:hammerCooldown,anvilKinds,hammerKinds},
@@ -291,6 +293,13 @@
   }
   if(done)close('finished')
  }
+ // The rules with the map of this match. Absent in matches from before there were
+ // maps, which count for the first one.
+ function rulesOf({map}){
+  if(!map)return rules
+  const {name,about,...numbers}=map
+  return {...rules,repairRate:map.repair,map:numbers}
+ }
  function snapshot(ended){
   const {battle:b,seat,drawings,report,events,start}=live
   const seats=pair=>seat?[pair[1],pair[0]]:[...pair]
@@ -306,7 +315,7 @@
    hp:seats(b.hp),recruits:seats(b.count),frames:b.frame,
    seconds:Math.round((performance.now()-start)/1000),
    pen,view:[innerWidth,innerHeight],
-   rules,timeline:events,drawings:kept,endedAt:Date.now()
+   rules:rulesOf(b),timeline:events,drawings:kept,endedAt:Date.now()
   }
  }
  function close(ended){

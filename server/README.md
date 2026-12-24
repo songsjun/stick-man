@@ -14,6 +14,24 @@ stick-man-fork.filda.workers.dev ── Worker stick-man-fork（测试站，代�
 
 战斗规则只有一份，在根目录的 `battle.js`：网页用它跑人机对战，联机房间用它跑人人对战。改数值只改这里，部署后两边一起变。金币模式 `economy/` 有自己的一份。
 
+## 地图
+
+`battle.js` 里的 `maps` 每张地图一项。第一张是原来的玩法，没写地图的旧记录和旧网页都算它。
+
+| 设置 | 含义 |
+| --- | --- |
+| `id` | 存进比赛记录和排行榜的编号，小写字母、数字和 `-`，定了就不要改，也不要删掉有人玩过的地图 |
+| `name`、`about` | 给玩家看的英文名字和一句说明 |
+| `troops` | 能出哪些兵。AI 只用凑得齐的打法，所以每张地图至少要留一套，有测试检查 |
+| `castle`、`repair` | 城堡最多多少血，每秒回多少 |
+
+兵种数值、伤害、阵型、塔和时间，所有地图共用。新地图要别的不一样的规则时，加一个设置，并给已有的每张地图写上现在的值。改完用旧的和新的 `battle.js` 跑同样的随机对战，确认老地图没变。
+
+- **选地图：** 只有一张时网页不显示选项。单人在 AI 设置旁边选；联机由开房的人选，整个房间不变，加入的人自动用同一张。
+- **旧网页：** 网页连房间时会报上自己认得的地图。房间用的地图它不认得，就请玩家刷新网页，不占座位。
+- **记录：** 参数里的 `map` 是那一局的地图设置，例如 `json_extract(s.params, '$.map.id')`。没有这一项的是有地图以前的比赛，算第一张。
+- **排行榜：** 每张地图各有各的榜，靠 `scores.realm` 分开：第一张是 `live`，其他是 `live/地图编号`，测试站是 `网站/地图编号`。不用改表。
+
 ## 部署
 
 配置是仓库根目录的 `wrangler.jsonc`，命令都在根目录运行，需要 Node.js 22.19 以上。如果 Cloudflare 后台把 `stick-man` 连到了这个仓库，合并到它的生产分支就会自动部署，不用敲命令。
@@ -166,7 +184,7 @@ FROM matches m JOIN rulesets s ON s.hash = m.ruleset;
 
 ## 排行榜
 
-两个榜：人机（`solo`）和联机（`duel`）。金币模式不上榜。
+每张地图两个榜：人机（`solo`）和联机（`duel`）。金币模式不上榜。
 
 - **谁能上榜：** 摧毁了对方城堡的一局。时间到才赢、输了、平局和中途离开都不算。联机要两边都交上记录并且一致，还要和房间自己记下的结果一致，杀敌数也以房间为准。同一个浏览器自己打自己不算。
 - **怎么排：** 杀敌多的在前；一样多，开战后用时短的在前；再一样，先打出来的在前。每人只占一个位置，用自己最好的一局；本地榜用在这个城市里最好的一局，所以出门打出更好的成绩也不会从家里的榜上消失。
@@ -204,7 +222,7 @@ UPDATE names SET name = NULL WHERE name = '要去掉的名字';
 | `GET /v1/place` | 访问者自己的国家、地区和城市，用来起默认名字 |
 | `PUT /v1/name` | `{name, listed}`，两项都可以省略。名字不合适时回 422 |
 | `GET /v1/scores/<比赛编号>` | 自己这一局的名次、前后各两名、离前一名差多少 |
-| `GET /v1/boards/<solo 或 duel>/<city 或 world>` | 前 20 名和自己的名次 |
+| `GET /v1/boards/<solo 或 duel>/<city 或 world>?map=<地图编号>` | 一张地图的前 20 名和自己的名次，不写地图就是第一张 |
 
 接口只返回名字、杀敌数、用时、难度和名次，不返回编号、IP 或别人的城市。
 
@@ -278,6 +296,7 @@ UPDATE reports SET drawings = '[]' WHERE received_at < (unixepoch() - 90 * 86400
 npx wrangler@4 d1 migrations apply stickman --local
 npx wrangler@4 dev --test-scheduled --var ROOM_SPEED:20
 # 另开一个终端
+node --test server/test/maps.test.mjs server/test/archer.test.mjs   # 这两个不用开 Worker
 node --test server/test/api.test.mjs
 node --test server/test/rooms.test.mjs
 ```

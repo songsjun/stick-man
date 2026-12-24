@@ -46,6 +46,7 @@
  dialog:has(.result) button{margin-top:9px}
  #dialogBody:has(>.result)>button:nth-last-of-type(-n+2){display:inline-block;width:calc(50% - 4px)}
  #dialogBody:has(>.result)>button:last-of-type{margin-left:8px}
+ #boards select{display:block;width:100%;margin-top:8px;min-height:38px;font:16px Text;color:var(--ink);background:#e6f1ff;border:2px solid;border-radius:10px;padding:4px 8px}
  #boards nav{display:flex;gap:6px;margin-top:8px}
  #boards nav button{flex:1;margin:0;min-height:38px;font-size:16px;padding:4px}
  #boards nav [aria-pressed=true]{background:var(--blue);color:white}
@@ -181,9 +182,9 @@
  }
  const nth=n=>'#'+n
  const where=s=>s.scope==='city'?s.city:'Worldwide'
- function rankLine(s){
+ function rankLine(s,map){
   const place=where(s)
-  return place+' rank '+nth(s.rank)+(s.record==='board'?' · New record!':'')
+  return (maps.length>1?map.name+' · ':'')+place+' rank '+nth(s.rank)+(s.record==='board'?' · New record!':'')
  }
  function goalLine({name,kills,frames}){
   const who=name??'the player ahead'
@@ -222,10 +223,10 @@
   const tell=(...items)=>news.replaceChildren(...items)
   if(!razed){
    // No rank without a destroyed castle, so show how near it was.
-   const low=window.film?.lowest(match)??500
+   const low=window.film?.lowest(match)??match.map.castle
    tell(make('p','goal',match.winner===0
     ?'You won on time! Destroy the red castle to get on the leaderboard. Its lowest was '+low+' HP.'
-    :low<500?'The red castle was down to '+low+' HP. Destroy it to get on the leaderboard!'
+    :low<match.map.castle?'The red castle was down to '+low+' HP. Destroy it to get on the leaderboard!'
     :'Destroy the red castle to get on the leaderboard!'))
    return
   }
@@ -239,7 +240,7 @@
      :'This match was not counted.'))
     return
    }
-   summary.rank=rankLine(s)
+   summary.rank=rankLine(s,match.map)
    const place=make('p','place',summary.rank)
    if(s.record==='board')place.classList.add('record')
    place.append(make('small','',' of '+s.total))
@@ -266,9 +267,17 @@
  // ---- The boards, from the menu ----
  let board='solo',scope='city'
  function open(){
-  modal('<div id="boards"><h2>'+title+'</h2><nav class="kind"></nav><nav class="scope"></nav><div role="status"></div></div>',[['Close',()=>{},'blue']])
+  // Each map has boards of its own. Start with the one the player chose.
+  let map=chosenMap()
+  modal('<div id="boards"><h2>'+title+'</h2>'+(maps.length>1?'<select aria-label="Map"></select>':'')+'<nav class="kind"></nav><nav class="scope"></nav><div role="status"></div></div>',[['Close',()=>{},'blue']])
   const root=$('boards'),list=root.querySelector('[role=status]')
   let asked=0
+  const select=root.querySelector('select')
+  if(select){
+   select.append(...maps.map(m=>new Option(m.name,m.id)))
+   select.value=map.id
+   select.onchange=()=>{map=findMap(select.value);show()}
+  }
   const tabs=(nav,options,chosen,choose)=>nav.replaceChildren(...options.map(([value,text])=>{
    const btn=make('button','',text)
    btn.setAttribute('aria-pressed',value===chosen)
@@ -283,7 +292,7 @@
    const line=text=>list.replaceChildren(make('p','',text))
    line('Loading…')
    try{
-    const b=await recorder.look('/v1/boards/'+board+'/'+scope)
+    const b=await recorder.look('/v1/boards/'+board+'/'+scope+(map===maps[0]?'':'?map='+map.id))
     if(n!==asked)return
     if(b.city&&!city){city=b.city;root.querySelector('.scope button').textContent=city}
     if(b.needed&&b.total)return line(b.city+' has '+b.total+' of the '+b.needed+' players it needs for a board of its own.')

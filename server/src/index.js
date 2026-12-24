@@ -1,10 +1,12 @@
 // JSON API between the game page and D1. See server/README.md.
+import rules from '../../battle.js'
 import { cleanName } from './names.js'
 import { refuse } from './room.js'
 import { countKills, duelKills, realmOf, saveScore, settleDuel, standing, topScores } from './scores.js'
 
 export { Room } from './room.js'
 
+const { findMap } = rules
 const MAX_BODY = 300_000
 const DAILY_REPORTS = 200
 const DAILY_PRACTICE = 2000
@@ -112,9 +114,11 @@ async function route(request, env) {
   if (board && request.method === 'GET') {
     // Anyone may look. A known player also finds their own place.
     const player = request.headers.has('Authorization') ? await authenticate(request, env.DB) : null
+    const map = findMap(new URL(request.url).searchParams.get('map'))
+    if (!map) throw new Refusal(400, 'Unknown map')
     const { site, country, region, city } = visitor(request)
     // Browsers leave Origin out when a page reads from its own host.
-    const where = { realm: realmOf(site ?? new URL(request.url).host, env), board: board[1] }
+    const where = { realm: realmOf(site ?? new URL(request.url).host, env, map), board: board[1] }
     if (board[2] === 'world') return [200, { city: null, ...await topScores(env.DB, player, where) }]
     if (!city) return [200, { city: null, total: 0, rows: [], own: null }]
     return [200, { city, ...await topScores(env.DB, player, { ...where, country, region, city }) }]
@@ -128,9 +132,11 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 async function createRoom(env, data) {
   if (!UUID.test(data?.key)) throw new Refusal(400, 'Invalid key')
+  const map = findMap(data.map)
+  if (!map) throw new Refusal(400, 'Unknown map')
   for (let i = 0; i < 5; i++) {
     const code = [...crypto.getRandomValues(new Uint8Array(6))].map(n => ALPHABET[n % 32]).join('')
-    if (await env.ROOMS.getByName(code).open(code, data.key)) return [201, { code }]
+    if (await env.ROOMS.getByName(code).open(code, data.key, map.id)) return [201, { code }]
   }
   throw new Refusal(503, 'No free room code')
 }
@@ -161,13 +167,13 @@ async function enterRoom(request, env, code) {
 async function visitRoom(request, env, code) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
   await limit(env.ROOM_POLLS, ip)
-  const { key, joins, messages } = await readJson(request) ?? {}
+  const { key, joins, messages, maps } = await readJson(request) ?? {}
   if (!UUID.test(key) || !Array.isArray(messages) || messages.length > 20) throw new Refusal(400, 'Invalid visit')
   if (joins) {
     const { success } = await env.ROOM_VISITS.limit({ key: ip })
     if (!success) return [200, [{ busy: 'Too many tries. Wait a minute and try again.' }]]
   }
-  return [200, await env.ROOMS.getByName(code).visit(key, !!joins, messages)]
+  return [200, await env.ROOMS.getByName(code).visit(key, !!joins, messages, Array.isArray(maps) ? maps : [])]
 }
 
 async function limit(limiter, key) {
@@ -338,8 +344,10 @@ async function saveReport(env, player, id, r, v) {
   if (saved.meta.changes) {
     // A match is worth keeping even when the boards are out of order.
     try {
+      // A report without a map comes from a page from before there were maps.
+      const map = findMap(r.mode === 'duel' ? played?.map : r.rules.map?.id)
       const kills = r.mode === 'duel' ? duelKills(r, played) : countKills(r)
-      if (kills !== null) await saveScore(db, id, r, v, player, kills, endedAt, env)
+      if (kills !== null && map) await saveScore(db, id, r, v, player, kills, endedAt, env, map)
       if (r.mode === 'duel' && r.ended === 'finished') await settleDuel(db, id)
     } catch (error) {
       console.error(error)

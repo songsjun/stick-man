@@ -36,7 +36,7 @@
   try{remember(b)}catch(error){broken=true;take=null;console.error(error)}
  }
  function remember(b){
-  if(take?.battle!==b)take={battle:b,ring:[],best:[],most:0,due:0,next:0,low:500,form:0,since:0,army:new Map()}
+  if(take?.battle!==b)take={battle:b,ring:[],best:[],most:0,due:0,next:0,low:b.map.castle,form:0,since:0,army:new Map()}
   if(take.over||b.frame<1800)return
   take.low=Math.min(take.low,b.hp[1])
   const over=b.winner!==undefined
@@ -53,7 +53,7 @@
   if(take.due&&(b.frame>=take.due||over)){take.best=[...ring];take.due=0}
   take.over=over
  }
- const lowest=b=>take?.battle===b?Math.max(0,take.low):500
+ const lowest=b=>take?.battle===b?Math.max(0,take.low):b.map.castle
 
  // ---- Painting a remembered moment ----
  // What stands on screen at a frame between two looks.
@@ -216,7 +216,7 @@
   const bar=(z,hp,color,name)=>{
    write(c,name,54,z-14,36,{color:'#516077'})
    plate(c,54,z,W-108,38,19,'#dfe6ee')
-   if(hp)plate(c,54,z,Math.max(38,(W-108)*hp/500),38,19,color)
+   if(hp)plate(c,54,z,Math.max(38,(W-108)*hp/take.battle.map.castle),38,19,color)
   }
   bar(y+400,b.hp[0],'#2867ec','My castle')
   bar(y+520,b.hp[1],'#ee5943','Enemy castle')

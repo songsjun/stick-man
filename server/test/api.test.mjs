@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import rules from '../../battle.js'
 import { cleanName } from '../src/names.js'
 import { paces } from '../src/scores.js'
 import { base, enter, open, until, visit } from './rooms.mjs'
@@ -331,6 +332,17 @@ async function duelled() {
   })
   return { report, a, b }
 }
+
+test('a match counts for its map, and for the first one when it names none', async () => {
+  clearBoards()
+  const [{ id: first }] = rules.maps, on = id => won(8, 60, { rules: { aiPaces: { Quick: 3 }, map: { id } } })
+  await play('Before', won(9, 60)); await play('Now', on(first))
+  assert.equal((await (await play('Lost', on('no-such-map'))).at()).counted, false)
+  const board = query => call(visit(), 'GET', '/v1/boards/solo/world' + query)
+  for (const query of ['', '?map=' + first]) assert.deepEqual(brief((await board(query)).body.rows), ['1 Before 9', '2 Now 8'])
+  assert.equal((await board('?map=no-such-map')).status, 400)
+  assert.equal((await call(visit(), 'POST', '/v1/rooms', { body: { key: crypto.randomUUID(), map: 'no-such-map' } })).status, 400)
+})
 
 test('a duel counts once both players report what their room saw', async () => {
   clearBoards()

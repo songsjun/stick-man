@@ -116,7 +116,15 @@ function hammerMissing(units,side){
  const alive=kinds=>units.some(u=>u.side===side&&u.hp>0&&kinds.includes(u.kind))
  return !alive(anvilKinds)?'Defender':!alive(hammerKinds)?'Attacker':''
 }
-const repairRate=50
+// What differs from map to map. A new map is a new entry here. Matches store the id,
+// so it never changes, and those from before there were maps count for the first one.
+// troops: who may fight there. castle: its health, at most. repair: health a castle
+// gets back each second. Everything else in this file holds on every map.
+const maps=[
+ {id:'field',name:'Open Field',about:'One road',troops:[0,1,2,3,4,5,6],castle:500,repair:50}
+]
+// The map with this id, the first one for no id, undefined for one nobody knows.
+const findMap=id=>id==null?maps[0]:maps.find(m=>m.id===id)
 const tower={range:5,interval:90,flight:30,hit:12}
 const difficulties={Easy:'One plan',Normal:'Changes plans',Hard:'Counters you',Expert:'Adaptive tactics'}
 // Nobody commands an army by hand, so that a player only has to draw. It always
@@ -170,13 +178,14 @@ function matchup(mix,form,foes,foeForm){
  return foes.length?Math.log(rate(mix,form,foes,foeForm)/rate(foes,foeForm,mix,form)):0
 }
 class Battle {
- constructor(team,drawEnemy=kind=>({kind}),difficulty='Normal',pace='Steady'){
+ constructor(team,drawEnemy=kind=>({kind}),difficulty='Normal',pace='Steady',map=maps[0]){
+  this.map=map
   this.difficulty=difficulty
   // Between two players, both armies follow the automatic orders.
   this.duel=difficulty==='Duel'
   this.drawEnemy=drawEnemy
   this.team=team
-  this.hp=[500,500]
+  this.hp=[map.castle,map.castle]
   this.units=[]
   this.arrows=[]
   this.ready=[0,0]
@@ -201,7 +210,7 @@ class Battle {
   }
  }
  recruit(drawing,side=0){
-  if(this.winner!==undefined)return false
+  if(this.winner!==undefined||!this.map.troops.includes(drawing.kind))return false
   this.spawn(side,drawing)
   return true
  }
@@ -209,13 +218,13 @@ class Battle {
   // Only what the player can see too: the soldiers on the field, never a sketch.
   const foes=this.units.filter(u=>!u.side),own=stats.map(()=>0)
   for(const u of this.units)if(u.side)own[u.kind]++
-  const {knows,review,guess,stay,stray}=planners[this.difficulty]
+  const {knows,review,guess,stay,stray}=planners[this.difficulty],{troops}=this.map
   if(!this.plan||--this.planLeft<=0){
    // The first plan is any one of them, so that matches start differently.
    const form=autoFormation(this.units,0),seen=this.plan?foes.map(u=>u.kind):[]
    let best=-Infinity,next
    for(const plan of plans){
-    if(plan.from>knows)continue
+    if(plan.from>knows||!plan.mix.every(k=>troops.includes(k)))continue
     const worth=matchup(plan.mix,plan.form,seen,form)+Math.random()*guess+(plan===this.plan?stay:0)
     if(worth>best){best=worth;next=plan}
    }
@@ -225,7 +234,7 @@ class Battle {
   // Fill the gap in the plan, so a broken combination is completed again first.
   const {mix}=this.plan,share=k=>own[k]/mix.filter(m=>m===k).length
   let kind=mix.reduce((a,k)=>share(k)<share(a)?k:a)
-  if(Math.random()<stray)kind=Math.floor(Math.random()*stats.length)
+  if(Math.random()<stray)kind=troops[Math.floor(Math.random()*troops.length)]
   this.enemyKind=kind
   this.enemyDrawing=this.drawEnemy(kind)
  }
@@ -427,8 +436,8 @@ class Battle {
   if(this.frame>=12600||this.hp.includes(0)){
    this.winner=this.hp[0]===this.hp[1]?2:Number(this.hp[1]>this.hp[0])
   }else if(this.frame%60===0){
-   this.hp=this.hp.map(hp=>Math.min(500,hp+repairRate))
+   this.hp=this.hp.map(hp=>Math.min(this.map.castle,hp+this.map.repair))
   }
  }
 }
-if(typeof module!=='undefined')module.exports={Battle,stats}
+if(typeof module!=='undefined')module.exports={Battle,stats,maps,findMap}

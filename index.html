@@ -268,11 +268,11 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
  body:not(.playing):not(.preparing) aside{gap:12px;margin-top:12px}
  body:not(.playing):not(.preparing) aside section{padding:10px 12px}
 }
-:is(#level,#paceLevel){display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:15px;margin:0 0 13px}
-:is(#difficulty,#pace){font:16px Text;color:var(--ink);background:#e6f1ff;border:2px solid;border-radius:10px;padding:6px 8px;cursor:pointer}
+:is(#mapLevel,#level,#paceLevel){display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:15px;margin:0 0 13px}
+:is(#map,#difficulty,#pace){font:16px Text;color:var(--ink);background:#e6f1ff;border:2px solid;border-radius:10px;padding:6px 8px;cursor:pointer}
 @media(max-width:500px),(max-height:650px){
- :is(#level,#paceLevel){font-size:13px;margin-bottom:8px}
- :is(#difficulty,#pace){font-size:14px;padding:4px}
+ :is(#mapLevel,#level,#paceLevel){font-size:13px;margin-bottom:8px}
+ :is(#map,#difficulty,#pace){font-size:14px;padding:4px}
 }
 /* Keep the menu duel outside the drawing surface. */
 #skirmish{position:fixed;bottom:0;left:0;width:100%;height:clamp(66px,14svh,142px);pointer-events:none;z-index:-1}
@@ -303,7 +303,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media(max-width:500px) and (orientation:portrait){
  body:not(.playing):not(.preparing) #area{min-height:clamp(154px,24svh,300px)}
  body:not(.playing):not(.preparing) #note{display:none}
- body:not(.playing):not(.preparing) :is(#level,#paceLevel){margin-top:5px}
+ body:not(.playing):not(.preparing) :is(#mapLevel,#level,#paceLevel){margin-top:5px}
 }
 
 /* What the enemy draws next and the army counts, on the grass below the ranks. */
@@ -512,8 +512,8 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
  body:not(.lobby):not(.playing):not(.samples) #slots{margin:0}
  body:not(.lobby):not(.playing):not(.samples) #slots button{height:46px;aspect-ratio:auto}
  body:not(.lobby):not(.playing):not(.samples) #slots canvas{height:40px}
- body:not(.lobby):not(.playing):not(.samples) :is(#level,#paceLevel){flex:1 1 0;min-width:0;margin:0;font-size:0}
- :is(#level,#paceLevel) select{width:100%;min-height:36px}
+ body:not(.lobby):not(.playing):not(.samples) :is(#mapLevel,#level,#paceLevel){flex:1 1 0;min-width:0;margin:0;font-size:0}
+ :is(#mapLevel,#level,#paceLevel) select{width:100%;min-height:36px}
  body:not(.lobby):not(.playing):not(.samples) #start{margin:0;min-height:44px;font-size:20px}
  .preparing #reserves{display:flex;align-items:center;gap:10px;padding:4px 12px}
  body.preparing:not(.lobby):not(.playing):not(.samples) #reserves h2{font-size:15px}
@@ -541,7 +541,7 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
  .tools button,.playing .tools button,header button.icon,.playing header button.icon{width:40px;height:40px}
 }
 @media(max-width:380px){
- :is(#difficulty,#pace){font-size:13px;padding:4px 2px}
+ :is(#map,#difficulty,#pace){font-size:13px;padding:4px 2px}
  .preparing #event{font-size:10px}
 }
 @media(max-height:560px) and (orientation:landscape){
@@ -559,7 +559,7 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
  .preparing #troops canvas{flex:0 0 50%;height:38px}
 }
 @media(min-height:350px) and (max-height:560px) and (orientation:landscape){
- body:not(.lobby):not(.playing):not(.samples) :is(#level,#paceLevel){flex-basis:100%}
+ body:not(.lobby):not(.playing):not(.samples) :is(#mapLevel,#level,#paceLevel){flex-basis:100%}
 }
 </style>
 <link rel="icon" href="data:,">
@@ -598,6 +598,7 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 <div class="row"><h2><i data-i="flag"></i>Your army</h2><b id="count"></b></div>
 <div class="grid" id="slots"></div>
 <p id="note"></p>
+<label id="mapLevel" hidden>Map<select id="map"></select></label>
 <label id="level">AI strategy<select id="difficulty" aria-label="Difficulty"></select></label>
 <label id="paceLevel">AI speed<select id="pace"></select></label>
 <button id="start" class="gold" disabled><i data-i="swords"></i>Start 30s prep</button>
@@ -2010,7 +2011,11 @@ for(const [level,strategy] of Object.entries(difficulties)){
 $('difficulty').value='Normal'
 for(const [name,seconds] of Object.entries(aiPaces))$('pace').add(new Option(name+' · '+seconds+'s',name))
 $('pace').value='Steady'
-for(const badge of document.querySelectorAll('.hp small'))badge.textContent='+'+repairRate+' HP/sec'
+// Nobody is asked while there is only one map.
+for(const m of maps)$('map').add(new Option(m.name+' · '+m.about,m.id))
+$('mapLevel').hidden=maps.length<2
+const chosenMap=()=>findMap($('map').value)
+const currentMap=()=>battle?.map??chosenMap()
 const icons={
  pen:'M4 16L16 4Q18 2 20 4Q22 6 20 8L8 20L3 21Z M14 6L18 10M4 16L8 20',
  flag:'M5 22V3Q9 1 13 4T22 4L21 15Q17 17 13 14T5 13Z',
@@ -2079,7 +2084,7 @@ function instructions(page='Basics',leave){
  else if(battle&&!duel)actions.push(['End battle & edit army',editArmy])
  const basics='<div id="intro"></div><h3>Draw and deploy</h3><p>'+lineRule+' Open Soldiers to watch each one being drawn. Several lines work too.</p><p>A finished soldier deploys when you pause. Anything else waits for you to go on. Teach saves examples without deploying them.</p>'+
  '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies.</p>'+
- '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. Both castles recover '+repairRate+' HP each second up to 500 and fire at nearby enemies. Attack together to overcome repairs.</p>'+
+ '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. Both castles recover '+currentMap().repair+' HP each second up to '+currentMap().castle+' and fire at nearby enemies. Attack together to overcome repairs.</p>'+
  '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. The AI builds towards a combination or another plan, one soldier at a time, and starts each match with a different one. It sees only the soldiers on the field, not your drawing. Easy keeps its plan for the whole match. Normal looks at your army every five recruits, may change its plan, and still sends a random soldier now and then. Hard knows more plans and judges better. Expert checks every two recruits, never strays, and also answers your formation.</p>'+
  '<h3>Keyboard drawing</h3><p>Tab to the paper. Use arrow keys to move and Space to start or stop a line.</p>'
  modal('<div id="manual"><h2>Instructions</h2>'+(duel?'<p>Multiplayer continues while you read.</p>':'')+
@@ -2146,11 +2151,14 @@ function scheduleAuto(){
 function readPaper(){
  return window.sketchBook?.check(strokes)??read(strokes)
 }
-function refuse(){
+function discard(hint=null){
  stopAuto()
  cleared=strokes
- strokes=[];pencil=null;penDown=false;problem=null
+ strokes=[];pencil=null;penDown=false;problem=hint
  paint()
+}
+function refuse(){
+ discard()
  window.verdict?.refuse()
 }
 function forget(){cleared=null}
@@ -2240,7 +2248,7 @@ function paint(){
  if(window.practice?.active)window.practice.underlay(c,w,h)
  else if(!strokes.length){
   c.setLineDash([8,8]);c.globalAlpha=.42
-  lineExample(c,Math.max(0,chosenType),w*.18,h*.16,w*.64,h*.68,'#7890ac',5)
+  lineExample(c,chosenType<0?currentMap().troops[0]:chosenType,w*.18,h*.16,w*.64,h*.68,'#7890ac',5)
  }
  c.translate(w/2,h/2);c.scale(scale,scale)
  for(const s of strokes)path(c,s,null,color,5)
@@ -2288,6 +2296,20 @@ function reset(){
  strokes=[];editing=-1;problem=null;color=ink
  roster();paint()
 }
+const noPlace=kind=>'No '+stats[kind].name+' on this map.'
+// Offers only the soldiers of the map, and shows its numbers.
+function showMap(map){
+ typeButtons.forEach((btn,i)=>btn.hidden=i>0&&!map.troops.includes(i-1));
+ [...$('guide').children].forEach((btn,k)=>btn.hidden=!map.troops.includes(k))
+ for(const badge of document.querySelectorAll('.hp small'))badge.textContent='+'+map.repair+' HP/sec'
+ for(const meter of document.querySelectorAll('.hp meter'))meter.max=map.castle
+}
+$('map').onchange=()=>{
+ // The type that was picked may not fight here.
+ typeButtons[0].click()
+ showMap(chosenMap());roster()
+}
+showMap(chosenMap())
 function roster(){
  $('slots').replaceChildren()
  for(let i=0;i<5;i++){
@@ -2312,6 +2334,12 @@ function roster(){
  $('count').textContent=team.length+' / 5'
  $('note').textContent=editing>=0?'Editing soldier '+(editing+1)+' · Pause to save.':team.length===5?'Army ready. Start to draw reinforcements.':'Draw a soldier, then pause to add it.'
  $('start').disabled=!team.length
+ // Drawn before another map was chosen.
+ const stranger=team.find(u=>!chosenMap().troops.includes(u.kind))
+ if(stranger){
+  $('note').textContent=noPlace(stranger.kind)+' Remove it to start.'
+  $('start').disabled=true
+ }
 }
 $('check').onclick=()=>submitSketch(false)
 function submitSketch(automatic){
@@ -2328,6 +2356,11 @@ function submitSketch(automatic){
   refuse();return
  }
  const rig=result.rig,kind=!battle||preparing||chosenType<0?result.kind:chosenType
+ if(!currentMap().troops.includes(kind)){
+  window.recorder?.sketch(strokes,result,-1)
+  discard({error:noPlace(kind)+' Draw another soldier.'})
+  return
+ }
  window.recorder?.sketch(strokes,result,kind)
  function recruit(kind){
   function joined(){
@@ -2393,6 +2426,7 @@ function editArmy(){
  window.recorder?.watch(null)
  endPrep();restoreDraft()
  battle=null;document.body.classList.remove('playing')
+ showMap(chosenMap())
  $('arena').hidden=true;$('studio').hidden=false;resize()
 }
 // Use the same stroke recognition and artwork for the AI preview and its unit.
@@ -2419,10 +2453,11 @@ function previewEnemy(b){
  $('enemyPosture').title=posture.description
  $('enemyNext').textContent=stats[b.enemyKind].name+(b.enemyInterval?' · '+Math.ceil(remaining/60)+'s':'')
 }
-function start(){beginGame(new Battle(team,enemySketch,$('difficulty').value,$('pace').value))}
+function start(){beginGame(new Battle(team,enemySketch,$('difficulty').value,$('pace').value,chosenMap()))}
 function beginGame(game){
  restoreDraft()
  battle=game
+ showMap(game.map)
  soundtrack.reset()
  draft={strokes,editing,color,problem}
  strokes=[];editing=-1;problem=null;pointer=null;color=ink
@@ -2506,7 +2541,7 @@ function hud(){
  document.querySelectorAll('.hp').forEach((el,i)=>{
   el.querySelector('strong').textContent=b.hp[i]+' HP'
   el.querySelector('meter').value=b.hp[i]
-  el.querySelector('small').hidden=b.hp[i]>=500||b.winner!==undefined
+  el.querySelector('small').hidden=b.hp[i]>=b.map.castle||!b.map.repair||b.winner!==undefined
  })
  showFormation(b.formation[0])
  const allies=b.units.filter(u=>!u.side).length
@@ -3080,6 +3115,14 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  menu.onclick=home
  function multiplayer(){
   screen('multi','<h2>Multiplayer</h2><p>Create a room or enter your friend’s code.</p>')
+  if(maps.length>1){
+   // The same choice as in single player. Whoever joins plays on the map of the room.
+   const label=document.createElement('label'),select=$('map').cloneNode(true)
+   select.removeAttribute('id');select.value=$('map').value
+   select.onchange=()=>{$('map').value=select.value;$('map').onchange()}
+   label.append('Map for a new room',select)
+   panel.insertBefore(label,$('notice'))
+  }
   button('Create room',create,'gold')
   const form=document.createElement('form')
   form.innerHTML='<label>Room code<input name="code" maxlength="6" minlength="6" required placeholder="ABC234" autocomplete="off" autocapitalize="characters"></label><button class="blue">Join room</button>'
@@ -3120,7 +3163,8 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   const joined=m.ready.length===2
   screen('waiting','<h2>'+(joined?'Two players joined':'Invite a friend')+'</h2><div id="roomCode">'+room+'</div><p id="instructions"></p>')
   nameField()
-  $('instructions').textContent=joined?'Both start with a blank page. Draw during 30s prep and keep recruiting in battle. Your opponent sees soldier types. '+(window.recorder?.notice??'Your sketches stay on this device.'):'Send your friend a link to join, or share the room code.'
+  const map=findMap(m.map)
+  $('instructions').textContent=(maps.length>1?'Map: '+map.name+', '+map.about.toLowerCase()+'. ':'')+(joined?'Both start with a blank page. Draw during 30s prep and keep recruiting in battle. Your opponent sees soldier types. '+(window.recorder?.notice??'Your sketches stay on this device.'):'Send your friend a link to join, or share the room code.')
   if(joined){
    const ready=button(m.ready[side]?'Waiting for friend…':'Ready',askReady,'gold')
    ready.disabled=m.ready[side]
@@ -3148,11 +3192,11 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   }
   button('Leave room',home,'quiet')
  }
- function begin(){
+ function begin(map){
   if(dialog.open)dialog.close()
   view='duel';active=true;lastCount=0;rigs.clear()
   enter();document.body.classList.add('duel')
-  beginGame(new Battle([],null,'Duel'))
+  beginGame(new Battle([],null,'Duel',undefined,map))
   const match=battle
   function render(){
    if(!active||match!==battle||battle.winner!==undefined)return
@@ -3210,6 +3254,8 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  const rooms=(location.origin==='https://toktokfly.github.io'?'https://stickman.kapy.bar':location.origin)+'/v1/rooms'
  // Close codes of the room. After any other end, this page connects again.
  const roomClosed=4000,roomReplaced=4001
+ // A room on any other map turns this page away.
+ const known=maps.map(m=>m.id)
  // What this tab needs to come back to its seat after a reload. key proves whose
  // seat it is, and reports holds the recorder's report for each round.
  const seatKey='ink-siege-seat-v1'
@@ -3245,7 +3291,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   const g=++generation,mine=crypto.randomUUID()
   error('Creating a room…')
   try{
-   const response=await fetch(rooms,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:mine})})
+   const response=await fetch(rooms,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:mine,map:chosenMap().id})})
    if(g!==generation)return
    if(response.status===429)return error('Too many tries. Wait a minute and try again.')
    if(!response.ok)throw Error(response.status)
@@ -3264,7 +3310,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  function connect(){
   clearTimeout(retry)
-  const ws=plain?plainSocket():new WebSocket(rooms.replace(/^http/,'ws')+'/'+room+'?key='+key)
+  const ws=plain?plainSocket():new WebSocket(rooms.replace(/^http/,'ws')+'/'+room+'?key='+key+'&maps='+known)
   let fresh=true
   socket=ws;heard=asked=Date.now()
   ws.onmessage=({data})=>{
@@ -3299,7 +3345,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  // one to the rest of the page, but asks the room over and over instead.
  function plainSocket(){
   let waiting=[],joins=true,busy=false,timer
-  const post=(messages,more)=>fetch(rooms+'/'+room,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,joins,messages}),...more})
+  const post=(messages,more)=>fetch(rooms+'/'+room,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,joins,messages,maps:known}),...more})
   const s={
    readyState:0,
    // Every visit is a sign of life already.
@@ -3398,7 +3444,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   if(round!==m.round){
    round=m.round;number=0;own.clear();finished=wantsReady=false;previous=''
    reports[round]??=crypto.randomUUID();remember()
-   begin()
+   begin(findMap(m.map))
   }
   wantsReady&&=!m.ready[side]
   askedAgain=finished&&m.ready[side]

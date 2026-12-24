@@ -1,4 +1,5 @@
-// The two leaderboards: against the AI and between two players.
+// The leaderboards of each map: against the AI and between two players.
+import rules from '../../battle.js'
 
 // The ranking rule, all of it: more kills first, then the shorter battle, then
 // whoever did it first. ahead is true for a score s that beats the bound one.
@@ -63,10 +64,15 @@ export function duelKills(r, played) {
   return played.kills[r.seat]
 }
 
-export const realmOf = (site, env) => env.LIVE_SITES.split(',').map(s => s.trim()).includes(site) ? 'live' : site
+// Scores compete within one realm: 'live' or the host of a test site for the first
+// map, and with the id of the map behind it for every other, as in 'live/two-roads'.
+export function realmOf(site, env, map = rules.maps[0]) {
+  const realm = env.LIVE_SITES.split(',').map(s => s.trim()).includes(site) ? 'live' : site
+  return realm && map !== rules.maps[0] ? realm + '/' + map.id : realm
+}
 
-export async function saveScore(db, id, r, v, player, kills, endedAt, env) {
-  const realm = realmOf(v.site, env)
+export async function saveScore(db, id, r, v, player, kills, endedAt, env, map) {
+  const realm = realmOf(v.site, env, map)
   if (!realm) return
   await db.prepare(
     `INSERT INTO scores (report_id, player_id, realm, board, kills, frames, difficulty, pace, country, region, city, ended_at, counted)

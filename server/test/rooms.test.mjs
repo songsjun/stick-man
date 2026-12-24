@@ -2,6 +2,7 @@
 //   npx wrangler@4 dev --test-scheduled --var ROOM_SPEED:20
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import rules from '../../battle.js'
 import { call, enter, open, until, visit, visitor } from './rooms.mjs'
 
 const friends = async () => {
@@ -19,6 +20,8 @@ const fight = async () => {
 test('two players play until a castle falls, then again', async () => {
   const [a, b] = await fight()
   assert.deepEqual([a.at.side, b.at.side], [0, 1])
+  // A room that was opened without a map has the first one.
+  assert.deepEqual([a.at.map, b.at.map], [rules.maps[0].id, rules.maps[0].id])
   for (const [i, kind] of [2, 5, 2, 5, 2].entries()) a.recruit(kind, i + 1)
   b.recruit(0, 1)
   await until(() => a.at.game.winner !== undefined && b.at.game.winner !== undefined, 'the end')
