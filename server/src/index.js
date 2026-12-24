@@ -1,6 +1,9 @@
 // JSON API between the game page and D1. See server/README.md.
 import { cleanName } from './names.js'
-import { countKills, realmOf, saveScore, settleDuel, standing, topScores } from './scores.js'
+import { refuse } from './room.js'
+import { countKills, duelKills, realmOf, saveScore, settleDuel, standing, topScores } from './scores.js'
+
+export { Room } from './room.js'
 
 const MAX_BODY = 300_000
 const DAILY_REPORTS = 200
@@ -39,7 +42,9 @@ export default {
           }
         })
       }
-      const [status, body] = await route(request, env)
+      const room = new URL(request.url).pathname.match(/^\/v1\/rooms\/([A-Z0-9]{6})$/)
+      if (room && request.headers.get('Upgrade') === 'websocket') return await enterRoom(request, env, room[1])
+      const [status, body] = room && request.method === 'POST' ? await visitRoom(request, env, room[1]) : await route(request, env)
       return Response.json(body, { status, headers })
     } catch (error) {
       if (error instanceof Refusal) {
@@ -79,6 +84,10 @@ async function route(request, env) {
     const drawings = parsePractice(await readJson(request))
     return savePractice(env.DB, player, drawings, visitor(request).site)
   }
+  if (call === 'POST /v1/rooms') {
+    await limit(env.ROOM_VISITS, ip)
+    return createRoom(env, await readJson(request))
+  }
   const report = path.match(/^\/v1\/reports\/([^/]+)$/)
   if (report && request.method === 'PUT') {
     if (!UUID.test(report[1])) throw new Refusal(400, 'Invalid report id')
@@ -111,6 +120,54 @@ async function route(request, env) {
     return [200, { city, ...await topScores(env.DB, player, { ...where, country, region, city }) }]
   }
   throw new Refusal(404, 'Not found')
+}
+
+// ---- Rooms for two players, see room.js ----
+// Without letters and digits that look alike.
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+async function createRoom(env, data) {
+  if (!UUID.test(data?.key)) throw new Refusal(400, 'Invalid key')
+  for (let i = 0; i < 5; i++) {
+    const code = [...crypto.getRandomValues(new Uint8Array(6))].map(n => ALPHABET[n % 32]).join('')
+    if (await env.ROOMS.getByName(code).open(code, data.key)) return [201, { code }]
+  }
+  throw new Refusal(503, 'No free room code')
+}
+
+// What the room of a duel remembers. proof is the key of the reporting player's
+// seat there. It is checked and never stored.
+async function playedIn(env, player, { mode, ended, endedAgo, room, seat, proof }) {
+  if (mode !== 'duel' || ended !== 'finished' || !UUID.test(proof)) return null
+  const [code, round] = room.split(':')
+  try {
+    return await env.ROOMS.getByName(code).result(Number(round), seat, proof, player)
+  } catch (error) {
+    console.error(error)
+    // The page sends the report again later, but a broken room does not hold it up for long.
+    if (endedAgo < 60 * 60 * 1000) throw new Refusal(503, 'Room unavailable')
+    return null
+  }
+}
+
+async function enterRoom(request, env, code) {
+  if (!UUID.test(new URL(request.url).searchParams.get('key'))) throw new Refusal(400, 'Invalid key')
+  // Also keeps anyone from trying codes until one fits.
+  const { success } = await env.ROOM_VISITS.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' })
+  return success ? env.ROOMS.getByName(code).fetch(request) : refuse('Too many tries. Wait a minute and try again.', true)
+}
+
+// The same without a WebSocket, several times a second.
+async function visitRoom(request, env, code) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
+  await limit(env.ROOM_POLLS, ip)
+  const { key, joins, messages } = await readJson(request) ?? {}
+  if (!UUID.test(key) || !Array.isArray(messages) || messages.length > 20) throw new Refusal(400, 'Invalid visit')
+  if (joins) {
+    const { success } = await env.ROOM_VISITS.limit({ key: ip })
+    if (!success) return [200, [{ busy: 'Too many tries. Wait a minute and try again.' }]]
+  }
+  return [200, await env.ROOMS.getByName(code).visit(key, !!joins, messages)]
 }
 
 async function limit(limiter, key) {
@@ -243,6 +300,7 @@ async function saveName(db, player, data) {
 }
 
 async function saveReport(env, player, id, r, v) {
+  const played = await playedIn(env, player, r)
   const db = env.DB
   const now = Date.now()
   const ruleset = await hash(r.params)
@@ -280,7 +338,7 @@ async function saveReport(env, player, id, r, v) {
   if (saved.meta.changes) {
     // A match is worth keeping even when the boards are out of order.
     try {
-      const kills = countKills(r)
+      const kills = r.mode === 'duel' ? duelKills(r, played) : countKills(r)
       if (kills !== null) await saveScore(db, id, r, v, player, kills, endedAt, env)
       if (r.mode === 'duel' && r.ended === 'finished') await settleDuel(db, id)
     } catch (error) {

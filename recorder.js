@@ -166,7 +166,7 @@
   counters,
   formations:formations.map(({description,title,...f})=>f),
   // Who gets a formation's attack and armor. Absent in matches from when it was the
-  // whole army, as it still is on the server of two-player matches.
+  // whole army.
   bonus:typeof inFormation==='undefined'?null:'members',
   strongAgainst:typeof strongAgainst==='undefined'?null:strongAgainst,
   aiPaces:typeof aiPaces==='undefined'?null:aiPaces,
@@ -177,9 +177,12 @@
   economy:economy?{prices,upgrades}:null,
   // Changes in code that the numbers above cannot show, such as a multiplier
   // inside a function. Whole script blocks, so new helpers are covered too.
-  battleCode:digest(source('class Battle ')+(economy?EconomyBattle:'')),
+  battleCode:economy?digest(source('class Battle ')+EconomyBattle):null,
   readerCode:digest(source('const soldierModel=')+source('function checkFigure('))
  }
+
+ // The other game keeps its rules in a file, whose text a script cannot see.
+ if(!economy)fetch('battle.js').then(async r=>{if(r.ok)rules.battleCode=digest(await r.text())}).catch(()=>{})
 
  // ---- Drawings ----
  // One entry per sketch. Pausing mid-drawing submits it early, so refused
@@ -236,7 +239,8 @@
    // The same entries, because a sketch may be finished after the battle begins.
    drawings:[...before].map(d=>Object.assign(d,{frame:0})),
    report:{
-    id:crypto.randomUUID(),mode:link?'duel':economy?'economy':'solo',seat,
+    // After a reload, a player goes on with the report of the same round.
+    id:link?.report??crypto.randomUUID(),proof:link?.proof,mode:link?'duel':economy?'economy':'solo',seat,
     room:link?link.code+':'+link.round:null,
     difficulty:link?null:b.difficulty,pace:link||economy?null:picked('pace')
    }
@@ -246,7 +250,8 @@
  function watch(b,link){
   if(live&&live.battle!==b)close('abandoned')
   if(!live){
-   if(!b||b.winner!==undefined)return
+   // Somebody can come back to a duel that has just ended.
+   if(!b||b.winner!==undefined&&!link)return
    open(b,link)
   }
   const {seat,events}=live,frame=b.frame
@@ -265,7 +270,7 @@
    live.units.delete(id)
    add('lost',unit.side,unit.kind,unit.number)
   }
-  const modes=link?.modes||[b.mode,b.otherMode]
+  const modes=[b.mode,b.otherMode]
   for(const own of [0,1]){
    const side=own^seat
    if(b.formation[own]!==live.formation[own])add('formation',side,live.formation[own]=b.formation[own])
@@ -324,10 +329,8 @@
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stash(false)})
  window.addEventListener('pagehide',e=>stash(!e.persisted))
 
- const chinese=/^zh/i.test(new URLSearchParams(location.search).get('lang')||navigator.language)
- window.recorder={watch,sketch,restart,practice,sendPractice,call,look,saved,get latest(){return latest},notice:chinese
-  ?'比赛、画、练习、IP 地址和大致位置会保存，用来改进游戏、防作弊和匹配附近玩家。名字、战绩和城市会出现在公开的排行榜上。'
-  :'Matches, drawings, practice, your IP address and rough location are saved to improve the game, stop cheating and match nearby players. Your player name, scores and city appear on the public leaderboards.'}
+ window.recorder={watch,sketch,restart,practice,sendPractice,call,look,saved,get latest(){return latest},notice:
+  'We save matches, drawings, your IP address and rough location to improve the game, stop cheating and match nearby players. Names, scores and cities are public.'}
  flush()
  if(waiting().length)flushPractice()
 })()

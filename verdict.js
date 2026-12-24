@@ -61,7 +61,7 @@
  function refuse(){
   const mark=document.createElement('i')
   mark.textContent='?'
-  write(mark,'Not a soldier yet')
+  write(mark,'Not recognized · Cleared')
   board.className='refused'
   soundtrack.cue(refusal)
  }

@@ -35,6 +35,11 @@
       "migrations_dir": "server/migrations"
     }
   ],
+  // Rooms for two players, one object for each room code. Every Worker that uses this
+  // file has rooms of its own, so the test site never sees those of the live site.
+  // Never remove Room here or from the code: Cloudflare then refuses the deploy.
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "exports": { "Room": { "type": "durable-object", "storage": "sqlite" } },
   // Builds of other branches fail without this. Empty on purpose: a preview shows
   // the game but has no database, so it records nothing.
   "previews": {},
@@ -43,6 +48,10 @@
   // Approximate, and counted separately in each Cloudflare location.
   "ratelimits": [
     { "name": "REQUESTS", "namespace_id": "7301", "simple": { "limit": 60, "period": 60 } },
-    { "name": "SIGNUPS", "namespace_id": "7302", "simple": { "limit": 10, "period": 60 } }
+    { "name": "SIGNUPS", "namespace_id": "7302", "simple": { "limit": 10, "period": 60 } },
+    // Creating, joining and coming back to a room.
+    { "name": "ROOM_VISITS", "namespace_id": "7303", "simple": { "limit": 40, "period": 60 } },
+    // Players whose network lets no WebSocket through ask four times a second.
+    { "name": "ROOM_POLLS", "namespace_id": "7304", "simple": { "limit": 3000, "period": 60 } }
   ]
 }

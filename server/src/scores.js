@@ -17,7 +17,7 @@ const ranking = {
 // A city needs this many players for a board of its own.
 const LOCAL = 3
 const PREPARATION = 1800, LONGEST = 12_600
-// Seconds between recruits of the AI: aiPaces in index.html. Not taken from the
+// Seconds between recruits of the AI: aiPaces in battle.js. Not taken from the
 // report, where anyone could write another number.
 export const paces = { Relaxed: 7, Steady: 5, Quick: 3, Blitz: 2 }
 // Nobody draws more than one soldier a second for long.
@@ -28,7 +28,7 @@ const believable = (recruits, frames) => recruits <= 5 + frames / 60
 // is possible. This refuses numbers that do not fit together, without replaying.
 export function countKills(r) {
   const own = r.seat, foe = 1 - own
-  if (r.ended !== 'finished' || r.mode === 'economy' || r.winner !== own || r.hp[foe] !== 0) return null
+  if (r.ended !== 'finished' || r.mode !== 'solo' || r.winner !== own || r.hp[foe] !== 0) return null
   if (r.frames <= PREPARATION || r.frames > LONGEST || r.seconds < r.frames / 60 * 0.95 - 3) return null
   const alive = new Map(), seen = [0, 0]
   let last = 0, lost = 0
@@ -46,12 +46,21 @@ export function countKills(r) {
     }
   }
   if (r.drawings.filter(d => d.used >= 0).length < r.recruits[own] || !r.recruits.every(n => believable(n, r.frames))) return null
-  // A soldier that falls in the very step it arrives, or between two answers of the
-  // server of a duel, is in the count of recruits but not in the timeline.
+  // A soldier that falls in the very step it arrives is in the count of recruits but
+  // not in the timeline.
   if (seen.some((n, side) => n > r.recruits[side] || n + 8 < r.recruits[side])) return null
   // The AI starts with as many soldiers as the player, then recruits on a clock.
-  if (r.mode === 'solo' && !(r.recruits[foe] <= 5 + r.frames / 60 / paces[r.pace])) return null
+  if (!(r.recruits[foe] <= 5 + r.frames / 60 / paces[r.pace])) return null
   return lost + r.recruits[foe] - seen[foe]
+}
+
+// The same for a duel. The room ran the battle, so its word counts and not the
+// report's. played is what it remembers, or null for a match it does not know.
+export function duelKills(r, played) {
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1]
+  if (r.ended !== 'finished' || !played || played.winner !== r.seat || played.hp[1 - r.seat] !== 0) return null
+  if (r.winner !== played.winner || r.frames !== played.frames || !same(r.hp, played.hp) || !same(r.recruits, played.recruits)) return null
+  return played.kills[r.seat]
 }
 
 export const realmOf = (site, env) => env.LIVE_SITES.split(',').map(s => s.trim()).includes(site) ? 'live' : site
@@ -75,17 +84,13 @@ async function agreementOf(db, id) {
 }
 
 // Called for every report of a duel: the loser's may arrive last. Both must tell
-// the same story and hold a drawing for every soldier of their own, and one
-// browser playing itself does not count.
+// the same story, and one browser playing itself does not count.
 export async function settleDuel(db, id) {
   const { match_id: match, agreement } = await agreementOf(db, id)
   if (agreement !== 'agreed') return
   const { results } = await db.prepare(
     `UPDATE scores SET counted = 1 WHERE counted = 0 AND report_id IN (SELECT id FROM reports WHERE match_id = ?1) AND (
-       SELECT COUNT(DISTINCT player_id) = 2 AND MIN(recruits0) = MAX(recruits0) AND MIN(recruits1) = MAX(recruits1)
-         AND SUM((SELECT COUNT(*) FROM json_each(drawings) d WHERE json_extract(d.value, '$.used') >= 0)
-           >= CASE seat WHEN 0 THEN recruits0 ELSE recruits1 END) = 2
-       FROM reports WHERE match_id = ?1)
+       SELECT COUNT(DISTINCT player_id) = 2 FROM reports WHERE match_id = ?1)
      RETURNING player_id, realm`
   ).bind(match).all()
   for (const row of results) await markBest(db, row.player_id, row.realm, 'duel')
