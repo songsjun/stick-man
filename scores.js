@@ -51,6 +51,7 @@
  #boards nav button{flex:1;margin:0;min-height:38px;font-size:16px;padding:4px}
  #boards nav [aria-pressed=true]{background:var(--blue);color:white}
  #boards .ranks{min-height:210px}
+ @media(max-height:660px){#boards:has(select) .ranks{min-height:150px}}
  #boards label{display:block;margin-top:10px;font-size:14px}
  `
  document.head.append(style)
