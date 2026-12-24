@@ -6,8 +6,8 @@
 // A portal serves the game from an address of its own, where neither the room
 // server nor the match records may be used. So every package is the game against
 // the AI, on its own: no rooms, no leaderboard, no records, no request to any
-// server. Only the GameDistribution package loads something, that portal's own
-// advertising code.
+// server. Two packages load their portal's own code: CrazyGames for loading, play
+// time and mute, GameDistribution for its advertisements.
 //
 // Each change below has to match exactly once. When the game's text has moved on,
 // the build stops and says which change needs another look.
@@ -41,7 +41,6 @@ function between(text, from, to, file) {
   if (a < 0 || b < 0 || text.indexOf(from, a + 1) >= 0) throw Error(`${file}: cannot find ${from.slice(0, 60)}`)
   return text.slice(a, b)
 }
-const english = ["get('lang')||navigator.language)", "get('lang')||'en')"]
 
 function page(portal) {
   const file = 'index.html'
@@ -57,17 +56,26 @@ function page(portal) {
     ["'<h2>Choose your battle</h2>'", "'<h2>Draw your army!</h2>'"],
     ["'Single player',()=>{view='solo';enter()}", "'Play',()=>window.portal.ad(()=>{view='solo';enter()})"],
     [' Multiplayer starts with empty armies.', ''],
-    [' In multiplayer, every number still counts for the whole army.', ''],
-    ["const roomServer='https://ink-siege.kapysfamily.chatgpt.site/game-api'", "const roomServer=''"],
-    [between(text, " if(location.hash==='#create'){", '})()\n}</script></body>', file), ''],
+    ["const rooms=(location.origin==='https://toktokfly.github.io'?'https://stickman.kapy.bar':location.origin)+'/v1/rooms'", "const rooms=''"],
+    [" if(!comeBack())joinInvite()\n", ''],
+    ["  if(view==='home'||view==='multi')joinInvite()\n", ''],
+    ["location.replace('https://stickman.kapy.bar/?join='+code)", 'home()'],
     // An advertisement stops the battle and all sound.
     ["if(!dialog.open&&!document.hidden&&!window.sketchBook?.teaching)carry", "if(!dialog.open&&!document.hidden&&!window.portal.paused&&!window.sketchBook?.teaching)carry"],
     ["const audible=()=>enabled&&", "const audible=()=>!window.portal.paused&&enabled&&"],
-    ["enabled&&!document.hidden?1:0", "enabled&&!document.hidden&&!window.portal.paused?1:0"],
+    ["!platformMuted&&!document.hidden?1:0", "!platformMuted&&!document.hidden&&!window.portal.paused?1:0"],
     [" return {update,rally,finish,cue,", " return {update,rally,finish,cue,volume,"],
     ["[['Rematch',start,'gold'],['Edit army',editArmy]]", "[['Rematch',()=>window.portal.ad(start,true),'gold'],['Edit army',()=>window.portal.ad(editArmy)]]"],
     ['<script src="guide.js"></script>', '<script src="portal.js"></script>\n<script src="guide.js"></script>']
   ], file)
+  // CrazyGames' own code, which the live page loads too, belongs in its package only.
+  // Elsewhere it would be a request to another portal, and it does nothing there.
+  if (!portal.crazygames) {
+    text = change(text, [
+      [between(text, '<script>\n// Keep standalone play available', '<style>@font-face', file), ''],
+      [between(text, '// Report actual game transitions', '</script></body></html>', file), '']
+    ], file)
+  }
   // A longer name in smaller letters, so that it fits where the short one did.
   const shrink = Math.min(1, 9 / name.length)
   if (shrink < 1) text = change(text, [['</style>\n<link rel="icon"', `#brand h1{zoom:${Math.max(.62, shrink).toFixed(2)}}\n</style>\n<link rel="icon"`]], file)
@@ -92,36 +100,35 @@ function page(portal) {
       ['</style>\n<link rel="icon"', '#exportInk{display:none!important}\n</style>\n<link rel="icon"']
     ], file)
   }
-  if (/filda|kapysfamily|kapy\.bar/.test(text.replace(/location\.(origin|assign|replace)\([^)]*\)|location\.origin!=='[^']*'/g, ''))) throw Error('An address of the live site is left in index.html')
+  const left = text.replace(/<!--[^]*?-->/g, '').match(/https?:\/\/[\w.-]+/g)?.filter(url => !/\/\/(github\.com|scripts\.sil\.org)$/.test(url) && !(portal.crazygames && url === 'https://sdk.crazygames.com')) ?? []
+  if (left.length) throw Error('An address is left in index.html: ' + left)
   return text
 }
 
 function scores() {
   return change(source('scores.js'), [
-    english,
-    ["You won on time! Destroy the red castle to get on the leaderboard. Its lowest was '+low+' HP.", "You won on time! Next goal: destroy the red castle. Its lowest was '+low+' HP."],
-    ["'The red castle was down to '+low+' HP. Destroy it to get on the leaderboard!'", "'The red castle was down to '+low+' HP. Destroy it next time!'"],
-    ['Destroy the red castle to get on the leaderboard!', 'Destroy the red castle to win big!']
+    ["Destroy the red castle to get on the leaderboard. Its lowest was '+low+' HP.", "Next goal: destroy the red castle. Its lowest was '+low+' HP."],
+    ["Destroy it to get on the leaderboard!'", "Destroy it next time!'"],
+    ["'Destroy the red castle to get on the leaderboard!'", "'Destroy the red castle to win big!'"]
   ], 'scores.js')
 }
 
 // The picture and the video of a battle, to keep. No address on them and no links.
 function film() {
-  const file = 'film.js', text = source(file)
+  const file = 'film.js', text = source(file), address = "write(c,home.replace(/^https:..|\\/$/g,''),"
   return change(text, [
-    english,
     ["const home='https://stickman.kapy.bar/'", "const home=''"],
     ['  qr(c,W-54-size,H-54-size,size)\n', ''],
-    ["  write(c,home.replace(/^https:..|\\/$/g,''),W-54-size-26,H-66,38,{align:'right',width:480,color:'#205adb'})\n", ''],
+    ['  ' + address + "W-54-size-26,H-66,38,{align:'right',width:480,color:'#205adb'})\n", ''],
     ["W-54-size-26,H-122,44,{align:'right',width:600}", "W-54,H-90,52,{align:'right',width:600}"],
-    ["  write(c,home.replace(/^https:..|\\/$/g,''),W/2,H-52,40,{align:'center',color:'#205adb'})\n", ''],
+    ['  ' + address + "W/2,H-52,40,{align:'center',color:'#205adb'})\n", ''],
     ["write(c,'INK',0,0,92", `write(c,'${first}',0,0,92`],
     ["c.measureText('INK ')", `c.measureText('${first} ')`],
     ["write(c,'SIEGE',wide", `write(c,'${last}',wide`],
     ["' in INK SIEGE'", `' in ${name}'`],
     ["'Ink Siege\\0'", `'${name}\\0'`],
     ["'ink-siege.'", `'${name.toLowerCase().replace(/ /g, '-')}.'`],
-    ["say('分享战绩','Share')", "say('分享战绩','Save picture or video')"],
+    ["btn.textContent='Share'", "btn.textContent='Save picture or video'"],
     ['row(copy(),back())', 'row(back())'],
     ['  links();show()', '  show()'],
     [between(text, '  function links(){', '  async function show(){', file), ''],
@@ -132,7 +139,7 @@ function film() {
 const portals = {
   itch: { share: true },
   newgrounds: {},
-  crazygames: {},
+  crazygames: { crazygames: true },
   gamedistribution: { ads: true }
 }
 const portalScript = ads => source('portals/portal.js') + (ads ? '\n' + change(source('portals/gamedistribution.js'), [["'GAME_ID'", `'${gdId}'`]], 'gamedistribution.js') : '')
@@ -166,6 +173,7 @@ for (const [portal, settings] of Object.entries(portals)) {
   const files = [
     ['index.html', page(settings)],
     ['portal.js', portalScript(settings.ads)],
+    ['battle.js', source('battle.js')],
     ['guide.js', source('guide.js')],
     ['verdict.js', source('verdict.js')],
     ['practice.js', source('practice.js')],
