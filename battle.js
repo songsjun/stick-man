@@ -6,7 +6,7 @@ const stats=[
  ['Spearman',90,17,1,1.9,1.1,'Draw a long spear through one hand.'],
  ['Swordsman',100,20,1,.9,1.2,'Add a short blade and a small crossguard.'],
  ['Shieldmaid',150,8,1.05,.7,.8,'Draw a round shield at a hand. Blocks half of arrow damage.'],
- ['Archer',52,13,1,4.6,1,'Draw a curved bow with an arrow across it.'],
+ ['Archer',52,11,1.05,4.4,1,'Draw a curved bow with an arrow across it.'],
  ['Legionary',120,15,1,.85,1,'Draw a short sword in one hand and a round shield in the other.'],
  ['Hoplite',110,15,1.1,1.65,.95,'Draw a long spear in one hand and a round shield in the other.']
 ].map(([name,hp,hit,interval,range,speed,hint])=>({name,hp,hit,interval,range,speed,hint}))
@@ -14,16 +14,16 @@ const stats=[
 const counters=[[1,4],[2,3],[0,3],[0,4],[1,2],[0,4],[2,5]]
 const damage=(a,d)=>{
  if(a===4&&d===1)return 15
- if(a===4&&d===5)return 9
+ if(a===4&&d===5)return 8
  if(a===6&&(d===2||d===5))return 21
  if(a===1&&d===5)return 22
  if(a===0&&d===6)return 23
- if(a===4&&d===6)return 16
+ if(a===4&&d===6)return 12
  if(a===4&&d===3)return Math.ceil(stats[a].hit/2)
  if(a===0&&d===1)return 24
  if(a===0&&d===3)return 8
- if(a===4&&d===2)return 17
- if(a===4&&d===0)return 7
+ if(a===4&&d===2)return 16
+ if(a===4&&d===0)return 6
  if(a===0&&d===4)return 28
  if(a===1&&d===2)return 21
  return stats[a].hit
@@ -40,7 +40,7 @@ const formations=[
  {name:'Triplex',title:'Triplex Acies',requires:[[2,1],[5,1],[1,1]],description:'Swordsmen, Legionaries and Spearmen deal 18% more damage and take 15% less. The army moves 15% slower.',attack:1.18,taken:.85,speed:.85},
  {name:'Tortoise',title:'Tortoise (Testudo)',requires:[[5,1],[3,1]],description:'Legionaries and Shieldmaids overlap their shields. Arrows hurt them 75% less, and they deal 20% less damage. The army moves 55% slower.',attack:.8,taken:1,missile:.25,speed:.45},
  {name:'ShieldWall',title:'Shield Wall',requires:[[3,1],[6,1]],description:'Shieldmaids and Hoplites take 45% less melee damage and deal 10% less. The army moves 30% slower.',attack:.9,taken:.55,missile:1,speed:.7},
- {name:'Hollow',title:'Hollow Square',requires:[[6,1],[5,1],[4,1]],description:'Hoplites and Legionaries protect the archers in the center. Archers take half damage and shoot farther at troops. The army moves 30% slower.',attack:1,taken:1,speed:.7}
+ {name:'Hollow',title:'Hollow Square',requires:[[6,1],[5,1],[4,1]],description:'Hoplites and Legionaries protect the archers in the center. Archers take 30% less damage and gain 0.3 range against troops. The army moves 30% slower.',attack:1,taken:1,speed:.7}
 ]
 // Formation indices this stance counters in troop combat.
 const strongAgainst=[[],[3],[1,9],[],[2,3],[2,6],[4,8],[5,8],[10],[4,7],[5,7]]
@@ -65,11 +65,13 @@ function attackBonus(formation,kind){
  return inFormation(formation,kind)?formations[formation].attack:1
 }
 function extraReach(formation,kind){
- return formation===4&&kind===1||formation===10&&kind===4?.6:0
+ if(formation===4&&kind===1)return .6
+ if(formation===10&&kind===4)return .3
+ return 0
 }
 function protection(formation,kind,missile){
  if(!inFormation(formation,kind))return 1
- if(formation===10&&kind===4)return .5
+ if(formation===10&&kind===4)return .7
  const f=formations[formation]
  return missile?(f.missile??f.taken):f.taken
 }
