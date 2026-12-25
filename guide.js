@@ -269,7 +269,7 @@
    p.draw();wake()
   },'gold')
   const again=button('Replay',()=>{p.playing=true;p.seek(0);wake()})
-  const skip=button('Skip',()=>{p.playing=opened=false;p.seek(show.length-6.5)})
+  const skip=button('End demo',()=>{p.playing=opened=false;p.seek(show.length-6.5)})
   box.append(screen,caption,line,bar)
   p.draw()
  }

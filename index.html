@@ -371,6 +371,8 @@ dialog:has(#manual){width:min(680px,95vw);padding:14px 20px 22px}
 #manual{text-align:left;font-size:15px;line-height:1.45}
 #manual nav{display:flex;gap:6px;position:sticky;top:-14px;background:var(--paper);padding:9px 0;z-index:1}
 #manual nav button{flex:1;min-width:0;margin:0;padding:4px;min-height:38px;font-size:17px}
+#manual #skipGuide{flex:.8}
+@media(max-width:420px){#manual nav:has(#skipGuide) button{font-size:14px;padding:3px 1px}}
 #manual [aria-pressed=true]{background:var(--blue);color:white}
 #manual h3{font:22px Show;color:#205adb;margin:16px 0 4px}
 #manual p{margin:6px 0}
@@ -2072,25 +2074,36 @@ function soldierGuide(){
   (matchups.length?'<p>Damage per hit against specific troops · '+matchups.join(', ')+'</p>':'')+'</article>'
  }).join('')
 }
-function instructions(page='Basics',leave){
+function instructions(page='Basics',leave,welcome=false){
  const duel=!!window.duel?.active
  const actions=[[battle?'Resume':'Got it',()=>{},'blue']]
  if(duel&&leave)actions.push(['Leave room',leave])
  else if(battle&&!duel)actions.push(['End battle & edit army',editArmy])
- const basics='<div id="intro"></div><h3>Draw and deploy</h3><p>'+lineRule+' Open Soldiers to watch each one being drawn. Several lines work too.</p><p>A finished soldier deploys when you pause. Anything else waits for you to go on. Teach saves examples without deploying them.</p>'+
+ const basics='<div id="intro"></div><h3>Draw and deploy</h3><p>'+lineRule+' Open Soldiers to watch each one being drawn. Several lines work too.</p><p>A finished soldier deploys when you pause. If the game can’t recognize a drawing, the pad clears. Tap Undo to bring it back. Teach saves examples without deploying them.</p>'+
  '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies.</p>'+
  '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. Both castles recover '+repairRate+' HP each second up to 500 and fire at nearby enemies. Attack together to overcome repairs.</p>'+
  '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. The AI builds towards a combination or another plan, one soldier at a time, and starts each match with a different one. It sees only the soldiers on the field, not your drawing. Easy keeps its plan for the whole match. Normal looks at your army every five recruits, may change its plan, and still sends a random soldier now and then. Hard knows more plans and judges better. Expert checks every two recruits, never strays, and also answers your formation.</p>'+
  '<h3>Keyboard drawing</h3><p>Tab to the paper. Use arrow keys to move and Space to start or stop a line.</p>'
  modal('<div id="manual"><h2>Instructions</h2>'+(duel?'<p>Multiplayer continues while you read.</p>':'')+
  '<nav aria-label="Instructions">'+['Basics','Soldiers','Tactics'].map(name=>'<button>'+name+'</button>').join('')+'</nav><div id="chapter"></div></div>',actions)
+ const tabs=$('manual').querySelectorAll('nav button')
+ if(welcome){
+  $('close').hidden=true
+  const skip=document.createElement('button')
+  skip.id='skipGuide'
+  skip.className='gold'
+  skip.textContent='Skip'
+  skip.onclick=()=>dialog.close()
+  $('manual').querySelector('nav').append(skip)
+  skip.focus({preventScroll:true})
+ }
  const show=name=>{
-  for(const btn of $('manual').querySelectorAll('nav button'))btn.setAttribute('aria-pressed',btn.textContent===name)
+  for(const btn of tabs)btn.setAttribute('aria-pressed',btn.textContent===name)
   $('chapter').innerHTML=name==='Soldiers'?soldierGuide():name==='Tactics'?tacticsGuide():basics
    window.helpScenes?.mount($('chapter'))
   dialog.scrollTop=0
  }
- for(const btn of $('manual').querySelectorAll('nav button'))btn.onclick=()=>show(btn.textContent)
+ for(const btn of tabs)btn.onclick=()=>show(btn.textContent)
  show(page)
 }
 $('help').onclick=()=>window.duel?.active?window.duel.help():instructions()
@@ -3009,6 +3022,34 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  menu.id='menu';menu.textContent='Menu'
  $('brand').after(menu)
  let room,side=0,active=false,view='home',lastCount=0
+ let checkedWelcome=false
+ async function welcomeGuest(){
+  if(checkedWelcome)return
+  checkedWelcome=true
+  const key='ink-siege-welcome-v1'
+  try{if(localStorage.getItem(key))return}catch{}
+  try{if(sessionStorage.getItem(key))return}catch{}
+  // The standalone game has guest names, including visits before this guide.
+  const platform=window!==window.top||new URLSearchParams(location.search).has('useLocalSdk')||
+   ['localhost','127.0.0.1'].includes(location.hostname)||location.hostname.endsWith('.crazygames.com')
+  if(!platform&&window.scores?.returning)return
+  if(platform){
+   const signedIn=async()=>{
+    if(!await crazyGameReady)return false
+    const user=window.CrazyGames.SDK.user
+    return user?.isUserAccountAvailable&&!!await user.getUser()
+   }
+   try{
+    if(await Promise.race([signedIn(),new Promise(resolve=>setTimeout(()=>resolve(false),2000))]))return
+   }catch{}
+  }
+  // A late SDK response must never interrupt a match or a different dialog.
+  if(dialog.open||!['home','waiting'].includes(view))return
+  instructions('Basics',undefined,true)
+  try{localStorage.setItem(key,'1')}catch{
+   try{sessionStorage.setItem(key,'1')}catch{}
+  }
+ }
  const rigs=new Map()
  let pending
  function complete(ok){
@@ -3147,6 +3188,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    },'blue')
   }
   button('Leave room',home,'quiet')
+  welcomeGuest()
  }
  function begin(){
   if(dialog.open)dialog.close()
@@ -3429,7 +3471,10 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   help:()=>instructions('Basics',home)
  }
  home()
- if(!comeBack())joinInvite()
+ if(!comeBack()){
+  if(invited()===null)welcomeGuest()
+  else joinInvite()
+ }
 })()
 }
 // Report actual game transitions, including practice, rematches and room play.

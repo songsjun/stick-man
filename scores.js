@@ -75,6 +75,8 @@
  // typed it. A draft has no city yet, because the Worker could not be asked.
  let me={name:'',given:'',sent:null,chosen:false,draft:true}
  try{me={...me,...JSON.parse(localStorage.getItem(key))}}catch{}
+ // Capture this before the first visit generates a guest name.
+ const returning=!!me.name
  const keep=change=>{
   Object.assign(me,change)
   try{localStorage.setItem(key,JSON.stringify(me))}catch{}
@@ -309,5 +311,5 @@
   show()
  }
  const title='Leaderboard'
- window.scores={field,pause,result,open,title,ranked:!!recorder,lasting}
+ window.scores={returning,field,pause,result,open,title,ranked:!!recorder,lasting}
 })()
