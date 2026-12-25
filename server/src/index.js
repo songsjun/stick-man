@@ -346,7 +346,7 @@ async function saveReport(env, player, id, r, v) {
     try {
       // A report without a map comes from a page from before there were maps.
       const map = findMap(r.mode === 'duel' ? played?.map : r.rules.map?.id)
-      const kills = r.mode === 'duel' ? duelKills(r, played) : countKills(r)
+      const kills = r.mode === 'duel' ? duelKills(r, played) : countKills(r, map)
       if (kills !== null && map) await saveScore(db, id, r, v, player, kills, endedAt, env, map)
       if (r.mode === 'duel' && r.ended === 'finished') await settleDuel(db, id)
     } catch (error) {

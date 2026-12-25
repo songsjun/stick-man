@@ -5,13 +5,13 @@ import assert from 'node:assert/strict'
 import rules from '../../battle.js'
 import { call, enter, open, until, visit, visitor } from './rooms.mjs'
 
-const friends = async () => {
-  const a = await open(), b = await enter(a.code)
+const friends = async map => {
+  const a = await open(undefined, map), b = await enter(a.code, undefined, undefined, map)
   await until(() => a.at?.ready.length === 2 && b.at, 'both in the room')
   return [a, b]
 }
-const fight = async () => {
-  const [a, b] = await friends()
+const fight = async map => {
+  const [a, b] = await friends(map)
   a.send({ type: 'ready', round: 0 }); b.send({ type: 'ready', round: 0 })
   await until(() => a.at.round === 1 && b.at.round === 1, 'the first round')
   return [a, b]
@@ -146,4 +146,33 @@ test('trying many codes is stopped', async () => {
   for (let i = 0; i < 50; i++) tries.push(await enter('ZZZZZ' + 'ABCDEFGHJK'[i % 10], undefined, ip))
   await until(() => tries.every(t => t.ended), 'all answered')
   assert.ok(tries.some(t => /Too many/.test(t.closed)))
+})
+
+test('on two roads the room keeps to itself what the clouds hide', async () => {
+  const [a, b] = await fight('two-roads'), { findMap, inSight } = rules, map = findMap('two-roads')
+  const at = m => ({ map, units: m.game.units, winner: m.game.winner })
+  // The ink ends the preparation early, and the sixth soldier has to wait.
+  for (let i = 1; i <= 5; i++) { a.recruit(2, i, 0); b.recruit(6, i, i % 2) }
+  await until(() => a.at.taken === 5 && b.at.taken === 5, 'all sent')
+  assert.equal(a.at.game.count[1], 0, 'nobody tells how many the other side has')
+  assert.equal(a.at.game.units.length, 5)
+  await until(() => a.at.game.frame >= 1620, 'the early start')
+  a.recruit(2, 6, 1)
+  await until(() => a.refused?.ink || a.at.taken === 6, 'an answer without ink')
+  a.recruit(2, 9, 2); a.recruit(2, 9, 'x')
+  await until(() => a.at.game.winner !== undefined && b.at.game.winner !== undefined, 'the end')
+  assert.deepEqual([a.at.game.hp, a.at.game.count, a.at.game.winner], [b.at.game.hp, b.at.game.count, b.at.game.winner])
+  let hidden = 0, met = 0
+  for (const [side, p] of [a, b].entries()) for (const m of p.seen) {
+    if (!m.game || m.game.winner !== undefined) continue
+    const foes = m.game.units.filter(u => u.side !== side)
+    met += foes.length
+    // Their places are rounded to a thousandth.
+    for (const u of foes) assert.ok(inSight(at(m), side, u.road, u.x) || inSight(at(m), side, u.road, u.x - 0.002) || inSight(at(m), side, u.road, u.x + 0.002), 'seen without a soldier near it')
+    if (m.game.frame > 1800 && foes.length < m.game.units.length && !foes.length) hidden++
+    assert.ok(Number.isInteger(m.game.ink) && !Array.isArray(m.game.ink))
+    for (const road of [0, 1]) if (!foes.some(u => u.road === road)) assert.equal(m.game.formation[1 - side + 2 * road], 0)
+  }
+  assert.ok(hidden && met)
+  a.leave()
 })

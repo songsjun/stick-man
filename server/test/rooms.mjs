@@ -20,9 +20,9 @@ export async function call(ip, method, path, { body, headers } = {}) {
   })
   return { status: response.status, body: await response.json() }
 }
-export async function open(ip = visit()) {
-  const key = crypto.randomUUID(), { body } = await call(ip, 'POST', '/v1/rooms', { body: { key } })
-  return enter(body.code, key, ip)
+export async function open(ip = visit(), map) {
+  const key = crypto.randomUUID(), { body } = await call(ip, 'POST', '/v1/rooms', { body: { key, map } })
+  return enter(body.code, key, ip, map)
 }
 // A player whose network lets no WebSocket through.
 export function visitor(code, key = crypto.randomUUID(), ip = visit()) {
@@ -42,13 +42,13 @@ export function visitor(code, key = crypto.randomUUID(), ip = visit()) {
   }
   return player
 }
-export async function enter(code, key = crypto.randomUUID(), ip = visit()) {
-  const socket = new WebSocket(`${base.replace(/^http/, 'ws')}/v1/rooms/${code}?key=${key}`, { headers: { Origin: origin, 'CF-Connecting-IP': ip } })
+export async function enter(code, key = crypto.randomUUID(), ip = visit(), map) {
+  const socket = new WebSocket(`${base.replace(/^http/, 'ws')}/v1/rooms/${code}?key=${key}${map ? '&maps=' + map : ''}`, { headers: { Origin: origin, 'CF-Connecting-IP': ip } })
   // at is the last state, closed the last words of the room, ended the close code.
   const player = {
     code, key, seen: [], at: undefined, closed: undefined, ended: undefined,
     send: data => socket.send(JSON.stringify(data)),
-    recruit: (kind, number) => player.send({ type: 'recruit', round: player.at.round, number, kind }),
+    recruit: (kind, number, road) => player.send({ type: 'recruit', round: player.at.round, number, kind, road }),
     leave: () => player.send({ type: 'leave' }),
     drop: () => socket.close()
   }
@@ -56,6 +56,7 @@ export async function enter(code, key = crypto.randomUUID(), ip = visit()) {
     const m = JSON.parse(data)
     player.seen.push(m)
     if (m.closed || m.busy) player.closed = m.closed ?? m.busy
+    else if (m.refused) player.refused = m
     else if (m.code) player.at = m
   }
   socket.onclose = e => { player.ended = e.code }

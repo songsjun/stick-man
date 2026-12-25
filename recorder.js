@@ -237,7 +237,7 @@
   const picked=id=>document.getElementById(id)?.selectedOptions?.[0]?.value||null
   live={
    battle:b,seat,start:performance.now(),events:[],units:new Map(),serial:0,nextSample:0,
-   formation:[0,0],mode:[null,null],hammer:[0,0],level:[0,0],
+   formation:[...b.formation].fill(0),mode:[null,null],hammer:[0,0],level:[0,0],
    // The same entries, because a sketch may be finished after the battle begins.
    drawings:[...before].map(d=>Object.assign(d,{frame:0})),
    report:{
@@ -258,6 +258,9 @@
   }
   const {seat,events}=live,frame=b.frame
   const add=(...event)=>{if(events.length<eventLimit)events.push([frame,...event])}
+  // In a room, clouds hide soldiers of the other side from this page. Such a soldier
+  // is recorded when it is first seen, and its end only by the report of its owner.
+  const clouded=link&&b.map?.sight&&b.winner===undefined
   const present=new Set()
   for(const u of b.units){
    const id=u.id??u
@@ -265,17 +268,19 @@
    if(live.units.has(id))continue
    const unit={side:u.side^seat,kind:u.kind,number:live.serial++}
    live.units.set(id,unit)
-   add('recruit',unit.side,unit.kind,unit.number)
+   add('recruit',unit.side,unit.kind,unit.number,...(u.road==null?[]:[u.road]))
   }
   for(const [id,unit] of live.units){
-   if(present.has(id))continue
+   if(present.has(id)||clouded&&unit.side!==seat)continue
    live.units.delete(id)
    add('lost',unit.side,unit.kind,unit.number)
   }
   const modes=[b.mode,b.otherMode]
   for(const own of [0,1]){
    const side=own^seat
-   if(b.formation[own]!==live.formation[own])add('formation',side,live.formation[own]=b.formation[own])
+   for(let army=own;army<b.formation.length;army+=2){
+    if(b.formation[army]!==live.formation[army])add('formation',side,live.formation[army]=b.formation[army],...(army>1?[army>>1]:[]))
+   }
    if(modes[own]!==live.mode[own])add('order',side,live.mode[own]=modes[own])
    const hammer=b.hammerReady?.[own]||0
    if(hammer>live.hammer[own])add('hammer',side)
