@@ -226,9 +226,9 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #goal{font:clamp(15px,2.3svh,21px) Text;margin-top:6px}
 .preparing #brand,.playing #goal{display:none}
 @media(max-width:500px){
- #goal{font-size:13px}
+ #goal{font-size:13px;margin-top:2px}
  /* The name in two lines: a narrow screen has no room for three words side by side. */
- #brand h1{font-size:24px;line-height:.86}
+ #brand h1{font-size:23px;line-height:.86;margin-top:6px;transform:rotate(-2deg)}
  #brand h1 em{display:block;font-size:1.55em;line-height:.9;-webkit-text-stroke-width:.08em}
 }
 @media(max-width:365px){
@@ -261,7 +261,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
  body:not(.playing) #book p{display:none}
  body:not(.playing) #ghost{font-size:17px}
 }
-#brand h1{width:fit-content;margin:auto}
+#brand h1{width:fit-content;margin-inline:auto}
 @media(max-width:500px) and (orientation:portrait){
  body:not(.playing):not(.preparing) header{height:76px}
  body:not(.playing):not(.preparing) main{margin:5px auto}
