@@ -1,4 +1,4 @@
-// Optional Ink Siege accounts. Guest data stays in its own browser profile.
+// Optional Badly Drawn Army accounts. Guest data stays in its own browser profile.
 ;(()=>{
  const hosts=['stickman.kapy.bar','stick-man.filda.workers.dev','stick-man-fork.filda.workers.dev']
  if(!hosts.includes(location.hostname)||location.protocol!=='https:')return

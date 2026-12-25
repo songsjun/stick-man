@@ -129,9 +129,8 @@
     path(c,[[0,top],[W,top]],null,ink,6)
     c.save();c.translate(48,118);c.rotate(-.03)
     c.lineJoin='round'
-    write(c,'INK',0,0,92,{color:'#fffdf4',edge:ink})
-    const wide=c.measureText('INK ').width
-    write(c,'SIEGE',wide,0,92,{color:'#ffce35',edge:ink})
+    write(c,'BADLY DRAWN',194,-47,58,{color:'#fffdf4',edge:ink,align:'center'})
+    write(c,'ARMY',194,30,92,{color:'#ffce35',edge:ink,align:'center'})
     c.restore()
     return b
    },
@@ -293,7 +292,7 @@
     full('tkhd',3,zeros(8),u32(1),zeros(4),u32(length),zeros(8),u16(0),u16(0),u16(0),u16(0),matrix,u32(width*65536),u32(height*65536)),
     box('mdia',
      full('mdhd',0,zeros(8),u32(scale),u32(length),u16(0x55c4),u16(0)),
-     full('hdlr',0,zeros(4),'vide',zeros(12),'Ink Siege\0'),
+     full('hdlr',0,zeros(4),'vide',zeros(12),'Badly Drawn Army\0'),
      box('minf',
       full('vmhd',1,zeros(8)),
       box('dinf',full('dref',0,u32(1),full('url ',1))),
@@ -332,7 +331,7 @@
  document.head.append(style)
  function words(info){
   const time=window.scores.lasting(info.frames)
-  return 'I beat '+info.kills+(info.kills===1?' enemy':' enemies')+' in '+time+' in INK SIEGE'+(info.rank?' · '+info.rank:'')+(/!$/.test(info.rank)?'':'.')+' Can you beat me?'
+  return 'I beat '+info.kills+(info.kills===1?' enemy':' enemies')+' in '+time+' in Badly Drawn Army'+(info.rank?' · '+info.rank:'')+(/!$/.test(info.rank)?'':'.')+' Can you beat me?'
  }
  function button(describe){
   if(!take||!take.ring.length)return null
@@ -402,7 +401,7 @@
      if(!blob||!mine())return
      const url=URL.createObjectURL(blob)
      urls.push(url)
-     made[kind]={url,blob,file:new File([blob],'ink-siege.'+(kind==='picture'?'png':'mp4'),{type:blob.type})}
+     made[kind]={url,blob,file:new File([blob],'badly-drawn-army.'+(kind==='picture'?'png':'mp4'),{type:blob.type})}
     }catch(error){
      if(!mine())return
      failed=true
