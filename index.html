@@ -372,6 +372,28 @@ dialog:has(#manual){width:min(680px,95vw);padding:14px 20px 22px}
 #manual{text-align:left;font-size:15px;line-height:1.45}
 #manual nav{display:flex;gap:6px;position:sticky;top:-14px;background:var(--paper);padding:9px 0;z-index:1}
 #manual nav button{flex:1;min-width:0;margin:0;padding:4px;min-height:38px;font-size:17px}
+/* Keep the welcome controls outside the scrolling chapter. */
+dialog:has(#welcomeBar){overflow:hidden;max-height:94dvh}
+dialog:has(#welcomeBar) #dialogBody{display:flex;flex-direction:column;height:min(760px,94dvh - 44px)}
+#manual:has(#welcomeBar){display:flex;flex-direction:column;min-height:0;flex:1}
+#welcomeBar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#welcomeBar h2{margin:0}
+#welcomeBar #skipGuide{margin:0;min-height:40px;width:auto;padding:5px 20px}
+#manual:has(#welcomeBar) nav{position:static;flex-shrink:0}
+#manual:has(#welcomeBar) #chapter{overflow-y:auto;overscroll-behavior:contain;flex:1;padding-right:4px}
+.accountButtons{display:flex;gap:10px}
+#manual .accountButtons button,#lounge .accountButtons button{flex:1;min-width:0;font-size:18px;padding:4px;margin:10px 0 2px;min-height:38px}
+#accountForm label{display:block;text-align:left}
+#accountInput,#privateCode{width:100%;font:17px Text;padding:10px;border:2px solid var(--ink);border-radius:10px;user-select:text;-webkit-user-select:text}
+#privateCode{font:clamp(12px,3.7vw,17px) monospace;text-align:center}
+#authError{color:#a42121}
+@media(max-height:480px){
+ dialog:has(#welcomeBar) #dialogBody{height:94dvh}
+ dialog:has(#welcomeBar){padding-block:4px}
+ dialog:has(#welcomeBar) #dialogBody>button{display:none}
+ #manual:has(#welcomeBar) nav{padding:4px 0}
+ #manual .accountButtons button{margin-top:4px;min-height:30px}
+}
 #manual [aria-pressed=true]{background:var(--blue);color:white}
 #manual h3{font:22px Show;color:#205adb;margin:16px 0 4px}
 #manual p{margin:6px 0}
@@ -397,6 +419,8 @@ dialog:has(#manual){width:min(680px,95vw);padding:14px 20px 22px}
 header{position:relative}
 .lobby #lounge{display:block;position:relative;margin:3vh auto 100px;width:min(390px,94vw);text-align:center;padding:24px;background-image:linear-gradient(#9bc7ea28 1px,transparent 1px),linear-gradient(90deg,#9bc7ea28 1px,transparent 1px);background-size:23px 23px}
 #lounge h2{justify-content:center;font-size:30px}
+#searchClock{font:42px Show;color:#205adb;margin:20px auto;font-variant-numeric:tabular-nums}
+#lounge .findOpponent{font-size:clamp(17px,4vw,21px);white-space:normal}
 #lounge button{width:100%;margin-top:15px}
 #lounge .quiet{min-height:39px;font-size:18px;padding:4px 0;box-shadow:none;border-width:2px}
 #lounge .quiet+.quiet{margin-left:4%}
@@ -2084,25 +2108,40 @@ function soldierGuide(){
   (matchups.length?'<p>Damage per hit against specific troops · '+matchups.join(', ')+'</p>':'')+'</article>'
  }).join('')
 }
-function instructions(page='Basics',leave){
+function instructions(page='Basics',leave,welcome=false){
  const duel=!!window.duel?.active
  const actions=[[battle?'Resume':'Got it',()=>{},'blue']]
  if(duel&&leave)actions.push(['Leave room',leave])
  else if(battle&&!duel)actions.push(['End battle & edit army',editArmy])
- const basics='<div id="intro"></div><h3>Draw and deploy</h3><p>'+lineRule+' Open Soldiers to watch each one being drawn. Several lines work too.</p><p>A finished soldier deploys when you pause. Anything else waits for you to go on. Teach saves examples without deploying them.</p>'+
- '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies.</p>'+
+ const basics='<div id="intro"></div><h3>Draw and deploy</h3><p>'+lineRule+' Open Soldiers to watch each one being drawn. Several lines work too.</p><p>A finished soldier deploys when you pause. If the game can’t recognize a drawing, the pad clears. Tap Undo to bring it back. Teach saves examples without deploying them.</p>'+
+ '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies. Create or join a private room with a code, or search online to start automatically with another waiting player.</p>'+
  '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. Both castles recover '+currentMap().repair+' HP each second up to '+currentMap().castle+' and fire at nearby enemies. Attack together to overcome repairs.</p>'+
  '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. The AI builds towards a combination or another plan, one soldier at a time, and starts each match with a different one. It sees only the soldiers on the field, not your drawing. Easy keeps its plan for the whole match. Normal looks at your army every five recruits, may change its plan, and still sends a random soldier now and then. Hard knows more plans and judges better. Expert checks every two recruits, never strays, and also answers your formation.</p>'+
  '<h3>Keyboard drawing</h3><p>Tab to the paper. Use arrow keys to move and Space to start or stop a line.</p>'
  modal('<div id="manual"><h2>Instructions</h2>'+(duel?'<p>Multiplayer continues while you read.</p>':'')+
  '<nav aria-label="Instructions">'+['Basics','Soldiers','Tactics'].map(name=>'<button>'+name+'</button>').join('')+'</nav><div id="chapter"></div></div>',actions)
+ const tabs=$('manual').querySelectorAll('nav button')
+ if(welcome||!battle){
+  $('close').hidden=true
+  const skip=document.createElement('button')
+  skip.id='skipGuide'
+  skip.className='gold'
+  skip.textContent='Skip'
+  skip.onclick=()=>dialog.close()
+  const header=document.createElement('div')
+  header.id='welcomeBar'
+  header.append($('manual').querySelector('h2'),skip)
+  $('manual').prepend(header)
+  if(welcome&&window.inkAccount&&!window.inkAccount.session&&!window.duel?.roomOpen)header.after(window.inkAccount.buttons())
+  skip.focus({preventScroll:true})
+ }
  const show=name=>{
-  for(const btn of $('manual').querySelectorAll('nav button'))btn.setAttribute('aria-pressed',btn.textContent===name)
+  for(const btn of tabs)btn.setAttribute('aria-pressed',btn.textContent===name)
   $('chapter').innerHTML=name==='Soldiers'?soldierGuide():name==='Tactics'?tacticsGuide():basics
    window.helpScenes?.mount($('chapter'))
-  dialog.scrollTop=0
+  dialog.scrollTop=$('chapter').scrollTop=0
  }
- for(const btn of $('manual').querySelectorAll('nav button'))btn.onclick=()=>show(btn.textContent)
+ for(const btn of tabs)btn.onclick=()=>show(btn.textContent)
  show(page)
 }
 $('help').onclick=()=>window.duel?.active?window.duel.help():instructions()
@@ -2979,6 +3018,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  })
 })()
 </script>
+<script src="accounts.js"></script>
 <script src="recorder.js"></script>
 <script src="guide.js"></script>
 <script src="verdict.js"></script>
@@ -3057,6 +3097,30 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  menu.id='menu';menu.textContent='Menu'
  $('brand').after(menu)
  let room,side=0,active=false,view='home',lastCount=0
+ let checkedWelcome=false
+ async function welcomeGuest(){
+  if(checkedWelcome||window.inkAccount?.session)return
+  checkedWelcome=true
+  const key='ink-siege-welcome-v2'
+  try{if(sessionStorage.getItem(key))return}catch{}
+  // Nicknames are assigned automatically and do not indicate a login.
+  const platform=window!==window.top||new URLSearchParams(location.search).has('useLocalSdk')||
+   ['localhost','127.0.0.1'].includes(location.hostname)||location.hostname.endsWith('.crazygames.com')
+  if(platform){
+   const signedIn=async()=>{
+    if(!await crazyGameReady)return false
+    const user=window.CrazyGames.SDK.user
+    return user?.isUserAccountAvailable&&!!await user.getUser()
+   }
+   try{
+    if(await Promise.race([signedIn(),new Promise(resolve=>setTimeout(()=>resolve(false),2000))]))return
+   }catch{}
+  }
+  // A late SDK response must never interrupt a match or a different dialog.
+  if(dialog.open||!['home','waiting'].includes(view))return
+  instructions('Basics',undefined,true)
+  try{sessionStorage.setItem(key,'1')}catch{}
+ }
  const rigs=new Map()
  let pending
  function complete(ok){
@@ -3101,7 +3165,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  // Whoever opens an invite never sees the first screen, so a room asks as well.
  function nameField(){
   const field=window.scores?.field()
-  if(field)panel.querySelector('h2').after(field)
+  if(field)(panel.querySelector('.accountButtons')||panel.querySelector('h2')).after(field)
  }
  function enter(){
   document.body.classList.remove('lobby')
@@ -3112,6 +3176,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   leave()
   window.practice?.close()
   screen('home','<h2>Choose your battle</h2>')
+  if(window.inkAccount)panel.querySelector('h2').after(window.inkAccount.buttons())
   nameField()
   button('Single player',()=>{view='solo';enter()},'gold')
   if(location.protocol==='file:'){
@@ -3127,7 +3192,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  menu.onclick=home
  function multiplayer(){
-  screen('multi','<h2>Multiplayer</h2><p>Create a room or enter your friend’s code.</p>')
+  screen('multi','<h2>Multiplayer</h2><p>Play a friend or find another player online.</p>')
   if(maps.length>1){
    // The same choice as in single player. Whoever joins plays on the map of the room.
    const label=document.createElement('label'),select=$('map').cloneNode(true)
@@ -3137,12 +3202,84 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    panel.insertBefore(label,$('notice'))
   }
   button('Create room',create,'gold')
+  button('Join room',joinMenu)
+  button('Search for an opponent',searchOnline,'blue findOpponent')
+  button('Back',home,'quiet')
+ }
+ function joinMenu(){
+  screen('joinMenu','<h2>Join room</h2>')
   const form=document.createElement('form')
   form.innerHTML='<label>Room code<input name="code" maxlength="6" minlength="6" required placeholder="ABC234" autocomplete="off" autocapitalize="characters"></label><button class="blue">Join room</button>'
   form.onsubmit=e=>{e.preventDefault();join(form.elements.code.value.trim().toUpperCase())}
   panel.insertBefore(form,$('notice'))
-  button('Back',home,'quiet')
+  button('Back',()=>{hangUp();multiplayer()},'quiet')
+  form.elements.code.focus()
  }
+ let search=null
+ function queueRequest(ticket,cancel=false){
+  return fetch(rooms.replace(/rooms$/,'matchmaking'),{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({key:ticket.key,cancel}),keepalive:cancel,
+   signal:AbortSignal.timeout(6000)
+  })
+ }
+ function stopSearch(){
+  const old=search
+  if(!old)return
+  search=null
+  clearTimeout(old.poll)
+  clearTimeout(old.deadline)
+  clearInterval(old.clock)
+  if(!old.matched)queueRequest(old,true).catch(()=>{})
+ }
+ function cancelSearch(){
+  stopSearch()
+  hangUp()
+  multiplayer()
+ }
+ function searchOnline(){
+  hangUp()
+  const ticket=search={key:crypto.randomUUID(),start:Date.now(),failures:0}
+  screen('search','<h2>Searching online…</h2><div id="searchClock">0:00</div><p>Waiting for another player. Your 30 seconds of preparation start as soon as you both connect.</p>')
+  button('Cancel search',cancelSearch)
+  ticket.clock=setInterval(()=>{
+   const seconds=Math.floor((Date.now()-ticket.start)/1000)
+   if($('searchClock'))$('searchClock').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+  },1000)
+  async function poll(){
+   try{
+    const response=await queueRequest(ticket)
+    if(!response.ok)throw Error(response.status)
+    const data=await response.json()
+    if(search!==ticket)return
+    if(data.code){
+     ticket.matched=true
+     clearInterval(ticket.clock)
+     screen('search','<h2>Opponent found!</h2><p>Connecting both players…</p>')
+     button('Cancel search',cancelSearch)
+     ticket.deadline=setTimeout(()=>{
+      if(search===ticket)searchOnline()
+     },15000)
+     enterRoom(data.code,ticket.key)
+     return
+    }
+    if(!data.waiting)throw Error('Search unavailable')
+    error('')
+    ticket.failures=0
+   }catch{
+    if(search!==ticket)return
+    if(++ticket.failures>=3){
+     cancelSearch()
+     error('Search unavailable. Check your connection and try again.')
+     return
+    }
+    error('Connection interrupted. Retrying…')
+   }
+   ticket.poll=setTimeout(poll,1500)
+  }
+  poll()
+ }
+ window.addEventListener('pagehide',()=>{if(search)cancelSearch()})
  window.addEventListener('hashchange',()=>{
   if(view==='home'||view==='multi')joinInvite()
  })
@@ -3172,6 +3309,13 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   join(code)
  }
  function waiting(m){
+  if(m.quick){
+   if(!search){
+    screen('waiting','<h2>Opponent found!</h2><p>Waiting for the other player to connect…</p>')
+    button('Cancel search',cancelSearch)
+   }
+   return
+  }
   if(view==='joining'||view==='waiting')clearInvite()
   const joined=m.ready.length===2
   screen('waiting','<h2>'+(joined?'Two players joined':'Invite a friend')+'</h2><div id="roomCode">'+room+'</div><p id="instructions"></p>')
@@ -3204,8 +3348,10 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    },'blue')
   }
   button('Leave room',home,'quiet')
+  welcomeGuest()
  }
  function begin(map){
+  stopSearch()
   if(dialog.open)dialog.close()
   view='duel';active=true;lastCount=0;rigs.clear()
   enter();document.body.classList.add('duel')
@@ -3280,6 +3426,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   try{room?sessionStorage.setItem(seatKey,JSON.stringify({room,key,reports})):sessionStorage.removeItem(seatKey)}catch{}
  }
  function hangUp(){
+  stopSearch()
   // A room that is still being created is not wanted any more.
   generation++
   if(!room)return
@@ -3399,7 +3546,12 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  // The room is gone, or this player is not in it.
  function over(text){
-  if(view==='joining'||view==='multi'){hangUp();error(text);return}
+  if(search){
+   cancelSearch()
+   error(text)
+   return
+  }
+  if(view==='joining'||view==='multi'||view==='joinMenu'){hangUp();error(text);return}
   if(finished&&!askedAgain&&!wantsReady){
    // Leave the result on the screen. Rematch then says why there is none.
    hangUp();farewell=text
@@ -3479,6 +3631,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   previous=tag
  }
  window.duel={
+  get roomOpen(){return !!room},
   get active(){return active},
   recruit(kind,lines,color,joined){
    pending={joined,lines,color,message:{type:'recruit',round,number:++number,kind}}
@@ -3488,7 +3641,10 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   help:()=>instructions('Basics',home)
  }
  home()
- if(!comeBack())joinInvite()
+ if(!comeBack()){
+  if(invited()===null)welcomeGuest()
+  else joinInvite()
+ }
 })()
 }
 // Report actual game transitions, including practice, rematches and room play.
