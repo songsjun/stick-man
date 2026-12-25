@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><title>Maps check</title>
+<style>body{margin:6px;font:11px/1.25 monospace;background:#ddd}#all{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}iframe{border:0;display:block;background:#fff}pre{margin:2px 0;white-space:pre-wrap}</style>
+<div id="all">loading</div>
+<script>
+// Temporary: Two Roads at several screen sizes. Copy to the test branch, look, remove.
+const q=new URLSearchParams(location.search),scene=q.get('scene')||'battle'
+const row=(rank,name,kills)=>({rank,name,kills,frames:3000+rank*60,difficulty:'Normal',pace:'Steady',me:rank===2})
+const fake="<script>window.recorder={watch(){},sketch(){},practice(){},sendPractice(){},restart(){},latest:'x',notice:'We save matches, drawings, your IP address and rough location to improve the game, stop cheating and match nearby players. Names, scores and cities are public.',call:async(m,p)=>({}),saved:async()=>true,look:async p=>p.includes('place')?{city:'Edmonton'}:{city:'Edmonton',total:5,rows:"+JSON.stringify([row(1,'Edmonton Troodon',22),row(2,'Edmonton Brachiosaurus',18),row(3,'Ann',15),row(4,'Bob',9)])+"}}<\/script>"
+const go=async()=>{
+ let src=await (await fetch('index.html')).text()
+ src=src.replace('<script src="recorder.js"><\/script>',()=>fake)
+ const all=document.getElementById('all');all.textContent=''
+ for(const s of (q.get('sizes')||'360x600,375x640,390x844').split(',')){
+  const [w,h]=s.split('x').map(Number),box=document.createElement('div'),f=document.createElement('iframe'),out=document.createElement('pre')
+  box.style.width=w+'px';f.width=w;f.height=h;f.srcdoc=src;box.append(f,out);all.append(box)
+  f.onload=()=>setTimeout(()=>{try{
+   const e=x=>f.contentWindow.eval(x),d=f.contentDocument,press=t=>[...d.querySelectorAll('button')].find(b=>b.textContent===t).click()
+   e('window.onerror=m=>window.bad=(window.bad||"")+m')
+   const put="window.put=k=>{strokes=sample(k).map(l=>dense(l).map(([x,y])=>[x*2.2-60,y*2.2-110]));submitSketch(false)};"
+   if(scene==='help'){press('Instructions')}
+   else{
+    press('Single player');e("$('map').value='two-roads';$('map').onchange()")
+    e("window.shape=(k,x=-60,y=-110)=>sample(k).map(l=>dense(l).map(([a,b])=>[a*2.2+x,b*2.2+y]));window.put=(k,road)=>{setAim(road);strokes=shape(k);submitSketch(false)}")
+    e('[[2,0],[4,0],[5,1]].forEach(x=>put(...x))')
+    if(scene!=='studio'){e('start();battle.step();hud()')
+     if(scene!=='prep')e('put(2,0);put(1,1);while(battle.frame<'+(+q.get('at')||2350)+')battle.step();hud()')
+     if(scene==='wait')e('battle.ink[0]=100;put(5,1);hud()')
+    }
+   }
+   setTimeout(()=>{
+    const cut=[],de=d.documentElement
+    for(const x of d.querySelectorAll('button,section,select,canvas,label,#hint')){
+     if(!x.checkVisibility()||['land','skirmish'].includes(x.id))continue
+     const a=x.getBoundingClientRect();if(!a.width)continue
+     if(a.left<-1||a.top<-1||a.right>w+1||a.bottom>h+1)cut.push((x.id||x.textContent.trim().slice(0,12))+' '+[a.left,a.top,a.right,a.bottom].map(Math.round))
+    }
+    out.textContent=s+(de.scrollHeight>h||de.scrollWidth>w?' SCROLLS '+de.scrollHeight:' fits')+(f.contentWindow.bad?' ERROR '+f.contentWindow.bad:'')+'\npad '+d.getElementById('pad').clientHeight+' select '+[...d.querySelectorAll('select')].filter(x=>x.checkVisibility()).map(x=>Math.round(x.clientWidth)+(x.selectedOptions[0]?.text??'')).join(' | ')+'\ncut: '+(cut.join('; ')||'none')
+   },900)
+  }catch(err){out.textContent=s+' '+err}},400)
+ }
+}
+go().catch(e=>document.getElementById('all').textContent=e)
+</script>
