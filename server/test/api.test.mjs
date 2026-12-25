@@ -443,3 +443,20 @@ test('tells a visitor their own rough place only', async () => {
   assert.equal(status, 200)
   assert.deepEqual(Object.keys(body).sort(), ['city', 'country', 'region'])
 })
+
+test('login code restores the same nickname and logout revokes only one session', async () => {
+  const ip = visit()
+  const post = (action, body, token) => call(ip, 'POST', '/v1/account/' + action, { body, token })
+  const created = await post('signup', { name: 'Prairie Hawk' })
+  assert.equal(created.status, 201)
+  const { code, token } = created.body
+  assert.equal((await post('login', { code: 'invalid' })).status, 401)
+  const rename = (token, name) => call(ip, 'PUT', '/v1/name', { token, body: { name } })
+  assert.equal((await rename(token, 'Blue Hawk')).status, 200)
+  const second = await post('login', { code: code.toLowerCase().match(/.{4}/g).join('-') })
+  assert.equal(second.body.name, 'Blue Hawk')
+  assert.ok(second.body.token !== token)
+  assert.equal((await post('logout', {}, token)).status, 200)
+  assert.equal((await rename(token, 'Red Hawk')).status, 401)
+  assert.equal((await rename(second.body.token, 'Gold Hawk')).status, 200)
+})

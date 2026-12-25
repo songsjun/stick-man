@@ -15,22 +15,24 @@
  const homes=['https://stickman.kapy.bar','https://stick-man.filda.workers.dev','https://stick-man-fork.filda.workers.dev']
  const api=homes.includes(location.origin)?location.origin:location.origin==='https://toktokfly.github.io'?homes[0]:null
  if(!api||new URLSearchParams(location.search).has('samples'))return
+ const session=window.inkAccount?.session
+ const storage=()=>session?sessionStorage:localStorage
  const key='ink-siege-recorder-v1'
  // Leave room in localStorage for the player's own drawing examples.
  const queueBytes=1_000_000,drawingBytes=150_000,eventLimit=4000,sampleFrames=120
  // token is a random id for this browser. queue holds matches not yet saved.
  function load(){
   try{
-   const saved=JSON.parse(localStorage.getItem(key))
-   return {token:saved.token||null,queue:Array.isArray(saved.queue)?saved.queue:[]}
-  }catch{return {token:null,queue:[]}}
+   const saved=JSON.parse(storage().getItem(key))
+   return {token:session?.token||saved.token||null,queue:Array.isArray(saved.queue)?saved.queue:[]}
+  }catch{return {token:session?.token||null,queue:[]}}
  }
  function change(edit){
   const data=load()
   edit(data)
   let text=JSON.stringify(data)
   while(text.length>queueBytes&&data.queue.length){data.queue.shift();text=JSON.stringify(data)}
-  localStorage.setItem(key,text)
+  storage().setItem(key,text)
  }
  // Without storage every visit would look like a new player, so stay off.
  try{change(()=>{})}catch{return}
@@ -59,7 +61,7 @@
    try{return await send(token)}
    catch(error){
     // The database no longer knows this token, for example after a reset.
-    if(error.status!==401||retry)throw error
+    if(session||error.status!==401||retry)throw error
     change(data=>{data.token=null})
    }
   }
@@ -104,13 +106,13 @@
  const practiceKey='ink-siege-practice-queue-v1',practiceBytes=300_000,lineBytes=20_000,batchBytes=50_000
  function waiting(){
   try{
-   const saved=JSON.parse(localStorage.getItem(practiceKey))
+   const saved=JSON.parse(storage().getItem(practiceKey))
    return Array.isArray(saved)?saved:[]
   }catch{return []}
  }
  function keepWaiting(list){
   while(list.length&&JSON.stringify(list).length>practiceBytes)list.shift()
-  try{localStorage.setItem(practiceKey,JSON.stringify(list))}catch{}
+  try{storage().setItem(practiceKey,JSON.stringify(list))}catch{}
  }
  // The oldest ones first, as many as fit in a request that may outlive the page.
  function batch(){

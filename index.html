@@ -371,8 +371,28 @@ dialog:has(#manual){width:min(680px,95vw);padding:14px 20px 22px}
 #manual{text-align:left;font-size:15px;line-height:1.45}
 #manual nav{display:flex;gap:6px;position:sticky;top:-14px;background:var(--paper);padding:9px 0;z-index:1}
 #manual nav button{flex:1;min-width:0;margin:0;padding:4px;min-height:38px;font-size:17px}
-#manual #skipGuide{flex:.8}
-@media(max-width:420px){#manual nav:has(#skipGuide) button{font-size:14px;padding:3px 1px}}
+/* Keep the welcome controls outside the scrolling chapter. */
+dialog:has(#welcomeBar){overflow:hidden;max-height:94dvh}
+dialog:has(#welcomeBar) #dialogBody{display:flex;flex-direction:column;height:min(760px,94dvh - 44px)}
+#manual:has(#welcomeBar){display:flex;flex-direction:column;min-height:0;flex:1}
+#welcomeBar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#welcomeBar h2{margin:0}
+#welcomeBar #skipGuide{margin:0;min-height:40px;width:auto;padding:5px 20px}
+#manual:has(#welcomeBar) nav{position:static;flex-shrink:0}
+#manual:has(#welcomeBar) #chapter{overflow-y:auto;overscroll-behavior:contain;flex:1;padding-right:4px}
+.accountButtons{display:flex;gap:10px}
+#manual .accountButtons button,#lounge .accountButtons button{flex:1;min-width:0;font-size:18px;padding:4px;margin:10px 0 2px;min-height:38px}
+#accountForm label{display:block;text-align:left}
+#accountInput,#privateCode{width:100%;font:17px Text;padding:10px;border:2px solid var(--ink);border-radius:10px;user-select:text;-webkit-user-select:text}
+#privateCode{font:clamp(12px,3.7vw,17px) monospace;text-align:center}
+#authError{color:#a42121}
+@media(max-height:480px){
+ dialog:has(#welcomeBar) #dialogBody{height:94dvh}
+ dialog:has(#welcomeBar){padding-block:4px}
+ dialog:has(#welcomeBar) #dialogBody>button{display:none}
+ #manual:has(#welcomeBar) nav{padding:4px 0}
+ #manual .accountButtons button{margin-top:4px;min-height:30px}
+}
 #manual [aria-pressed=true]{background:var(--blue);color:white}
 #manual h3{font:22px Show;color:#205adb;margin:16px 0 4px}
 #manual p{margin:6px 0}
@@ -2087,21 +2107,25 @@ function instructions(page='Basics',leave,welcome=false){
  modal('<div id="manual"><h2>Instructions</h2>'+(duel?'<p>Multiplayer continues while you read.</p>':'')+
  '<nav aria-label="Instructions">'+['Basics','Soldiers','Tactics'].map(name=>'<button>'+name+'</button>').join('')+'</nav><div id="chapter"></div></div>',actions)
  const tabs=$('manual').querySelectorAll('nav button')
- if(welcome){
+ if(welcome||!battle){
   $('close').hidden=true
   const skip=document.createElement('button')
   skip.id='skipGuide'
   skip.className='gold'
   skip.textContent='Skip'
   skip.onclick=()=>dialog.close()
-  $('manual').querySelector('nav').append(skip)
+  const header=document.createElement('div')
+  header.id='welcomeBar'
+  header.append($('manual').querySelector('h2'),skip)
+  $('manual').prepend(header)
+  if(welcome&&window.inkAccount&&!window.inkAccount.session&&!window.duel?.roomOpen)header.after(window.inkAccount.buttons())
   skip.focus({preventScroll:true})
  }
  const show=name=>{
   for(const btn of tabs)btn.setAttribute('aria-pressed',btn.textContent===name)
   $('chapter').innerHTML=name==='Soldiers'?soldierGuide():name==='Tactics'?tacticsGuide():basics
    window.helpScenes?.mount($('chapter'))
-  dialog.scrollTop=0
+  dialog.scrollTop=$('chapter').scrollTop=0
  }
  for(const btn of tabs)btn.onclick=()=>show(btn.textContent)
  show(page)
@@ -2944,6 +2968,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  })
 })()
 </script>
+<script src="accounts.js"></script>
 <script src="recorder.js"></script>
 <script src="guide.js"></script>
 <script src="verdict.js"></script>
@@ -3024,15 +3049,13 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  let room,side=0,active=false,view='home',lastCount=0
  let checkedWelcome=false
  async function welcomeGuest(){
-  if(checkedWelcome)return
+  if(checkedWelcome||window.inkAccount?.session)return
   checkedWelcome=true
-  const key='ink-siege-welcome-v1'
-  try{if(localStorage.getItem(key))return}catch{}
+  const key='ink-siege-welcome-v2'
   try{if(sessionStorage.getItem(key))return}catch{}
-  // The standalone game has guest names, including visits before this guide.
+  // Nicknames are assigned automatically and do not indicate a login.
   const platform=window!==window.top||new URLSearchParams(location.search).has('useLocalSdk')||
    ['localhost','127.0.0.1'].includes(location.hostname)||location.hostname.endsWith('.crazygames.com')
-  if(!platform&&window.scores?.returning)return
   if(platform){
    const signedIn=async()=>{
     if(!await crazyGameReady)return false
@@ -3046,9 +3069,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   // A late SDK response must never interrupt a match or a different dialog.
   if(dialog.open||!['home','waiting'].includes(view))return
   instructions('Basics',undefined,true)
-  try{localStorage.setItem(key,'1')}catch{
-   try{sessionStorage.setItem(key,'1')}catch{}
-  }
+  try{sessionStorage.setItem(key,'1')}catch{}
  }
  const rigs=new Map()
  let pending
@@ -3094,7 +3115,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  // Whoever opens an invite never sees the first screen, so a room asks as well.
  function nameField(){
   const field=window.scores?.field()
-  if(field)panel.querySelector('h2').after(field)
+  if(field)(panel.querySelector('.accountButtons')||panel.querySelector('h2')).after(field)
  }
  function enter(){
   document.body.classList.remove('lobby')
@@ -3105,6 +3126,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   leave()
   window.practice?.close()
   screen('home','<h2>Choose your battle</h2>')
+  if(window.inkAccount)panel.querySelector('h2').after(window.inkAccount.buttons())
   nameField()
   button('Single player',()=>{view='solo';enter()},'gold')
   if(location.protocol==='file:'){
@@ -3462,6 +3484,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   previous=tag
  }
  window.duel={
+  get roomOpen(){return !!room},
   get active(){return active},
   recruit(kind,lines,color,joined){
    pending={joined,lines,color,message:{type:'recruit',round,number:++number,kind}}
