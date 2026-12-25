@@ -502,6 +502,24 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 }
 .playing #paper h2{display:none}
 .playing #types canvas,.preparing #types canvas{display:none}
+/* Maps with several roads: where the next soldier goes, and the ink it costs. */
+#roads{position:absolute;right:6px;bottom:6px;display:grid;gap:7px}
+#roads[hidden],#supply[hidden]{display:none}
+#roads button{width:46px;height:42px;padding:0;border-radius:11px;background:#fffefad9;color:#9aa8b8;box-shadow:none;border-width:2px;border-color:#9aa8b8;display:grid;place-items:center}
+#roads button::before{content:'';width:20px;height:18px;background:currentColor;clip-path:polygon(50% 0,100% 60%,68% 60%,68% 100%,32% 100%,32% 60%,0 60%)}
+#roads button:last-child::before{transform:scaleY(-1)}
+#roads [aria-pressed=true]{background:var(--blue);color:white;border-color:var(--ink)}
+#supply{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:6px;pointer-events:none;font:15px/1.1 Show;color:#164cb8;max-width:calc(100% - 70px)}
+#supply span{display:flex;gap:6px;flex:none}
+#supply i{width:15px;height:15px;border:2px solid var(--ink);border-radius:2px 50% 50%;transform:rotate(45deg);background:linear-gradient(-45deg,var(--blue) var(--full),#fffefa 0)}
+#supply small{font-size:14px;background:#fffefad9;border-radius:6px;padding:0 4px}
+#supply.dry small{color:#b3480f}
+.clouded #opponent{display:none}
+#slots [data-road]{position:relative}
+#slots [data-road]::after{content:'';position:absolute;right:3px;top:4px;width:13px;height:12px;background:var(--blue);clip-path:polygon(50% 0,100% 60%,68% 60%,68% 100%,32% 100%,32% 60%,0 60%)}
+#slots [data-road='1']::after{transform:scaleY(-1)}
+#troops .road0{border-top:4px solid var(--blue)}
+#troops .road1{border-bottom:4px solid var(--blue)}
 /* Any screen with a finger instead of a mouse gets room to tap. */
 #colors button{position:relative}
 #colors button::after{content:'';position:absolute;inset:-9px -5px}
@@ -591,6 +609,8 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 <canvas id="pad" tabindex="0" aria-label="Draw a soldier. Arrow keys move the pencil. Space toggles drawing."></canvas>
 <div id="ghost">Draw here!<svg viewBox="0 0 70 55"><path d="M64 5Q80 43 7 40m12-10L6 40l12 10"/></svg></div>
 <div id="hint" role="status" hidden></div>
+<div id="supply" hidden><span></span><small role="status"></small></div>
+<div id="roads" role="group" aria-label="Road for your soldiers" hidden><button aria-label="Upper road" title="Upper road"></button><button aria-label="Lower road" title="Lower road"></button></div>
 </div>
 <div id="actions" class="row"><div id="colors" class="row" aria-label="Ink color"></div>
 <span id="autoLabel" role="status">Auto</span><button id="check" class="blue"><i data-i="check"></i><span id="checkLabel">Check drawing</span></button></div>
@@ -1628,7 +1648,13 @@ function castle(c,x,y,scale,side,fall=0){
  draw([[-74,-1],[72,-1]],null,ink,4)
  c.restore()
 }
-function scenery(canvas,play){
+// Where a road lies on the battlefield: roads part in front of a castle and meet again
+// at the other one. x is the place on the field, from 0 to 16.
+function roadY(w,h,road,x){
+ const part=Math.min(1,Math.max(0,Math.min(x,16-x)/3.2)),bend=.12+.88*part*part*(3-2*part)
+ return h*(w<h?.57:.63)+(road?1:-1)*h*.128*bend
+}
+function scenery(canvas,play,roads=1){
  const w=canvas.clientWidth,h=canvas.clientHeight,c=surface(canvas,w,h)
  const floor=h*(play?.38:.85),size=Math.min(w/1300,h/800)
  let seed=8
@@ -1678,7 +1704,19 @@ function scenery(canvas,play){
   const grass=c.createLinearGradient(0,floor,0,h)
   grass.addColorStop(0,'#6cb76c6b');grass.addColorStop(1,'#e4ed9200')
   c.fillStyle=grass;c.fillRect(0,floor,w,h-floor)
-  for(let j=0;j<5;j++){
+  if(roads>1){
+   for(let road=0;road<roads;road++){
+    const middle=Array.from({length:33},(_,i)=>[w*(.132+.736*i/32),roadY(w,h,road,i/2)])
+    path(c,middle,null,'#8fae5e',h*.118);path(c,middle,null,'#f6eaa6',h*.108)
+    for(let i=1;i<32;i+=2)path(c,[[middle[i][0]-5,middle[i][1]+rand()*h*.06-h*.03],[middle[i][0]+4,middle[i][1]+rand()*h*.06-h*.03]],null,'#d9c77a',1.5)
+   }
+   // A wood between the roads.
+   for(let i=0;i<15;i++){
+    const x=w*(.3+.4*(i+rand()*.6)/15),y=(roadY(w,h,0,8)+roadY(w,h,1,8))/2+(rand()-.3)*h*.035,z=h*(.05+rand()*.025)
+    path(c,[[x,y+z*.3],[x,y]],null,'#7d5a3c',3)
+    path(c,[[x-z*.42,y],[x-z*.2,y-z*.45],[x-z*.3,y-z*.42],[x,y-z],[x+z*.3,y-z*.42],[x+z*.2,y-z*.45],[x+z*.42,y]],'#679c88','#35604f',1.6)
+   }
+  }else for(let j=0;j<5;j++){
    const y=h*(w<h?.552:.61)+(j-2)*Math.min(h*.087,w*.12)
    oval(c,w*.5,y,w*.46,h*.026,'#fff4ad50')
   }
@@ -2084,15 +2122,23 @@ function soldierGuide(){
   (matchups.length?'<p>Damage per hit against specific troops · '+matchups.join(', ')+'</p>':'')+'</article>'
  }).join('')
 }
+function roadsHelp(){
+ const m=maps.find(m=>m.roads>1),{start,every,most}=m.ink
+ return '<h3>Map: '+m.name+'</h3><p>Two roads lead to each castle, and soldiers only fight on their own road. Draw a quick line up or down on the empty paper, or tap an arrow, to choose the road. It stays until you change it, so watch the other road too.</p>'+
+ '<p>Clouds hide the roads. You only see what is near your soldiers and your castle.</p>'+
+ '<p>Every soldier costs 1 ink. You begin with '+start+'. The battle starts early once both sides have used theirs, and then you get 1 more every '+every+' seconds, up to '+most+'. A finished drawing waits on the paper for its ink. Draw over it to send somebody else.</p>'+
+ '<p>Castles have '+m.castle+' HP and never recover here. Stickmen are fast, but hit castles with only '+Math.round(m.razing[0]*100)+'% of their strength.</p>'
+}
 function instructions(page='Basics',leave){
  const duel=!!window.duel?.active
  const actions=[[battle?'Resume':'Got it',()=>{},'blue']]
  if(duel&&leave)actions.push(['Leave room',leave])
  else if(battle&&!duel)actions.push(['End battle & edit army',editArmy])
- const basics='<div id="intro"></div><h3>Draw and deploy</h3><p>'+lineRule+' Open Soldiers to watch each one being drawn. Several lines work too.</p><p>A finished soldier deploys when you pause. Anything else waits for you to go on. Teach saves examples without deploying them.</p>'+
+ const basics='<div id="intro"></div>'+(currentMap().roads>1?roadsHelp():'')+'<h3>Draw and deploy</h3><p>'+lineRule+' Open Soldiers to watch each one being drawn. Several lines work too.</p><p>A finished soldier deploys when you pause. Anything else waits for you to go on. Teach saves examples without deploying them.</p>'+
  '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies.</p>'+
- '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. Both castles recover '+currentMap().repair+' HP each second up to '+currentMap().castle+' and fire at nearby enemies. Attack together to overcome repairs.</p>'+
+ '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. '+(currentMap().repair?'Both castles recover '+currentMap().repair+' HP each second up to '+currentMap().castle+' and fire at nearby enemies. Attack together to overcome repairs.':'Both castles have '+currentMap().castle+' HP, fire at nearby enemies and never recover.')+'</p>'+
  '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. The AI builds towards a combination or another plan, one soldier at a time, and starts each match with a different one. It sees only the soldiers on the field, not your drawing. Easy keeps its plan for the whole match. Normal looks at your army every five recruits, may change its plan, and still sends a random soldier now and then. Hard knows more plans and judges better. Expert checks every two recruits, never strays, and also answers your formation.</p>'+
+ (maps.some(m=>m.roads>1)&&currentMap().roads<2?roadsHelp():'')+
  '<h3>Keyboard drawing</h3><p>Tab to the paper. Use arrow keys to move and Space to start or stop a line.</p>'
  modal('<div id="manual"><h2>Instructions</h2>'+(duel?'<p>Multiplayer continues while you read.</p>':'')+
  '<nav aria-label="Instructions">'+['Basics','Soldiers','Tactics'].map(name=>'<button>'+name+'</button>').join('')+'</nav><div id="chapter"></div></div>',actions)
@@ -2108,7 +2154,7 @@ function instructions(page='Basics',leave){
 $('help').onclick=()=>window.duel?.active?window.duel.help():instructions()
 let strokes=[],team=[],editing=-1,color=ink,problem,pointer,battle,field,previous=0,carry=0
 const pad=$('pad')
-let pencil=null,penDown=false
+let pencil=null,penDown=false,touched=0
 // How long a pause ends a drawing, in ms: a clear soldier, then anything else.
 // Moving a mouse to the next line takes longer than lifting a finger.
 const pauses={mouse:[900,1900],other:[500,1200]}
@@ -2176,6 +2222,7 @@ pad.onkeydown=e=>{
  if(!delta&&e.code!=='Space')return
  e.preventDefault()
  pencil??=[0,0]
+ if(!delta&&!e.repeat&&!penDown)setAside()
  if(delta){
   const {w,h,scale}=coords()
   pencil=pencil.map((x,i)=>{
@@ -2185,7 +2232,7 @@ pad.onkeydown=e=>{
   if(penDown)strokes.at(-1).push(pencil)
   else{pause=pauses.mouse;scheduleAuto()}
  }else if(!e.repeat){
-  if(!penDown){cleared=null;strokes.push([pencil])}
+  if(!penDown){cleared=parked?.strokes??null;strokes.push([pencil])}
   else if(strokes.at(-1).length<2)strokes.pop()
   penDown=!penDown
   scheduleAuto()
@@ -2276,7 +2323,9 @@ function addPoint(e){
 pad.onpointerdown=e=>{
  if(pointer!=null||e.button!==0)return
  stopAuto()
- cleared=null
+ parked=null;setAside()
+ cleared=parked?.strokes??null
+ touched=performance.now()
  pencil=null;penDown=false
  pause=pauses[e.pointerType]||pauses.other
  pointer=e.pointerId;pad.setPointerCapture(pointer);problem=null;strokes.push([]);addPoint(e)
@@ -2286,6 +2335,12 @@ pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
  if(e.pointerId!==pointer)return
  if(e.type==='pointerup')addPoint(e)
  pointer=null
+ if(strokes.length===1&&!window.practice?.active&&!window.sketchBook?.teaching&&flick(strokes[0],performance.now()-touched)){
+  // The paper is as it was before.
+  strokes=parked?.strokes??[];waiting=parked;parked=null
+  paint();if(battle)supply()
+  return
+ }
  if(strokes.at(-1).length<2)strokes.pop()
  paint()
  if(e.type==='pointerup')scheduleAuto()
@@ -2295,13 +2350,71 @@ $('undo').onclick=()=>{
  const back=!strokes.length&&cleared
  forget();problem=null
  // A drawing that came back rests until the player goes on with it.
- if(back){strokes=back;paint();return}
+ if(back){strokes=back;paint();if(parked?.strokes===back)scheduleAuto();return}
+ waiting=null
  strokes.pop();paint();scheduleAuto()
 }
-$('clear').onclick=()=>{stopAuto();forget();strokes=[];problem=null;paint()}
+$('clear').onclick=()=>{stopAuto();waiting=null;forget();strokes=[];problem=null;paint()}
 function reset(){
  strokes=[];editing=-1;problem=null;color=ink
  roster();paint()
+}
+// ---- Maps with several roads and with ink ----
+// The road for the next soldier. It stays until the player changes it, with a quick
+// stroke up or down on the empty paper or with a tap on the arrows.
+let aim=0
+const roadButtons=[...$('roads').children]
+function setAim(road,quiet){
+ const changed=aim!==road
+ aim=road
+ roadButtons.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===aim))
+ if(quiet)return
+ if(changed)soundtrack.beep(road?440:660)
+ if(preparing)$('event').textContent=(road?'Lower':'Upper')+' road from now on.'
+ if(battle)hud()
+}
+roadButtons.forEach((btn,i)=>btn.onclick=()=>setAim(i))
+setAim(0,true)
+// One fast, long and straight stroke. In 2513 saved drawings, none began like that.
+function flick(line,ms){
+ if(currentMap().roads<2||ms>400||line.length<2)return
+ const [a,b]=[line[0],line.at(-1)],dx=Math.abs(b[0]-a[0]),dy=b[1]-a[1],d=dist(a,b)
+ if(d<70||Math.abs(dy)<2.5*dx||d<.95*line.reduce((n,p,i)=>i?n+dist(line[i-1],p):0,0))return
+ setAim(dy>0?1:0)
+ return true
+}
+// A finished drawing that has no ink yet stays on the paper. A new line replaces it,
+// and Undo brings it back.
+let waiting=null,parked=null
+function holdForInk(kind){
+ if(waiting?.strokes!==strokes)window.verdict?.show(kind)
+ waiting={strokes,kind};parked=null
+ supply()
+}
+function setAside(){
+ if(!waiting)return
+ window.recorder?.sketch(waiting.strokes,{kind:waiting.kind},-1)
+ parked=waiting;waiting=null
+ strokes=[]
+}
+function supply(){
+ const ink=battle?.ink?battle.inkOf(0):null,box=$('supply')
+ box.hidden=ink===null||battle.winner!==undefined
+ if(box.hidden)return
+ if(waiting&&waiting.strokes!==strokes)waiting=null
+ const {start,every,most}=battle.map.ink,early=battle.frame<1800,drops=early?start:most
+ const [row,note]=box.children
+ if(row.childElementCount!==drops)row.replaceChildren(...Array.from({length:drops},()=>document.createElement('i')))
+ ;[...row.children].forEach((drop,i)=>{
+  const full=Math.round(Math.min(1,Math.max(0,ink-i))*100)+'%'
+  if(drop.style.getPropertyValue('--full')!==full)drop.style.setProperty('--full',full)
+ })
+ box.classList.toggle('dry',ink<1)
+ const wait=early?'the battle':Math.max(1,Math.ceil((1-ink)*every))+'s'
+ const text=ink>=1?'':waiting?stats[waiting.kind].name+' waits for '+(early?'the battle':'ink · '+wait):early?'Ink used. It refills in battle.':'Ink in '+wait
+ if(note.textContent!==text)note.textContent=text
+ // Its ink is there.
+ if(waiting&&ink>=1&&pointer==null&&!$('paper').inert&&!dialog.open)submitSketch(true)
 }
 const noPlace=kind=>'No '+stats[kind].name+' on this map.'
 // Offers only the soldiers of the map, and shows its numbers.
@@ -2310,12 +2423,16 @@ function showMap(map){
  [...$('guide').children].forEach((btn,k)=>btn.hidden=!map.troops.includes(k))
  for(const badge of document.querySelectorAll('.hp small'))badge.textContent='+'+map.repair+' HP/sec'
  for(const meter of document.querySelectorAll('.hp meter'))meter.max=map.castle
+ $('roads').hidden=map.roads<2
+ document.body.classList.toggle('clouded',!!map.sight)
+ if(map.roads<2)setAim(0,true)
 }
 $('map').onchange=()=>{
  // The type that was picked may not fight here.
  typeButtons[0].click()
  showMap(chosenMap())
  const stranger=roster()
+ resize()
  // Phones have no room for the note.
  problem=stranger?{error:noPlace(stranger.kind)+' Tap it to remove it.'}:null
  paint()
@@ -2328,6 +2445,7 @@ function roster(){
   btn.ariaLabel=u?'Edit '+stats[u.kind].name:'Draw another soldier'
   if(u){
    btn.innerHTML='<canvas></canvas>';btn.className='filled'
+   if(chosenMap().roads>1)btn.dataset.road=u.road??0
    // Drawn before another map was chosen.
    if(!chosenMap().troops.includes(u.kind))btn.classList.add('stranger')
    miniature(btn.firstChild,u.rig,u.color)
@@ -2376,14 +2494,18 @@ function submitSketch(automatic){
  }
  window.recorder?.sketch(strokes,result,kind)
  function recruit(kind){
+  // Already named while it waited.
+  const named=waiting?.strokes===strokes
+  if(battle.ink&&!battle.affords(0)){holdForInk(kind);return}
   function joined(){
    $('event').textContent=stats[kind].name+' joined! Draw another.'
-   strokes=[];pencil=null;penDown=false;problem=null;paint();window.verdict?.show(kind)
+   waiting=null
+   strokes=[];pencil=null;penDown=false;problem=null;paint();if(!named)window.verdict?.show(kind)
    if(preparing)showTroops()
    hud()
   }
-  if(window.duel?.active)window.duel.recruit(kind,strokes,color,joined)
-  else if(battle.recruit({kind,rig,color}))joined()
+  if(window.duel?.active)window.duel.recruit(kind,strokes,color,joined,aim)
+  else if(battle.recruit({kind,rig,color,road:aim}))joined()
  }
  if(battle){recruit(kind);return}
  if(team.length>=5&&editing<0){
@@ -2391,7 +2513,7 @@ function submitSketch(automatic){
   paint();return
  }
 
- team[editing>=0?editing:team.length]={kind,rig,strokes,color}
+ team[editing>=0?editing:team.length]={kind,rig,strokes,color,road:aim}
  pencil=null;penDown=false
  window.verdict?.show(kind);reset()
  $('note').textContent=stats[kind].name+' joined · '+team.length+' / 5'
@@ -2399,12 +2521,13 @@ function submitSketch(automatic){
 let preparing=false,draft
 function showTroops(){
  $('troops').replaceChildren()
- const next=autoFormation(battle.units,0)
+ const next=new Map(battle.map.roads>1?[0,1].map(road=>[road,autoFormation(battle.on(road),0)]):[[undefined,autoFormation(battle.units,0)]])
  for(const u of battle.units.filter(u=>!u.side)){
   const canvas=document.createElement('canvas')
   canvas.ariaLabel=stats[u.kind].name
   miniature(canvas,u.rig,u.color)
-  if(next&&inFormation(next,u.kind))canvas.className='member'
+  if(u.road!=null)canvas.classList.add('road'+u.road)
+  if(next.get(u.road)&&inFormation(next.get(u.road),u.kind))canvas.classList.add('member')
   $('troops').append(canvas)
  }
 }
@@ -2423,7 +2546,7 @@ function endPrep(){
 function restoreDraft(){
  window.sketchBook?.exit()
  window.verdict?.clear()
- stopAuto();forget()
+ stopAuto();forget();waiting=parked=null
  chosenType=-1
  typeButtons.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===0))
  $('help').disabled=false
@@ -2481,7 +2604,7 @@ function beginGame(game){
  $('prepBar').hidden=$('reserves').hidden=false
  $('army').hidden=true
  $('autoLabel').textContent='Auto'
- $('event').textContent='Pause when your soldier is finished to deploy it.'
+ $('event').textContent=game.map.roads>1?'Flick up or down on the paper to change the road.':'Pause when your soldier is finished to deploy it.'
  showTroops()
  window.scrollTo(0,0);resize();previous=performance.now();carry=0;beep(660)
  if(!window.duel?.active)requestAnimationFrame(tick)
@@ -2533,10 +2656,11 @@ function hud(){
  if(prep)soundtrack.update(b)
  const seconds=Math.ceil(((prep?1800:12600)-b.frame)/60)
  const clock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+ supply()
  if(prep){
   $('prepClock').textContent=clock
-  $('numbers').textContent='You '+b.count[0]+'   ·   Enemy '+b.count[1]
-  showFormation(autoFormation(b.units,0))
+  $('numbers').textContent='You '+b.count[0]+'   ·   Enemy '+(b.map.sight?'hidden':b.count[1])
+  showFormation(autoFormation(b.on(aim),0))
   return
  }
  if(preparing){
@@ -2547,7 +2671,7 @@ function hud(){
   resize()
   return
  }
- if(!window.duel?.active)previewEnemy(b)
+ if(!window.duel?.active&&!b.map.sight)previewEnemy(b)
  b.updateShop?.()
  const timer=b.difficulty+'<br>'+clock
  if($('time').innerHTML!==timer)$('time').innerHTML=timer
@@ -2556,19 +2680,65 @@ function hud(){
   el.querySelector('meter').value=b.hp[i]
   el.querySelector('small').hidden=b.hp[i]>=b.map.castle||!b.map.repair||b.winner!==undefined
  })
- showFormation(b.formation[0])
+ showFormation(b.formation[2*aim])
  const allies=b.units.filter(u=>!u.side).length
- const status='You '+allies+' · Enemy '+(b.units.length-allies)
+ const foes=b.units.filter(u=>u.side&&(!b.map.sight||inSight(b,0,u.road,u.x))).length
+ const status='You '+allies+' · Enemy '+(b.map.sight&&b.winner===undefined?'in sight ':'')+foes
  if($('next').innerHTML!==status)$('next').innerHTML=status
 }
 function drawBattle(){
  soundtrack.update(battle)
  paintBattle(field,battle)
+ if(battle.map.sight&&battle.winner===undefined)guardRoads(field,battle)
+}
+// Clouds are made of round puffs, some for every step along a road. A puff shrinks
+// away where the player starts to see, and grows again behind the soldiers.
+const puffs=Array.from({length:32},(_,i)=>[0,1,2].map(j=>{
+ const odd=(n=>n-Math.floor(n))(Math.sin(i*12.9+j*78.2)*43758.5)
+ return {x:(i+.5+(odd-.5)*.8)/2,y:(j-1)*.62+(odd-.5)*.3,r:.78+odd*.34}
+}))
+function paintClouds(c,b,w,h,X){
+ const now=performance.now(),since=Math.min(.25,(now-(b.mistAt??now))/1000)
+ b.mistAt=now
+ b.mist??=Array.from({length:b.map.roads},(_,road)=>puffs.map((_,i)=>inSight(b,0,road,(i+.5)/2)?0:1))
+ const all=[],unit=h*.075,still=reducedMotion.matches
+ b.mist.forEach((sizes,road)=>sizes.forEach((size,i)=>{
+  const goal=inSight(b,0,road,(i+.5)/2)?0:1
+  size=sizes[i]=goal>size?Math.min(goal,size+since*1.6):Math.max(goal,size-since*3)
+  if(size>.02)for(const p of puffs[i])all.push([X(p.x)+(still?0:Math.sin(now/1700+i*1.7+p.y*3)*unit*.12),roadY(w,h,road,p.x)-unit*.25+p.y*unit,unit*p.r*size])
+ }))
+ for(const [x,y,z] of all)oval(c,x,y,z+1.6,z*.86+1.6,'#6f9fb8')
+ for(const [x,y,z] of all)oval(c,x,y,z,z*.86,'#fbfdf4')
+ all.forEach(([x,y,z],i)=>{if(i%4===1)path(c,[[x-z*.5,y+z*.3],[x-z*.1,y+z*.42],[x+z*.35,y+z*.34]],null,'#b9d3de',1.5)})
+}
+// Shows on the field which road is chosen, and raises the alarm at the castle.
+function guardRoads(c,b){
+ const w=c.canvas.clientWidth,h=c.canvas.clientHeight,now=performance.now(),X=x=>w*(.132+.736*x/16),z=Math.min(w/11,h*.089)*.36
+ const beat=reducedMotion.matches?.5:now/900%1
+ for(let i=0;i<3;i++){
+  const x=X(1.5+i*.75),y=roadY(w,h,aim,1.5+i*.75)+z*1.3
+  c.globalAlpha=.35+.65*Math.max(0,1-Math.abs(beat*3.4-i-.6))
+  path(c,[[x-z*.45,y-z*.6],[x+z*.35,y],[x-z*.45,y+z*.6]],null,'#fffefa',z*.62)
+  path(c,[[x-z*.45,y-z*.6],[x+z*.35,y],[x-z*.45,y+z*.6]],null,blue,z*.38)
+ }
+ c.globalAlpha=1
+ b.alarm??=[]
+ for(let road=0;road<b.map.roads;road++){
+  const near=b.units.some(u=>u.side&&u.road===road&&u.x<=b.map.sight)
+  if(near&&!(now-b.alarm[road]<4000))soundtrack.cue(({note},t)=>{for(const i of [0,1,2])note(t+i*.13,road?392:587,.12,.2,'square',road?370:622)})
+  if(!near)continue
+  b.alarm[road]=now
+  // Above the castle for the upper road, below it for the lower one.
+  const x=w*.07,y=road?roadY(w,h,1,4)+z*.9:h*(w<h?.556:.63)-200*Math.min(w/950,h/500)-z*1.1,s=z*(1.5+.22*Math.sin(now/110)*(reducedMotion.matches?0:1))
+  path(c,[[x,y-s*1.1],[x+s*1.2,y+s],[x-s*1.2,y+s]],'#ed5045','#fffefa',3)
+  path(c,[[x,y-s*.35],[x,y+s*.3]],null,'#fffefa',s*.3);oval(c,x,y+s*.68,s*.17,s*.17,'#fffefa')
+ }
 }
 // The help paints its own small battles with this too. They are larger on their
 // canvas (zoom), and soldiers walk to a new place in the ranks (ease).
 function paintBattle(c,b){
  const w=c.canvas.clientWidth,h=c.canvas.clientHeight,zoom=b.zoom||1
+ const roads=b.map?.roads??1,army=u=>b.formation[u.side+2*(u.road??0)]
  c.clearRect(0,0,w,h)
  for(let side=0;side<2;side++){
   castle(c,w*(side?.915:.085),h*(w<h?.556:.63),Math.min(w/950,h/500),side,b.hp[side]===0?b.fall||0:0)
@@ -2576,36 +2746,39 @@ function paintBattle(c,b){
  const size=Math.min(w/11,h*.089*zoom)
  const X=x=>w*(.132+.736*x/16)
  const spacing=Math.min(h*.087*zoom,size*1.32)
- const Y=(l,side)=>h*(w<h?.552:.61)+(l-2)*spacing*([1,.78,1,.54][b.formation[side]]??.94)
+ const row=(l,form)=>(l-2)*spacing*([1,.78,1,.54][form]??.94)
+ const Y=(l,side,road,x)=>roads>1?roadY(w,h,road,x)+size*.3+row(l,b.formation[side+2*road])*.38:h*(w<h?.552:.61)+row(l,b.formation[side])
+ // What the clouds hide is not painted.
+ const units=b.map?.sight?b.units.filter(u=>!u.side||inSight(b,0,u.road,u.x)):b.units
+ if(b.map?.sight)paintClouds(c,b,w,h,X)
  const now=performance.now(),effects=[]
  const positions=new Map()
  const slots=new Map()
- for(const side of [0,1]){
-  const layout=layouts[formations[b.formation[side]].name]
-  if(!layout)continue
-  for(const [kind,lane,depth] of layout){
-   const soldier=b.units.find(u=>u.side===side&&u.kind===kind&&!slots.has(u))
+ b.formation.forEach((form,i)=>{
+  for(const [kind,lane,depth] of layouts[formations[form].name]??[]){
+   const soldier=units.find(u=>u.side===i%2&&(u.road??0)===i>>1&&u.kind===kind&&!slots.has(u))
    if(soldier)slots.set(soldier,{lane,depth})
   }
- }
+ })
  // The player's soldiers that make up the formation glow, brightest when it forms.
- const formed=b.formation[0],figures=[]
- if(b.glow?.formation!==formed)b.glow={formation:formed,since:now}
- const burst=Math.max(0,1-(now-b.glow.since)/900)
- const members=formed&&(kind=>inFormation(formed,kind))
- const ranks=[new Map(),new Map()]
- for(let u of b.units.slice().sort((a,b)=>a.lane-b.lane||a.side-b.side||(a.side?1:-1)*(a.x-b.x))){
+ const figures=[],glows=b.glows??=[]
+ for(let road=0;road<roads;road++){
+  const formation=b.formation[2*road]
+  if(glows[road]?.formation!==formation)glows[road]={formation,since:now}
+ }
+ const ranks=b.formation.map(()=>new Map())
+ for(let u of units.slice().sort((a,b)=>a.lane-b.lane||a.side-b.side||(a.side?1:-1)*(a.x-b.x))){
   // Stagger soldiers sharing a lane without changing their combat distance.
   const elapsed=u.seenAt==null?0:Math.max(0,now-u.seenAt)
   u.displayX=u.seenAt==null?u.x:u.fromX+(u.x-u.fromX)*Math.min(1,elapsed/u.blendMs)
-  const form=b.formation[u.side]
+  const form=army(u),road=u.road??0
   const slot=slots.get(u),lane=u.flanking?(u.lane%2?4.6:-.6):slot?.lane??u.lane
   const offset=slot?slot.depth:form===2?Math.abs(u.lane-2)*.47:form===3?u.lane*.48:form===4?(u.kind===3?0:.72):form===5?(u.lane===0||u.lane===4?0:1.05):0
   if(b.ease){
    u.rankLane=lane;u.rankDepth=offset
    u.seenLane??=lane;u.seenDepth??=offset
   }
-  const row=ranks[u.side],last=row.get(lane),base=X(u.displayX)+(u.side?1:-1)*(b.ease?u.seenDepth:offset)*size
+  const row=ranks[u.side+2*road],last=row.get(lane),base=X(u.displayX)+(u.side?1:-1)*(b.ease?u.seenDepth:offset)*size
   let x=base
   if(last!==undefined&&Math.abs(last-base)<size*.76)x=last+(u.side?1:-1)*size*.76
   x=Math.max(size*.4,Math.min(w-size*.4,x))
@@ -2621,11 +2794,11 @@ function paintBattle(c,b){
   const motion=reducedMotion.matches?0:1
   // The lunge and knockback are visual only. Never move a unit's hitbox.
   x+=face*size*((ranged?.04:.18)*thrust-.21*recoil)*motion
-  const y=Y(b.ease?u.seenLane:lane,u.side)-size*.055*recoil*motion
+  const y=Y(b.ease?u.seenLane:lane,u.side,road,u.displayX)-size*.055*recoil*motion
   positions.set(u,[x,y-size*.52])
   // The glow lies under all soldiers, so that it never covers one of them.
-  if(members&&!u.side&&members(u.kind)){
-   const wide=.2+.3*burst*motion
+  if(form&&!u.side&&inFormation(form,u.kind)){
+   const burst=Math.max(0,1-(now-glows[road].since)/900),wide=.2+.3*burst*motion
    oval(c,x,y,size*.5,size*.15,gold,'#7a4b00',1)
    puppet(c,u.rig||models[u.kind],x,y,size,gold,gait*motion,swing,face,null,wide)
   }
@@ -2633,12 +2806,12 @@ function paintBattle(c,b){
   oval(c,x,y,size*.4,size*.08,u.anvil?'#249ccf99':u.flanking?'#ffa500cc':'#24333330')
   puppet(c,u.rig||models[u.kind],x,y,size,impact?'#ff7537':u.color||ink,gait*motion,swing,face,col)
   if(ranged&&attack<.4){
-   arrow(c,x,y-size*.52,X(u.aim.x),Y(u.aim.lane,1-u.side)-size*.52,attack/.4,size*.55,size*.54,col)
+   arrow(c,x,y-size*.52,X(u.aim.x),Y(u.aim.lane,1-u.side,road,u.aim.x)-size*.52,attack/.4,size*.55,size*.54,col)
   }
   if(motion&&attack<.65){
    const atCastle=u.aim.x===0||u.aim.x===16
    const tx=ranged||atCastle?X(u.aim.x):x+face*size*.45
-   const ty=ranged?Y(u.aim.lane,1-u.side)-size*.52:y-size*.75
+   const ty=ranged?Y(u.aim.lane,1-u.side,road,u.aim.x)-size*.52:y-size*.75
    effects.push([tx,ty,size,attack-(ranged?.4:.16)])
   }
   if(motion&&hurt<.22)effects.push([x-face*size*.25,y-size*.57,size,hurt])
@@ -2653,6 +2826,7 @@ function paintBattle(c,b){
  for(const {target,side,start,seenAt} of b.arrows){
   const x0=w*(side?.915:.085)+(side?-1:1)*48*scale
   const y0=h*(w<h?.556:.63)-95*scale
+  if(!positions.has(target))continue
   const [x1,y1]=positions.get(target)
   const progress=(b.frame-start+(seenAt==null?0:(now-seenAt)*.06))/tower.flight
   if(progress<1)arrow(c,x0,y0,x1,y1,progress,size*1.22,Math.max(17,size*.68),side?red:blue)
@@ -2713,7 +2887,7 @@ function showMenu(){
 reducedMotion.addEventListener('change',showMenu)
 function resize(){
  showMenu()
- scenery($('land'),!!battle&&!preparing)
+ scenery($('land'),!!battle&&!preparing,battle?.map.roads)
  if(preparing){hud();paint()}
  else if(battle){field=surface($('field'),$('field').clientWidth,$('field').clientHeight);hud();drawBattle();paint()}
  else paint()
@@ -3177,7 +3351,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   screen('waiting','<h2>'+(joined?'Two players joined':'Invite a friend')+'</h2><div id="roomCode">'+room+'</div><p id="instructions"></p>')
   nameField()
   const map=findMap(m.map)
-  $('instructions').textContent=(maps.length>1?'Map: '+map.name+', '+map.about.toLowerCase()+'. ':'')+(joined?'Both start with a blank page. Draw during 30s prep and keep recruiting in battle. Your opponent sees soldier types. '+(window.recorder?.notice??'Your sketches stay on this device.'):'Send your friend a link to join, or share the room code.')
+  $('instructions').textContent=(maps.length>1?'Map: '+map.name+', '+map.about.toLowerCase()+'. ':'')+(joined?'Both start with a blank page. Draw during 30s prep and keep recruiting in battle. '+(map.sight?'Your opponent only sees soldiers outside the clouds. ':'Your opponent sees soldier types. ')+(window.recorder?.notice??'Your sketches stay on this device.'):'Send your friend a link to join, or share the room code.')
   if(joined){
    const ready=button(m.ready[side]?'Waiting for friend…':'Ready',askReady,'gold')
    ready.disabled=m.ready[side]
@@ -3223,7 +3397,8 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  function state(m){
   if(!active)return
   if(side){
-   m.hp.reverse();m.count.reverse();m.formation.reverse()
+   m.hp.reverse();m.count.reverse()
+   m.formation=m.formation.map((_,army)=>m.formation[army^1])
    if(m.winner!==undefined&&m.winner<2)m.winner=1-m.winner
    for(const u of m.units){
     u.side=1-u.side;u.x=16-u.x;u.home=16-u.home
@@ -3250,6 +3425,8 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    a.target=ids.get(a.target)
    a.seenAt=now
   }
+  // The room only tells the own ink.
+  if(m.ink!=null)m.ink=[m.ink,0]
   const mode=m.frame<1800?'hold':'charge'
   Object.assign(battle,m,{mode,otherMode:mode})
   window.recorder?.watch(battle,{seat:side,code:room,round,report:reports[round],proof:key})
@@ -3334,7 +3511,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    if(m.closed)return over(m.closed)
    // Too many visits from this address. A player with a seat tries again later.
    if(m.busy)return met||view==='returning'?lost(10000):over(m.busy)
-   if(m.refused){if(pending?.message.number===m.number){complete(false);error(m.refused)}return}
+   if(m.refused){if(pending?.message.number===m.number){complete(false);if(!m.ink)error(m.refused)}return}
    if(fresh&&!met)remember()
    tries=0;met=true
    receive(m)
@@ -3480,8 +3657,8 @@ if(typeof module!=='undefined')module.exports=strokeMatch
  }
  window.duel={
   get active(){return active},
-  recruit(kind,lines,color,joined){
-   pending={joined,lines,color,message:{type:'recruit',round,number:++number,kind}}
+  recruit(kind,lines,color,joined,road){
+   pending={joined,lines,color,message:{type:'recruit',round,number:++number,kind,road}}
    $('paper').inert=true
    send(pending.message)
   },

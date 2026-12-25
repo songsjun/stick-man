@@ -4,7 +4,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import rules from '../../battle.js'
 
-const { Battle, maps, findMap } = rules
+const { Battle, maps, findMap, inSight } = rules
 const SECOND = 1000, MINUTE = 60 * SECOND
 // How long a player may be gone once a match has begun. In a room that still waits
 // for its first match, only the guest's seat is given up then.
@@ -29,7 +29,8 @@ export class Room extends DurableObject {
     const saved = ctx.storage.kv.get('room')
     this.room = saved?.room ?? null
     // Storage keeps a plain copy, in which arrows still point at the same soldiers.
-    this.battle = saved?.battle ? Object.assign(newBattle(saved.room.map), saved.battle) : null
+    // The map comes from this version of the code: a copy may lack a newer setting.
+    this.battle = saved?.battle ? Object.assign(newBattle(saved.room.map), saved.battle, { map: findMap(saved.room.map) }) : null
     // Only for tests, which cannot wait for a whole battle.
     this.speed = Number(env.ROOM_SPEED) || 1
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
@@ -163,13 +164,16 @@ export class Room extends DurableObject {
   }
 
   // A number that was already used comes from a page that did not hear the answer.
-  recruit(side, { number, kind }, answer) {
+  recruit(side, { number, kind, road = 0 }, answer) {
     const { battle } = this, own = this.room.seats[side]
     if (!battle || !Number.isInteger(number) || !battle.map.troops.includes(kind)) return
+    if (!Number.isInteger(road) || road < 0 || road >= battle.map.roads) return
     if (number > own.taken) {
       // The leaderboard believes the same number, see scores.js.
       if (battle.count[side] >= 5 + battle.frame / 60) return answer({ refused: 'That was too fast. Try again.', number })
-      battle.spawn(side, { kind })
+      // The page counts the ink too, but a message can be faster than its clock.
+      if (!battle.affords(side)) return answer({ refused: 'Waiting for ink…', number, ink: true })
+      battle.spawn(side, { kind, road })
       battle.units.at(-1).id = side + '-' + number
       own.taken = number
       this.save()
@@ -259,7 +263,7 @@ export class Room extends DurableObject {
     const { room: { code, map, round, seats }, battle } = this
     return {
       side, taken: seats[side].taken, code, map, round, ready: seats.map(s => s.ready), away: seats.map(s => !!s.away),
-      ...(battle && { game: picture(battle) })
+      ...(battle && { game: picture(battle, side) })
     }
   }
 
@@ -354,13 +358,25 @@ export function refuse(message, forNow) {
   return new Response(null, { status: 101, webSocket: page })
 }
 
-// What a page needs to draw the battle, about 100 bytes for each soldier.
+// What a page needs to draw the battle, about 100 bytes for each soldier. Whatever the
+// clouds hide from this side stays here, so that no changed page can show it.
 const short = n => Math.round(n * 1000) / 1000
-function picture({ frame, winner, hp, count, formation, units, arrows }) {
+function picture(battle, side) {
+  const { frame, winner, hp, map } = battle, foe = 1 - side
+  let { count, formation, units, arrows } = battle
+  if (map.sight && winner === undefined) {
+    const fallen = count[foe] - units.filter(u => u.side === foe).length
+    units = units.filter(u => u.side === side || inSight(battle, side, u.road, u.x))
+    // Of the enemy, this side knows those it sees and those it has beaten.
+    const known = fallen + units.filter(u => u.side === foe).length
+    count = count.map((n, i) => i === side ? n : known)
+    formation = formation.map((f, army) => army % 2 === side || units.some(u => u.side === foe && u.road === army >> 1) ? f : 0)
+    arrows = arrows.filter(a => units.includes(a.target))
+  }
   return {
-    frame, winner, hp, count, formation,
+    frame, winner, hp, count, formation, ink: battle.ink?.[side],
     units: units.map(u => ({
-      id: u.id, kind: u.kind, side: u.side, lane: u.lane, home: short(u.home), x: short(u.x), hp: u.hp, walk: short(u.walk),
+      id: u.id, kind: u.kind, side: u.side, road: u.road, lane: u.lane, home: short(u.home), x: short(u.x), hp: u.hp, walk: short(u.walk),
       direction: u.direction, moving: u.moving || undefined, strike: u.strike, aim: u.aim && { x: short(u.aim.x), lane: u.aim.lane },
       hurt: u.hurt, anvil: u.anvil || undefined, flanking: u.flanking || undefined
     })),

@@ -24,13 +24,16 @@ export const paces = { Relaxed: 7, Steady: 5, Quick: 3, Blitz: 2 }
 // Nobody draws more than one soldier a second for long.
 const believable = (recruits, frames) => recruits <= 5 + frames / 60
 
+// Frames that pass at once where the battle begins as soon as the ink is used up.
+const early = map => map.ink ? PREPARATION : 0
+
 // Kills of a match that may go on a board, otherwise null: only a win that
 // destroyed the castle counts. The battle runs in the browser, so a forged report
 // is possible. This refuses numbers that do not fit together, without replaying.
-export function countKills(r) {
+export function countKills(r, map = rules.maps[0]) {
   const own = r.seat, foe = 1 - own
   if (r.ended !== 'finished' || r.mode !== 'solo' || r.winner !== own || r.hp[foe] !== 0) return null
-  if (r.frames <= PREPARATION || r.frames > LONGEST || r.seconds < r.frames / 60 * 0.95 - 3) return null
+  if (r.frames <= PREPARATION || r.frames > LONGEST || r.seconds < (r.frames - early(map)) / 60 * 0.95 - 3) return null
   const alive = new Map(), seen = [0, 0]
   let last = 0, lost = 0
   for (const [frame, what, side, , number] of r.timeline) {

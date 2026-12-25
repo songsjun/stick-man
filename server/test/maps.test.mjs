@@ -3,8 +3,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import rules from '../../battle.js'
 import { realmOf } from '../src/scores.js'
-const {Battle,maps,findMap,stats}=rules
-const small={id:'small',name:'Small',about:'For tests',troops:[1,2,3],castle:200,repair:7}
+const {Battle,maps,findMap,stats,inSight}=rules
+const small={id:'small',name:'Small',about:'For tests',troops:[1,2,3],castle:200,repair:7,razing:{},roads:1,sight:null,ink:null}
+const two=findMap('two-roads'),duel=map=>new Battle([],null,'Duel',undefined,map)
+const until=(b,frame)=>{while(b.frame<frame&&b.winner===undefined)b.step()}
 const levels=['Easy','Normal','Hard','Expert']
 
 test('every map can be stored, found and played by the AI',()=>{
@@ -19,7 +21,8 @@ test('every map can be stored, found and played by the AI',()=>{
   for(const level of levels){
    const b=new Battle([{kind:map.troops[0]}],undefined,level,'Blitz',map),sent=new Set()
    for(let i=0;i<9000&&b.winner===undefined;i++){b.step();for(const u of b.units)sent.add(u.kind)}
-   assert.ok(b.count[1]>10)
+   // Where soldiers cost ink, a battle can be over before the AI has sent many.
+   assert.ok(b.count[1]>(map.ink?5:10))
    for(const kind of sent)assert.ok(map.troops.includes(kind),map.id+' '+level+' '+kind)
   }
  }
@@ -43,4 +46,73 @@ test('the scores of each map stay apart, the old ones belong to the first map',(
  assert.equal(realmOf('b.example',env,small),'live/small')
  assert.equal(realmOf('test.example',env,small),'test.example/small')
  assert.equal(realmOf(null,env,small),null)
+})
+
+test('soldiers only meet those on their own road',()=>{
+ const b=duel({...two,ink:null})
+ b.recruit({kind:2,road:0});b.recruit({kind:2,road:1},1);b.frame=1799
+ until(b,1800+8*60)
+ assert.deepEqual(b.units.map(u=>[u.road,u.hp]),[[0,100],[1,100]])
+ assert.ok(b.units[0].x>b.units[1].x)
+ const c=duel({...two,ink:null})
+ c.recruit({kind:2,road:1});c.recruit({kind:2,road:1},1);c.frame=1799
+ until(c,1800+8*60)
+ assert.ok(!c.units.length||c.units.every(u=>u.hp<100))
+})
+
+test('each road has formations of its own',()=>{
+ const b=duel({...two,ink:null})
+ b.recruit({kind:5,road:0});b.recruit({kind:2,road:1});b.frame=1799;until(b,1862)
+ assert.deepEqual(b.formation,[0,0,0,0])
+ b.recruit({kind:2,road:0});until(b,1922)
+ assert.deepEqual(b.formation,[6,0,0,0])
+})
+
+test('a Stickman hits castles with 60 percent on two roads, and castles never recover',()=>{
+ const hits=map=>{const b=duel({...map,ink:null,castle:1000,repair:0});b.recruit({kind:0,road:0});b.units[0].x=15.9;b.frame=1799;until(b,1802);return 1000-b.hp[1]}
+ // Alone at the castle, it goes in Wedge.
+ assert.equal(hits(findMap('field')),21)
+ assert.equal(hits(two),13)
+ assert.equal(two.repair,0)
+})
+
+test('ink pays for soldiers, comes back in battle and ends the preparation',()=>{
+ const b=duel(two)
+ for(let i=0;i<5;i++)assert.equal(b.recruit({kind:3,road:i%2}),true)
+ assert.equal(b.recruit({kind:3}),false)
+ until(b,600);assert.equal(b.inkOf(0),0)
+ for(let i=0;i<5;i++)assert.equal(b.recruit({kind:3,road:i%2},1),true)
+ b.step();assert.equal(b.frame,1800-3*60)
+ until(b,1800+6*60-1);assert.equal(b.affords(0),false)
+ until(b,1800+6*60);assert.equal(b.affords(0),true)
+ assert.equal(b.recruit({kind:3,road:0}),true);assert.equal(b.affords(0),false)
+ const saver=duel(two);until(saver,1800+60*60)
+ assert.equal(saver.inkOf(0),5,'the opening ink is kept, but nothing is added on top')
+ saver.recruit({kind:3},0);saver.recruit({kind:3},0);until(saver,saver.frame+30*60)
+ assert.equal(saver.inkOf(0),4)
+})
+
+test('clouds hide what is far from the castle and the soldiers, until the end',()=>{
+ const b=duel({...two,ink:null})
+ b.recruit({kind:2,road:0});b.recruit({kind:1,road:1},1)
+ assert.equal(inSight(b,0,1,16),false);assert.equal(inSight(b,0,1,4.9),true)
+ b.units[0].x=9
+ assert.equal(inSight(b,0,0,13.9),true);assert.equal(inSight(b,0,0,14.1),false)
+ assert.equal(inSight(b,0,1,13),false,'a soldier only sees its own road')
+ b.winner=0;assert.equal(inSight(b,0,1,16),true)
+ assert.equal(inSight(duel(findMap('field')),0,0,16),true)
+})
+
+test('the AI on two roads pays with ink, uses both roads and never looks into the clouds',()=>{
+ for(const level of levels){
+  const b=new Battle([{kind:2,road:0}],undefined,level,'Blitz',two),roads=new Set()
+  for(let i=0;i<6000&&b.winner===undefined;i++){
+   b.step();b.hp=[1000,1000]
+   for(const u of b.units)if(u.side)roads.add(u.road)
+   if(b.mind)for(const seen of b.mind.seen)for(const [u,s] of seen)if(s.frame===b.frame)assert.ok(inSight(b,1,u.road,u.x)||u.hp<=0)
+   if(i%400===0)b.recruit({kind:i/400%7,road:i/400%2})
+  }
+  assert.ok(b.count[1]<=5+(b.frame-1800)/360+1,level+' '+b.count[1])
+  assert.equal(roads.size,2,level)
+ }
 })

@@ -70,9 +70,11 @@
   })
   const find=new Map(units.map(u=>[u.key,u]))
   return {
+   // The clouds are gone after the battle, and what they hid may be shown.
+   map:{roads:take.battle.map.roads},
    zoom,frame,units,hp:a.hp,formation:a.formation,kills:a.kills,
    arrows:a.arrows.filter(r=>find.has(r.target)).map(r=>({...r,target:find.get(r.target)})),
-   glow:{formation:a.formation[0],since:performance.now()-Math.max(0,frame-a.since)/.06}
+   glows:a.formation.filter((_,i)=>i%2===0).map((formation,road)=>({formation,since:road?0:performance.now()-Math.max(0,frame-a.since)/.06}))
   }
  }
  // A canvas that is not on the page has no size of its own, which the game's painters read.
@@ -114,7 +116,7 @@
   const c=sheet(W,H,ratio),field=sheet(W,battleHeight,ratio),land=sheet(W,battleHeight,ratio),top=170
   // scenery() picks a size for the screen. Keep a copy in the size needed here.
   const wide=sheet(W,battleHeight,1).canvas
-  scenery(wide,true)
+  scenery(wide,true,take?.battle.map.roads)
   land.drawImage(wide,0,0,W,battleHeight)
   const zoom=1.1*W/11/(battleHeight*.089)
   return {c,H,

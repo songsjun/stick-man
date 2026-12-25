@@ -119,9 +119,17 @@ function hammerMissing(units,side){
 // What differs from map to map. A new map is a new entry here. Matches store the id,
 // so it never changes, and those from before there were maps count for the first one.
 // troops: who may fight there. castle: its health, at most. repair: health a castle
-// gets back each second. Everything else in this file holds on every map.
+// gets back each second. razing: what a soldier's hits on a castle count, if not all.
+// roads: soldiers only meet those on their own road, and each road has formations and
+// five at full strength of its own. The two castles stand at the ends of all roads.
+// sight: clouds hide every road, except this near to a side's castle and soldiers.
+// ink: every soldier costs one. A side has start before the battle, and in battle gets
+// one more every so many seconds as long as it has fewer than most. The preparation is
+// over as soon as both have used theirs. null for sight or ink: no such thing.
+// Everything else in this file holds on every map.
 const maps=[
- {id:'field',name:'Open Field',about:'One road',troops:[0,1,2,3,4,5,6],castle:500,repair:50}
+ {id:'field',name:'Open Field',about:'One road',troops:[0,1,2,3,4,5,6],castle:500,repair:50,razing:{},roads:1,sight:null,ink:null},
+ {id:'two-roads',name:'Two Roads',about:'Clouds and ink',troops:[0,1,2,3,4,5,6],castle:1000,repair:0,razing:{0:.6},roads:2,sight:5,ink:{start:5,every:6,most:4}}
 ]
 // The map with this id, the first one for no id, undefined for one nobody knows.
 const findMap=id=>id==null?maps[0]:maps.find(m=>m.id===id)
@@ -166,6 +174,31 @@ const planners={
  Hard:{knows:2,review:4,guess:1.5,stay:.3,stray:.2},
  Expert:{knows:3,review:2,guess:.8,stay:.2,stray:0}
 }
+// ---- The AI on a map with several roads ----
+// What is left of four soldiers after they met four of another kind, less what is left
+// of those. Measured in the middle of a road.
+const meetings=[
+ [0,.5,-.66,-.33,.81,-.3,.5],
+ [-.5,0,.33,.59,-.34,.63,-.02],
+ [.66,-.33,0,.65,.17,.39,-.45],
+ [.33,-.59,-.65,0,.67,-.58,-.57],
+ [-.81,.34,-.17,-.67,0,-.63,-.36],
+ [.3,-.63,-.39,.58,.63,0,-.58],
+ [-.5,.02,.45,.57,.36,.58,0]
+]
+const worth=[.8,1,1,.9,1,1.1,1.2]
+const openings=[[2,5],[2,5,1],[2],[1],[6]]
+// How often the AI thinks before it picks a road and a kind. Otherwise it stays on its
+// road, and sends anybody. rest: seconds it takes for a soldier on top of its speed.
+// Ink limits everybody, so without a rest even a slow AI would be as fast as a player.
+const scouts={Easy:{road:.2,kind:.1,rest:5},Normal:{road:.5,kind:.45,rest:2},Hard:{road:.8,kind:.75,rest:0},Expert:{road:1,kind:.95,rest:0}}
+// True where a side can see: near its castle and its soldiers, everywhere without
+// clouds and after the battle.
+function inSight(b,side,road,x){
+ const {sight}=b.map
+ return !sight||b.winner!==undefined||Math.abs(x-(side?16:0))<=sight||
+  b.units.some(u=>u.side===side&&u.road===road&&Math.abs(u.x-x)<=sight)
+}
 // How well one army should do against another, above 0 is good. Reach counts for
 // a lot, because soldiers strike while the others are still walking up.
 function matchup(mix,form,foes,foeForm){
@@ -193,11 +226,14 @@ class Battle {
   this.mode='hold'
   this.otherMode=drawEnemy?'charge':'hold'
   this.count=[0,0]
-  this.formation=[0,0]
-  this.formReady=[0,0]
+  // One for each side on the first road, then the same for the next road.
+  this.formation=Array(2*map.roads).fill(0)
+  this.formReady=Array(2*map.roads).fill(0)
+  // In frames of refilling, so that it stays a whole number. See affords().
+  if(map.ink)this.ink=[0,0].fill(map.ink.start*map.ink.every*60)
   this.hammerReady=[0,0]
   if(drawEnemy){
-   this.enemyInterval=60*(aiPaces[pace]||aiPaces.Steady)
+   this.enemyInterval=60*(aiPaces[pace]||aiPaces.Steady)+(map.roads>1?60*scouts[difficulty].rest:0)
    this.enemyDue=this.enemyInterval
   }
   for(const drawing of team)this.spawn(0,drawing)
@@ -210,11 +246,64 @@ class Battle {
   }
  }
  recruit(drawing,side=0){
-  if(this.winner!==undefined||!this.map.troops.includes(drawing.kind))return false
+  if(this.winner!==undefined||!this.map.troops.includes(drawing.kind)||!this.affords(side))return false
   this.spawn(side,drawing)
   return true
  }
+ // Whether a side has the ink for a soldier, and how many it could pay for.
+ affords(side){return !this.ink||this.inkOf(side)>=1}
+ inkOf(side){return this.ink[side]/this.map.ink.every/60}
+ on(road){return this.map.roads>1?this.units.filter(u=>u.road===road):this.units}
+ // The AI sees no more than a player in its place, and also remembers for a while
+ // what it saw. It looks once for each soldier, like somebody who draws.
+ surveyRoads(){
+  const own=1,mind=this.mind,at=u=>16-u.x
+  const roads=mind.seen.map((seen,road)=>{
+   const units=this.on(road),mine=units.filter(u=>u.side===own),foes=units.filter(u=>u.side!==own&&inSight(this,own,road,u.x))
+   const clear=Math.max(this.map.sight??16,...mine.map(u=>at(u)+(this.map.sight??16)))
+   for(const [u,s] of seen){
+    s.now=Math.max(0,s.x-(this.frame-s.frame)/60*stats[u.kind].speed*.9)
+    // Too long ago, or it would be in sight if it were still there.
+    if(this.frame-s.frame>600||s.now<=clear-.5||foes.includes(u))seen.delete(u)
+   }
+   for(const u of foes)seen.set(u,{x:at(u),now:at(u),frame:this.frame})
+   const known=[...seen],sum=list=>list.reduce((n,u)=>n+worth[u.kind],0)
+   return {mine,foes:known.map(([u])=>u),own:sum(mine),foe:sum(known.map(([u])=>u)),near:Math.min(16,...known.map(([,s])=>s.now)),clear}
+  })
+  // The player probably has as many soldiers. Those that nobody saw are in the dark.
+  const dark=roads.filter(r=>r.clear<13),rest=roads.reduce((n,r)=>n+r.own-r.foe,0)
+  for(const r of roads)r.guess=r.foe+(dark.includes(r)?Math.max(0,rest)/dark.length:0)
+  return roads
+ }
+ planRoads(){
+  const {troops,roads:count}=this.map,level=scouts[this.difficulty],any=list=>list[Math.floor(Math.random()*list.length)]
+  const mind=this.mind??={seen:Array.from({length:count},()=>new Map()),road:Math.floor(Math.random()*count),opening:any(openings.filter(o=>o.every(k=>troops.includes(k))))}
+  const roads=this.surveyRoads()
+  if(this.frame>=1800){
+   if(Math.random()<level.road){
+    // Answer the road that is about to fall, otherwise go where it is easiest.
+    let worst=.3,road=-1
+    roads.forEach((r,i)=>{
+     const lack=r.guess*1.1-r.own,risk=r.guess>0&&lack*(.25+Math.max(0,1-(r.foe?r.near:9)/16))
+     if(lack>0&&risk>worst){worst=risk;road=i}
+    })
+    const lead=roads.map(r=>r.own-r.guess),best=lead.indexOf(Math.max(...lead))
+    if(road>=0)mind.road=road
+    else if(lead[best]-lead[mind.road]>1)mind.road=best
+   }else if(Math.random()<.25)mind.road=Math.floor(Math.random()*count)
+  }
+  const {foes,mine}=roads[mind.road],thinks=Math.random()<level.kind
+  let kind=any(troops)
+  if(thinks&&!foes.length)kind=mind.opening[mine.length%mind.opening.length]
+  else if(thinks){
+   const value=k=>foes.reduce((n,f)=>n+meetings[k][f.kind],0)/foes.length
+   kind=troops.reduce((a,k)=>value(k)>value(a)?k:a)
+  }
+  this.enemyKind=kind
+  this.enemyDrawing={...this.drawEnemy(kind),road:mind.road}
+ }
  planEnemy(){
+  if(this.map.roads>1)return this.planRoads()
   // Only what the player can see too: the soldiers on the field, never a sketch.
   const foes=this.units.filter(u=>!u.side),own=stats.map(()=>0)
   for(const u of this.units)if(u.side)own[u.kind]++
@@ -240,6 +329,7 @@ class Battle {
  }
  commandEnemy(){
   const expert=this.difficulty==='Expert'
+  if(this.map.roads>1)return this.lineUp(1)
   // Easy and Normal line up by the same rule as the player's army.
   if(!expert&&this.difficulty!=='Hard')return this.form(autoFormation(this.units,1),1)
   const army=this.units.filter(u=>u.side),opponents=this.units.filter(u=>!u.side)
@@ -273,6 +363,9 @@ class Battle {
   }
   this.form(formation,1)
  }
+ lineUp(side){
+  for(let road=0;road<this.map.roads;road++)this.form(autoFormation(this.on(road),side),side,road)
+ }
  hammer(side=0){
   this.hammerReady??=[0,0]
   if(this.frame<1800||this.winner!==undefined||this.frame<this.hammerReady[side]||hammerMissing(this.units,side))return false
@@ -283,18 +376,21 @@ class Battle {
  order(value,side=0){
   if(this.frame>=1800&&this.winner===undefined)this[side?'otherMode':'mode']=value
  }
- form(index,side=0){
+ form(index,side=0,road=0){
   if(this.frame<1800||this.winner!==undefined||!Number.isInteger(index)||!formations[index])return
   this.formReady??=[0,0]
-  if(this.frame<this.formReady[side]||index===this.formation[side]||!canForm(this.units,side,index))return
-  this.formation[side]=index
-  this.formReady[side]=this.frame+120
+  const army=side+2*road
+  if(this.frame<this.formReady[army]||index===this.formation[army]||!canForm(this.on(road),side,index))return
+  this.formation[army]=index
+  this.formReady[army]=this.frame+120
  }
- spawn(side,{kind,rig,color}){
+ spawn(side,{kind,rig,color,road=0}){
   const i=this.count[side]++
   const lane=i%5, slot=Math.floor(i/5)%5
   const home=side?16-slot*.53:slot*.53
   this.units.push({kind,rig,color,side,lane,home,x:home,hp:stats[kind].hp,cool:0,walk:0,angle:0})
+  if(this.map.roads>1)this.units.at(-1).road=road
+  if(this.ink)this.ink[side]-=this.map.ink.every*60
  }
  defend(){
   for(const side of [0,1]){
@@ -313,7 +409,15 @@ class Battle {
  step(){
   if(this.winner!==undefined)return
   this.frame++
-  if(this.enemyDue!=null&&this.frame>=this.enemyDue){
+  if(this.ink){
+   const {every,most}=this.map.ink,hurry=1800-3*60-this.frame
+   if(hurry>0&&![0,1].some(side=>this.affords(side))){
+    this.frame+=hurry
+    if(this.enemyDue!=null)this.enemyDue+=hurry
+   }
+   if(this.frame>1800)this.ink=this.ink.map(n=>n<most*every*60?n+1:n)
+  }
+  if(this.enemyDue!=null&&this.frame>=this.enemyDue&&this.affords(1)){
    this.spawn(1,this.enemyDrawing)
    this.planEnemy()
    this.enemyDue=this.frame+this.enemyInterval
@@ -321,24 +425,50 @@ class Battle {
   if(this.frame===1800)this.mode=this.otherMode='charge'
   if(this.frame<=1800)return
   if((this.drawEnemy||this.duel)&&(this.frame-1801)%60===0){
-   this.form(autoFormation(this.units,0),0)
+   this.lineUp(0)
    if(this.drawEnemy)this.commandEnemy()
-   else this.form(autoFormation(this.units,1),1)
+   else this.lineUp(1)
   }
   this.defend()
-  const tactics=this.formation.map(i=>formations[i])
+  for(let road=0;road<this.map.roads;road++)this.fight(this.on(road),this.formation.slice(2*road,2*road+2))
+  this.arrows=this.arrows.filter(({target,start})=>{
+   if(target.hp<=0)return false
+   if(this.frame-start<tower.flight)return true
+   target.hp-=Math.round((target.kind===3?tower.hit/2:tower.hit)*protection(this.formation[target.side+2*(target.road??0)],target.kind,true))
+   target.hurt=this.frame
+   return false
+  })
+  this.units=this.units.filter(u=>u.hp>0)
+  // Losses resolve simultaneously. A broken formation loses its bonuses
+  // before the next frame, even when reinforcements are due then.
+  this.formation.forEach((index,army)=>{
+   if(formations[index].requires&&!canForm(this.on(army>>1),army&1,index)){
+    this.formation[army]=0
+    if(this.formReady)this.formReady[army]=0
+   }
+  })
+  // Score the final hits before a full repair can erase them.
+  if(this.frame>=12600||this.hp.includes(0)){
+   this.winner=this.hp[0]===this.hp[1]?2:Number(this.hp[1]>this.hp[0])
+  }else if(this.frame%60===0){
+   this.hp=this.hp.map(hp=>Math.min(this.map.castle,hp+this.map.repair))
+  }
+ }
+ // One frame on one road: its soldiers, and the formations of both sides there.
+ fight(units,formation){
+  const tactics=formation.map(i=>formations[i])
   // Pin only opponents in reach of a living anvil. Both armies use the
   // same pre-movement snapshot so simultaneous activations are symmetric.
   const active=[0,1].map(side=>this.hammerReady?.[side]>this.frame+hammerCooldown-hammerDuration&&
-   (side?this.otherMode:this.mode)==='charge'&&!hammerMissing(this.units,side))
+   (side?this.otherMode:this.mode)==='charge'&&!hammerMissing(units,side))
   const pinned=new Set(),flanks=new Map()
-  for(const u of this.units){
+  for(const u of units){
    u.anvil=active[u.side]&&anvilKinds.includes(u.kind)
-   if(u.anvil)for(const v of this.units){
+   if(u.anvil)for(const v of units){
     if(v.side!==u.side&&Math.abs(u.x-v.x)<=stats[u.kind].range)pinned.add(v)
    }
   }
-  for(const u of this.units){
+  for(const u of units){
    u.flanking=false
    if(!active[u.side]||!hammerKinds.includes(u.kind))continue
    let nearest=Infinity
@@ -350,10 +480,10 @@ class Battle {
   }
   const ranks=[stats.map(()=>0),stats.map(()=>0)]
   const power=new Map()
-  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*power.get(u)*attackBonus(this.formation[u.side],u.kind)*(v.anvil?.5:1)*(flanks.get(u)===v?2:1)*troopModifier(this.formation[u.side],this.formation[v.side],u.kind,v.kind))
+  const hit=(u,v)=>Math.round(damage(u.kind,v.kind)*power.get(u)*attackBonus(formation[u.side],u.kind)*(v.anvil?.5:1)*(flanks.get(u)===v?2:1)*troopModifier(formation[u.side],formation[v.side],u.kind,v.kind))
   // Resolve strikes together so neither castle wins by array order.
   const strikes=[],moves=[],planned=new Map()
-  for(const u of this.units){
+  for(const u of units){
    // Oldest surviving five of each type fight at full strength.
    power.set(u,++ranks[u.side][u.kind]>5?.5:1)
    const s=stats[u.kind],advance=(u.side?this.otherMode:this.mode)==='charge'
@@ -374,9 +504,9 @@ class Battle {
      }
     }
    }
-   const reach=s.range+extraReach(this.formation[u.side],u.kind)
+   const reach=s.range+extraReach(formation[u.side],u.kind)
    let target,gap=Infinity,best=-Infinity
-   for(const v of this.units){
+   for(const v of units){
     if(v.side===u.side)continue
     const d=Math.abs(v.x-u.x)
     if(d>reach)continue
@@ -413,31 +543,11 @@ class Battle {
   }
   for(const [u,v] of strikes){
    if(v){v.hp-=hit(u,v);v.hurt=this.frame}
-   else this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-Math.round(stats[u.kind].hit*power.get(u)*(tactics[u.side].siege??attackBonus(this.formation[u.side],u.kind))))
-  }
-  this.arrows=this.arrows.filter(({target,start})=>{
-   if(target.hp<=0)return false
-   if(this.frame-start<tower.flight)return true
-   target.hp-=Math.round((target.kind===3?tower.hit/2:tower.hit)*protection(this.formation[target.side],target.kind,true))
-   target.hurt=this.frame
-   return false
-  })
-  this.units=this.units.filter(u=>u.hp>0)
-  // Losses resolve simultaneously. A broken formation loses its bonuses
-  // before the next frame, even when reinforcements are due then.
-  for(const side of [0,1]){
-   const index=this.formation[side]
-   if(formations[index].requires&&!canForm(this.units,side,index)){
-    this.formation[side]=0
-    if(this.formReady)this.formReady[side]=0
+   else{
+    const strength=Math.round(stats[u.kind].hit*power.get(u)*(tactics[u.side].siege??attackBonus(formation[u.side],u.kind)))
+    this.hp[1-u.side]=Math.max(0,this.hp[1-u.side]-Math.round(strength*(this.map.razing[u.kind]??1)))
    }
-  }
-  // Score the final hits before a full repair can erase them.
-  if(this.frame>=12600||this.hp.includes(0)){
-   this.winner=this.hp[0]===this.hp[1]?2:Number(this.hp[1]>this.hp[0])
-  }else if(this.frame%60===0){
-   this.hp=this.hp.map(hp=>Math.min(this.map.castle,hp+this.map.repair))
   }
  }
 }
-if(typeof module!=='undefined')module.exports={Battle,stats,maps,findMap}
+if(typeof module!=='undefined')module.exports={Battle,stats,maps,findMap,inSight}
