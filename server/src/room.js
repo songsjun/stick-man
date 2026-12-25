@@ -39,10 +39,57 @@ export class Room extends DurableObject {
 
   // ---- Called by the Worker ----
 
+  // Only the dedicated matchmaking object receives these calls. Serialize
+  // reservations across the room-opening RPC so two arrivals cannot take
+  // the same waiting seat. A retry gets the same assignment.
+  match(key, cancel, codes) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const sql = this.ctx.storage.sql
+      const now = Date.now()
+      sql.exec('CREATE TABLE IF NOT EXISTS tickets (ticket TEXT PRIMARY KEY, code TEXT, expires INTEGER NOT NULL)')
+      sql.exec('DELETE FROM tickets WHERE expires <= ?', now)
+      if (!this.alarmAt) {
+        this.ctx.storage.kv.put('queue', true)
+        this.alarmAt = now + MINUTE
+        this.ctx.storage.setAlarm(this.alarmAt)
+      }
+      const save = (ticket, code, ttl) => sql.exec('INSERT OR REPLACE INTO tickets VALUES (?, ?, ?)', ticket, code, Date.now() + ttl)
+      // An empty code prevents a late poll from reviving a cancelled search.
+      if (cancel) {
+        save(key, '', 20 * SECOND)
+        return { cancelled: true }
+      }
+      const own = sql.exec('SELECT code FROM tickets WHERE ticket = ?', key).toArray()[0]
+      if (own?.code === '') return { cancelled: true }
+      if (own?.code) return { code: own.code }
+      const other = sql.exec('SELECT ticket FROM tickets WHERE code IS NULL AND ticket != ? LIMIT 1', key).toArray()[0]
+      if (!other) {
+        save(key, null, 7 * SECOND)
+        return { waiting: true }
+      }
+      for (const code of codes) {
+        const room = this.env.ROOMS.getByName(code)
+        if (!await room.open(code, other.ticket, key)) continue
+        save(other.ticket, code, MINUTE)
+        save(key, code, MINUTE)
+        return { code }
+      }
+      return { waiting: true }
+    })
+  }
+
   // False when the code is taken.
-  open(code, key) {
+  open(code, key, opponent = null) {
     if (this.room) return false
     this.room = { code, round: 0, seats: [seat(key)], results: [], touched: Date.now(), closed: 0 }
+    if (opponent) {
+      this.room.quick = true
+      this.room.seats.push(seat(opponent))
+      for (const s of this.room.seats) {
+        s.away = Date.now()
+        s.ready = true
+      }
+    }
     this.save()
     return true
   }
@@ -78,7 +125,7 @@ export class Room extends DurableObject {
     let side = room ? room.seats.findIndex(s => s.key === key) : -1
     if (!room || room.closed) return { refusal: side < 0 ? 'This room is closed. Ask your friend for a new invite.' : room.farewell }
     if (side < 0) {
-      if (onlySeated) return { refusal: 'This room is closed. Ask your friend for a new invite.' }
+      if (onlySeated || room.quick) return { refusal: 'This room is closed. Ask your friend for a new invite.' }
       // Before the first match, a guest who is gone does not keep the seat. It may be
       // the same guest, who went back and joined once more.
       if (room.seats.length === 2 && !room.round && room.seats[1].away) room.seats.length = 1
@@ -144,6 +191,7 @@ export class Room extends DurableObject {
     if (!room || room.closed) return
     if (m?.type === 'leave') {
       // A guest who leaves early makes place for another one.
+      if (room.quick) return this.close('Your opponent left. Search again for another match.', side)
       if (side === 1 && !room.round) return this.free()
       return this.close('Your friend left. Create another room to play again.', side)
     }
@@ -252,7 +300,7 @@ export class Room extends DurableObject {
   view(side) {
     const { room: { code, round, seats }, battle } = this
     return {
-      side, taken: seats[side].taken, code, round, ready: seats.map(s => s.ready), away: seats.map(s => !!s.away),
+      side, taken: seats[side].taken, code, round, ...(this.room.quick && { quick: true }), ready: seats.map(s => s.ready), away: seats.map(s => !!s.away),
       ...(battle && { game: picture(battle) })
     }
   }
@@ -271,6 +319,7 @@ export class Room extends DurableObject {
     this.saved = Date.now()
     this.ctx.storage.kv.put('room', { room, battle: battle && { ...battle } })
     const times = room.closed ? [room.closed + KEEP]
+      : room.quick && !room.round ? [room.touched + 20 * SECOND]
       // Only in case the object goes away in a battle and nobody comes back.
       : battle && battle.winner === undefined ? [Date.now() + 5 * MINUTE]
       : [room.touched + IDLE, ...room.seats.filter((s, side) => s.away && (room.round || side)).map(s => s.away + AWAY),
@@ -287,8 +336,20 @@ export class Room extends DurableObject {
   async alarm() {
     const { room, battle } = this, now = Date.now()
     this.alarmAt = 0
+    if (!room && this.ctx.storage.kv.get('queue')) {
+      const sql = this.ctx.storage.sql
+      sql.exec('DELETE FROM tickets WHERE expires <= ?', now)
+      if (sql.exec('SELECT 1 FROM tickets LIMIT 1').toArray().length) {
+        this.alarmAt = now + MINUTE
+        return this.ctx.storage.setAlarm(this.alarmAt)
+      }
+    }
     if (!room || room.closed && now >= room.closed + KEEP) return this.forget()
     if (room.closed || battle && battle.winner === undefined) return this.save()
+    if (room.quick && !room.round) {
+      if (now >= room.touched + 20 * SECOND) return this.close('Opponent did not connect. Search again.')
+      return this.save()
+    }
     if (now >= room.touched + IDLE) return this.close('This room was closed because nothing happened for a while.')
     const silent = room.seats.filter((s, side) => !s.away && !this.here(side))
     for (const s of silent) s.away = now

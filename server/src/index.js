@@ -42,6 +42,15 @@ export default {
           }
         })
       }
+      if (request.method === 'POST' && new URL(request.url).pathname === '/v1/matchmaking') {
+        // Polls share the school-friendly room limit, not the account limit.
+        await limit(env.ROOM_POLLS, request.headers.get('CF-Connecting-IP') || 'unknown')
+        const { key, cancel } = await readJson(request) ?? {}
+        if (typeof key !== 'string' || !UUID.test(key)) throw new Refusal(400, 'Invalid ticket')
+        const queue = env.ROOMS.getByName('matchmaking-v1')
+        const result = await queue.match(key, cancel === true, Array.from({ length: 5 }, roomCode))
+        return Response.json(result, { headers })
+      }
       const room = new URL(request.url).pathname.match(/^\/v1\/rooms\/([A-Z0-9]{6})$/)
       if (room && request.headers.get('Upgrade') === 'websocket') return await enterRoom(request, env, room[1])
       const [status, body] = room && request.method === 'POST' ? await visitRoom(request, env, room[1]) : await route(request, env)
@@ -128,10 +137,14 @@ async function route(request, env) {
 // Without letters and digits that look alike.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
+function roomCode() {
+  return [...crypto.getRandomValues(new Uint8Array(6))].map(n => ALPHABET[n % 32]).join('')
+}
+
 async function createRoom(env, data) {
   if (!UUID.test(data?.key)) throw new Refusal(400, 'Invalid key')
   for (let i = 0; i < 5; i++) {
-    const code = [...crypto.getRandomValues(new Uint8Array(6))].map(n => ALPHABET[n % 32]).join('')
+    const code = roomCode()
     if (await env.ROOMS.getByName(code).open(code, data.key)) return [201, { code }]
   }
   throw new Refusal(503, 'No free room code')
