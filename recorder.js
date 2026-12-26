@@ -222,6 +222,12 @@
   entry.lines=lines.map(line=>line.map(p=>p.map(Math.round)))
  }
 
+ // It waited in line for ink, and now goes to the field.
+ function deployed(lines,kind){
+  const entry=sketches.get(lines)
+  if(entry)entry.used=kind
+ }
+
  // ---- Timeline ----
  // Seat 0 is the host, or the player against the AI. A guest sees the field
  // mirrored, so every side is turned back to its seat before it is stored.
@@ -343,7 +349,7 @@
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stash(false)})
  window.addEventListener('pagehide',e=>stash(!e.persisted))
 
- window.recorder={watch,sketch,restart,practice,sendPractice,call,look,saved,get latest(){return latest},notice:
+ window.recorder={watch,sketch,deployed,restart,practice,sendPractice,call,look,saved,get latest(){return latest},notice:
   'We save matches, drawings, your IP address and rough location to improve the game, stop cheating and match nearby players. Names, scores and cities are public.'}
  flush()
  if(waiting().length)flushPractice()
