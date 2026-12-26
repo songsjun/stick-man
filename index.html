@@ -538,6 +538,15 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 #supply i{width:15px;height:15px;border:2px solid var(--ink);border-radius:2px 50% 50%;transform:rotate(45deg);background:linear-gradient(-45deg,var(--blue) var(--full),#fffefa 0)}
 #supply small{font-size:14px;background:#fffefad9;border-radius:6px;padding:0 4px}
 #supply.dry small{color:#b3480f}
+/* The line of soldiers takes the place of the colors, which only change looks. */
+#queue,.inked.playing #colors{display:none}
+.inked:is(.playing,.preparing):not(.teaching) #queue{display:flex;gap:6px}
+#queue>*{position:relative;width:34px;height:36px;min-height:0;padding:0;border-radius:9px;box-shadow:none;border:2px solid var(--ink);display:block;overflow:hidden;background:#fffefa}
+#queue i{border:2px dashed #b9c6d3;background:none}
+#queue canvas{position:absolute;left:3px;top:0;width:25px;height:30px}
+#queue button:first-child{background:linear-gradient(0deg,#a9cbff var(--full),#fffefa 0)}
+#queue [data-road]::after{content:'';position:absolute;right:1px;top:2px;width:10px;height:9px;background:var(--blue);clip-path:polygon(50% 0,100% 60%,68% 60%,68% 100%,32% 100%,32% 60%,0 60%)}
+#queue [data-road='1']::after{transform:scaleY(-1)}
 .clouded #opponent{display:none}
 #slots [data-road]{position:relative}
 #slots [data-road]::after{content:'';position:absolute;right:3px;top:4px;width:13px;height:12px;background:var(--blue);clip-path:polygon(50% 0,100% 60%,68% 60%,68% 100%,32% 100%,32% 60%,0 60%)}
@@ -637,6 +646,7 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 <div id="roads" role="group" aria-label="Road for your soldiers" hidden><button aria-label="Upper road" title="Upper road"></button><button aria-label="Lower road" title="Lower road"></button></div>
 </div>
 <div id="actions" class="row"><div id="colors" class="row" aria-label="Ink color"></div>
+<div id="queue" role="group" aria-label="Soldiers waiting for ink"></div>
 <span id="autoLabel" role="status">Auto</span><button id="check" class="blue"><i data-i="check"></i><span id="checkLabel">Check drawing</span></button></div>
 </section>
 <aside>
@@ -2149,7 +2159,7 @@ function roadsHelp(){
  const m=maps.find(m=>m.roads>1),{start,every,most}=m.ink
  return '<h3>Map: '+m.name+'</h3><p>Two roads lead to each castle, and soldiers only fight on their own road. Draw a quick line up or down on the empty paper, or tap an arrow, to choose the road. It stays until you change it, so watch the other road too.</p>'+
  '<p>Clouds hide the roads. You only see what is near your soldiers and your castle.</p>'+
- '<p>Every soldier costs 1 ink. You begin with '+start+'. The battle starts early once both sides have used theirs, and then you get 1 more every '+every+' seconds, up to '+most+'. A finished drawing waits on the paper for its ink. Draw over it to send somebody else.</p>'+
+ '<p>Every soldier costs 1 ink. You begin with '+start+'. The battle starts early once both sides have used theirs, and then you get 1 more every '+every+' seconds, up to '+most+'. Finished soldiers line up below the paper and go out as soon as there is ink. Three can wait. Tap one to take it out.</p>'+
  '<p>Castles have '+m.castle+' HP and never recover here. Stickmen are fast, but hit castles with only '+Math.round(m.razing[0]*100)+'% of their strength.</p>'
 }
 function instructions(page='Basics',leave){
@@ -2245,7 +2255,6 @@ pad.onkeydown=e=>{
  if(!delta&&e.code!=='Space')return
  e.preventDefault()
  pencil??=[0,0]
- if(!delta&&!e.repeat&&!penDown)setAside()
  if(delta){
   const {w,h,scale}=coords()
   pencil=pencil.map((x,i)=>{
@@ -2255,7 +2264,7 @@ pad.onkeydown=e=>{
   if(penDown)strokes.at(-1).push(pencil)
   else{pause=pauses.mouse;scheduleAuto()}
  }else if(!e.repeat){
-  if(!penDown){cleared=parked?.strokes??null;strokes.push([pencil])}
+  if(!penDown){cleared=null;strokes.push([pencil])}
   else if(strokes.at(-1).length<2)strokes.pop()
   penDown=!penDown
   scheduleAuto()
@@ -2344,10 +2353,11 @@ function addPoint(e){
  paint()
 }
 pad.onpointerdown=e=>{
- if(pointer!=null||e.button!==0)return
+ // A new first finger means that the last one left, even if the phone never said so.
+ if(pointer!=null&&!e.isPrimary||e.button!==0)return
  stopAuto()
- parked=null;setAside()
- cleared=parked?.strokes??null
+ if(strokes.at(-1)?.length<2)strokes.pop()
+ cleared=null
  touched=performance.now()
  pencil=null;penDown=false
  pause=pauses[e.pointerType]||pauses.other
@@ -2360,24 +2370,24 @@ pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
  pointer=null
  if(strokes.length===1&&!window.practice?.active&&!window.sketchBook?.teaching&&flick(strokes[0],performance.now()-touched)){
   // The paper is as it was before.
-  strokes=parked?.strokes??[];waiting=parked;parked=null
-  paint();if(battle)supply()
+  strokes=[]
+  paint()
   return
  }
  if(strokes.at(-1).length<2)strokes.pop()
  paint()
- if(e.type==='pointerup')scheduleAuto()
+ // Also when the system took the finger away, or the drawing would lie there for good.
+ scheduleAuto()
 }
 $('undo').onclick=()=>{
  stopAuto()
  const back=!strokes.length&&cleared
  forget();problem=null
  // A drawing that came back rests until the player goes on with it.
- if(back){strokes=back;paint();if(parked?.strokes===back)scheduleAuto();return}
- waiting=null
+ if(back){strokes=back;paint();return}
  strokes.pop();paint();scheduleAuto()
 }
-$('clear').onclick=()=>{stopAuto();waiting=null;forget();strokes=[];problem=null;paint()}
+$('clear').onclick=()=>{stopAuto();forget();strokes=[];problem=null;paint()}
 function reset(){
  strokes=[];editing=-1;problem=null;color=ink
  roster();paint()
@@ -2406,25 +2416,56 @@ function flick(line,ms){
  setAim(dy>0?1:0)
  return true
 }
-// A finished drawing that has no ink yet stays on the paper. A new line replaces it,
-// and Undo brings it back.
-let waiting=null,parked=null
-function holdForInk(kind){
- if(waiting?.strokes!==strokes)window.verdict?.show(kind)
- waiting={strokes,kind};parked=null
- supply()
+// Finished soldiers line up under the paper until there is ink, so that the paper is
+// free for the next one at once. A soldier too many takes the place of the last.
+const queue=[],places=3
+function enqueue(soldier){
+ if(queue.length===places)queue.pop()
+ queue.push(soldier)
+ showQueue();supply()
 }
-function setAside(){
- if(!waiting)return
- window.recorder?.sketch(waiting.strokes,{kind:waiting.kind},-1)
- parked=waiting;waiting=null
- strokes=[]
+function dequeue(i){
+ queue.splice(i,1)
+ showQueue();supply()
+}
+function clearQueue(){
+ queue.length=0
+ showQueue()
+}
+function showQueue(){
+ $('queue').replaceChildren(...Array.from({length:places},(_,i)=>{
+  const soldier=queue[i],slot=document.createElement(soldier?'button':'i')
+  if(!soldier)return slot
+  slot.type='button'
+  slot.ariaLabel='Remove '+stats[soldier.kind].name+' from the line'
+  slot.append(document.createElement('canvas'))
+  miniature(slot.firstChild,soldier.rig,soldier.color)
+  if(battle.map.roads>1)slot.dataset.road=soldier.road
+  slot.onclick=()=>dequeue(i)
+  return slot
+ }))
+}
+// The first in line goes as soon as there is ink for it.
+function sendNext(){
+ while(queue.length&&battle.affords(0)){
+  const soldier=queue[0],{kind,rig,strokes,color,road}=soldier
+  const joined=()=>{
+   if(queue[0]===soldier)queue.shift()
+   window.recorder?.deployed(strokes,kind)
+   showQueue()
+   $('event').textContent=stats[kind].name+' joined! Draw another.'
+   if(preparing)showTroops()
+  }
+  if(window.duel?.active){window.duel.sendNext(soldier,joined,()=>{if(queue[0]===soldier)dequeue(0)});return}
+  if(!battle.recruit({kind,rig,color,road}))return
+  joined()
+ }
 }
 function supply(){
+ if(battle?.ink&&battle.winner===undefined)sendNext()
  const ink=battle?.ink?battle.inkOf(0):null,box=$('supply')
  box.hidden=ink===null||battle.winner!==undefined
  if(box.hidden)return
- if(waiting&&waiting.strokes!==strokes)waiting=null
  const {start,every,most}=battle.map.ink,early=battle.frame<1800,drops=early?start:most
  const [row,note]=box.children
  if(row.childElementCount!==drops)row.replaceChildren(...Array.from({length:drops},()=>document.createElement('i')))
@@ -2434,10 +2475,9 @@ function supply(){
  })
  box.classList.toggle('dry',ink<1)
  const wait=early?'the battle':Math.max(1,Math.ceil((1-ink)*every))+'s'
- const text=ink>=1?'':waiting?stats[waiting.kind].name+' waits for '+(early?'the battle':'ink · '+wait):early?'Ink used. It refills in battle.':'Ink in '+wait
+ const text=ink>=1?'':queue.length?'Next soldier '+(early?'waits for the battle':'in '+wait):early?'Ink used. It refills in battle.':'Ink in '+wait
  if(note.textContent!==text)note.textContent=text
- // Its ink is there.
- if(waiting&&ink>=1&&pointer==null&&!$('paper').inert&&!dialog.open)submitSketch(true)
+ $('queue').style.setProperty('--full',Math.round(Math.min(1,ink)*100)+'%')
 }
 const noPlace=kind=>'No '+stats[kind].name+' on this map.'
 // Offers only the soldiers of the map, and shows its numbers.
@@ -2448,6 +2488,7 @@ function showMap(map){
  for(const badge of document.querySelectorAll('.hp small'))badge.textContent='+'+map.repair+' HP/sec'
  for(const meter of document.querySelectorAll('.hp meter'))meter.max=map.castle
  $('roads').hidden=map.roads<2
+ document.body.classList.toggle('inked',!!map.ink)
  document.body.classList.toggle('clouded',!!map.sight)
  if(map.roads<2)setAim(0,true)
 }
@@ -2516,19 +2557,18 @@ function submitSketch(automatic){
   discard({error:noPlace(kind)+' Draw another soldier.'})
   return
  }
- window.recorder?.sketch(strokes,result,kind)
+ window.recorder?.sketch(strokes,result,battle?.ink?-1:kind)
  function recruit(kind){
-  // Already named while it waited.
-  const named=waiting?.strokes===strokes
-  if(battle.ink&&!battle.affords(0)){holdForInk(kind);return}
   function joined(){
    $('event').textContent=stats[kind].name+' joined! Draw another.'
-   waiting=null
-   strokes=[];pencil=null;penDown=false;problem=null;paint();if(!named)window.verdict?.show(kind)
+   strokes=[];pencil=null;penDown=false;problem=null;paint();window.verdict?.show(kind)
    if(preparing)showTroops()
    hud()
   }
-  if(window.duel?.active)window.duel.recruit(kind,strokes,color,joined,aim)
+  if(battle.ink){
+   const soldier={kind,rig,strokes,color,road:aim}
+   joined();enqueue(soldier)
+  }else if(window.duel?.active)window.duel.recruit(kind,strokes,color,joined,aim)
   else if(battle.recruit({kind,rig,color,road:aim}))joined()
  }
  if(battle){recruit(kind);return}
@@ -2570,7 +2610,7 @@ function endPrep(){
 function restoreDraft(){
  window.sketchBook?.exit()
  window.verdict?.clear()
- stopAuto();forget();waiting=parked=null
+ stopAuto();forget();clearQueue()
  chosenType=-1
  typeButtons.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===0))
  $('help').disabled=false
@@ -2874,6 +2914,7 @@ function finishBattle(actions){
  const match=battle
  if(match.ending)return
  match.ending=true
+ clearQueue()
  if(dialog.open)dialog.close()
  const broken=match.hp.includes(0),startTime=performance.now()
  soundtrack.finish(match.winner,broken)
@@ -3567,7 +3608,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
    if(m.closed)return over(m.closed)
    // Too many visits from this address. A player with a seat tries again later.
    if(m.busy)return met||view==='returning'?lost(10000):over(m.busy)
-   if(m.refused){if(pending?.message.number===m.number){complete(false);if(!m.ink)error(m.refused)}return}
+   if(m.refused){if(pending?.message.number===m.number){const {drop}=pending;complete(false);if(!m.ink){drop?.();error(m.refused)}}return}
    if(fresh&&!met)remember()
    tries=0;met=true
    receive(m)
@@ -3716,6 +3757,12 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   recruit(kind,lines,color,joined,road){
    pending={joined,lines,color,message:{type:'recruit',round,number:++number,kind,road}}
    $('paper').inert=true
+   send(pending.message)
+  },
+  // The same for a soldier in line. The paper stays free, and one goes at a time.
+  sendNext({kind,strokes,color,road},joined,drop){
+   if(pending)return
+   pending={joined,drop,lines:strokes,color,message:{type:'recruit',round,number:++number,kind,road}}
    send(pending.message)
   },
   help:()=>instructions('Basics',home)
