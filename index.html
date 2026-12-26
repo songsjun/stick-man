@@ -2116,8 +2116,8 @@ $('difficulty').value='Normal'
 for(const m of maps)$('map').add(new Option(m.name+' · '+m.about,m.id))
 const chosenMap=()=>findMap($('map').value)
 const currentMap=()=>battle?.map??chosenMap()
-// Where soldiers cost ink, the AI is never faster than the ink. The speeds above
-// Steady would all be the same there.
+// Where soldiers cost ink, the AI is never faster than Steady, so the speeds above it
+// are left out there.
 function showPaces(){
  const map=chosenMap(),names=Object.keys(aiPaces).filter(name=>!map.ink||aiPaces[name]>=aiPaces.Steady),old=$('pace').value
  $('pace').replaceChildren(...names.map(name=>new Option(name+' · '+aiSeconds(name,map,$('difficulty').value)+'s',name)))
