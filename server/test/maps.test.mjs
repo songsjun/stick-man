@@ -3,8 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import rules from '../../battle.js'
 import { realmOf } from '../src/scores.js'
-const {Battle,maps,findMap,stats,inSight}=rules
-const small={id:'small',name:'Small',about:'For tests',troops:[1,2,3],castle:200,repair:7,razing:{},roads:1,sight:null,ink:null}
+const {Battle,maps,findMap,stats,inSight,wallsLeft}=rules
+const small={id:'small',name:'Small',about:'For tests',troops:[1,2,3],castle:200,repair:7,razing:{},walls:1,roads:1,sight:null,ink:null}
 const two=findMap('two-roads'),duel=map=>new Battle([],null,'Duel',undefined,map)
 const until=(b,frame)=>{while(b.frame<frame&&b.winner===undefined)b.step()}
 const levels=['Easy','Normal','Hard','Expert']
@@ -68,12 +68,26 @@ test('each road has formations of its own',()=>{
  assert.deepEqual(b.formation,[6,0,0,0])
 })
 
-test('a Stickman hits castles with 60 percent on two roads, and castles never recover',()=>{
+test('a Stickman hits castles with 40 percent on two roads, and castles never recover',()=>{
  const hits=map=>{const b=duel({...map,ink:null,castle:1000,repair:0});b.recruit({kind:0,road:0});b.units[0].x=15.9;b.frame=1799;until(b,1802);return 1000-b.hp[1]}
  // Alone at the castle, it goes in Wedge.
  assert.equal(hits(findMap('field')),21)
- assert.equal(hits(two),13)
+ assert.equal(hits(two),8)
  assert.equal(two.repair,0)
+})
+
+test('a wall that falls throws every attacker back, until the last one ends the battle',()=>{
+ const b=duel({...two,ink:null})
+ for(const road of [0,0,1])b.recruit({kind:2,road})
+ b.recruit({kind:3,road:1},1)
+ b.frame=1799;b.step();const [near,far,other]=b.units
+ near.x=15.5;far.x=8;other.x=13;b.units[3].x=1.5;b.hp[1]=670
+ while(b.hp[1]>667)b.step()
+ assert.equal(b.hp[1],667);assert.equal(near.x,0);assert.equal(other.x,0);assert.ok(far.x>8);assert.ok(b.units[3].x>.5&&b.units[3].x<2)
+ near.x=15.5;b.hp[1]=340;while(b.hp[1]>333)b.step();assert.equal(b.hp[1],333);assert.equal(near.x,0);assert.equal(b.winner,undefined)
+ near.x=15.5;b.hp[1]=5;while(b.winner===undefined)b.step();assert.equal(b.hp[1],0);assert.equal(b.winner,0)
+ // One blow never takes two walls, and the first map has one.
+ assert.deepEqual([1000,668,667,334,333,1,0].map(hp=>wallsLeft(two,hp)),[3,3,2,2,1,1,0]);assert.equal(findMap('field').walls,1)
 })
 
 test('ink pays for soldiers, comes back in battle and ends the preparation',()=>{

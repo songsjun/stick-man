@@ -71,7 +71,7 @@
   const find=new Map(units.map(u=>[u.key,u]))
   return {
    // The clouds are gone after the battle, and what they hid may be shown.
-   map:{roads:take.battle.map.roads},
+   map:{roads:take.battle.map.roads,walls:take.battle.map.walls,castle:take.battle.map.castle},
    zoom,frame,units,hp:a.hp,formation:a.formation,kills:a.kills,
    arrows:a.arrows.filter(r=>find.has(r.target)).map(r=>({...r,target:find.get(r.target)})),
    glows:a.formation.filter((_,i)=>i%2===0).map((formation,road)=>({formation,since:road?0:performance.now()-Math.max(0,frame-a.since)/.06}))

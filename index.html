@@ -538,6 +538,8 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 #supply i{width:15px;height:15px;border:2px solid var(--ink);border-radius:2px 50% 50%;transform:rotate(45deg);background:linear-gradient(-45deg,var(--blue) var(--full),#fffefa 0)}
 #supply small{font-size:14px;background:#fffefad9;border-radius:6px;padding:0 4px}
 #supply.dry small{color:#b3480f}
+/* One piece for each wall. */
+.walled meter{-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(var(--wall) - 3px),#0000 0 var(--wall));mask:repeating-linear-gradient(90deg,#000 0 calc(var(--wall) - 3px),#0000 0 var(--wall))}
 /* The line of soldiers takes the place of the colors, which only change looks. */
 #queue,.inked.playing #colors{display:none}
 .inked:is(.playing,.preparing):not(.teaching) #queue{display:flex;gap:6px}
@@ -1621,7 +1623,8 @@ function oval(c,x,y,w,h,color,line,width=2){
  if(color){c.fillStyle=color;c.fill()}
  if(line){c.strokeStyle=line;c.lineWidth=width;c.stroke()}
 }
-function castle(c,x,y,scale,side,fall=0){
+// gone: for a castle of several walls, how far its front and its back tower have fallen.
+function castle(c,x,y,scale,side,fall=0,gone=[0,0]){
  const team=side?red:blue
  c.save();c.translate(x,y);c.scale(side?-scale:scale,scale)
  const draw=(p,f,s=ink,w=2.5)=>path(c,p,f,s,w)
@@ -1636,7 +1639,7 @@ function castle(c,x,y,scale,side,fall=0){
  oval(c,-12,-198,4,4,'#ffcf44',ink)
  c.restore()
  function tower(x,y,w,h){
-  const t=drop(x>0?0:x<-30?.26:.14)
+  const t=Math.max(drop(x>0?0:x<-30?.26:.14),x>0?gone[0]:x<-30?gone[1]:0)
   c.save();c.translate(x,0);c.rotate(t*(x>0?.48:-.4))
   c.scale(1,1-t*.82);c.translate(-x,0)
   c.save();c.translate(x,y);c.scale(w/50,h/100)
@@ -1679,6 +1682,12 @@ function castle(c,x,y,scale,side,fall=0){
   }
   c.globalAlpha=1
  }
+ gone.forEach((t,i)=>{
+  if(t<=0||t>=1)return
+  c.globalAlpha=.8*Math.sin(t*Math.PI)
+  for(let j=0;j<9;j++)oval(c,(i?-53:48)+(j-4)*(9+13*t),-8-(14+j%3*17)*t,12+24*t,10+17*t,'#f8e3bb')
+  c.globalAlpha=1
+ })
  draw([[-74,-1],[72,-1]],null,ink,4)
  c.restore()
 }
@@ -2075,7 +2084,11 @@ const soundtrack=(()=>{
   const end=winner===0?[0,4,7,12]:winner===1?[7,3,0,-5]:[0,7,0]
   end.forEach((n,i)=>note(now+(broken?.92:0)+i*.15,293.66*2**(n/12),.72,.095))
  }
- return {update,rally,finish,cue,
+ // A part of a castle comes down.
+ function wall(){
+  cue((_,t)=>{for(let i=0;i<5;i++){note(t+i*.07,120+i*9,.34,.2,'sine',34);rush(t+i*.07,1500-i*160,110,.36,.26)}})
+ }
+ return {update,rally,finish,cue,wall,
   reset(){beat=next=0;lastStrike=lastArrow=-1;lastCry=-5},
   setPlatformMute(value){platformMuted=value;volume();return enabled&&!platformMuted},
   toggle(){enabled=!enabled;unlock();volume();return enabled},
@@ -2160,7 +2173,7 @@ function roadsHelp(){
  return '<h3>Map: '+m.name+'</h3><p>Two roads lead to each castle, and soldiers only fight on their own road. Draw a quick line up or down on the empty paper, or tap an arrow, to choose the road. It stays until you change it, so watch the other road too.</p>'+
  '<p>Clouds hide the roads. You only see what is near your soldiers and your castle.</p>'+
  '<p>Every soldier costs 1 ink. You begin with '+start+'. The battle starts early once both sides have used theirs, and then you get 1 more every '+every+' seconds, up to '+most+'. Finished soldiers line up below the paper and go out as soon as there is ink. Three can wait. Tap one to take it out.</p>'+
- '<p>Castles have '+m.castle+' HP and never recover here. Stickmen are fast, but hit castles with only '+Math.round(m.razing[0]*100)+'% of their strength.</p>'
+ '<p>Castles have '+m.castle+' HP in '+m.walls+' walls and never recover here. When a wall falls, everybody attacking that castle is thrown back to their own. Stickmen are fast, but hit castles with only '+Math.round(m.razing[0]*100)+'% of their strength.</p>'
 }
 function instructions(page='Basics',leave){
  const duel=!!window.duel?.active
@@ -2489,6 +2502,8 @@ function showMap(map){
  for(const meter of document.querySelectorAll('.hp meter'))meter.max=map.castle
  $('roads').hidden=map.roads<2
  document.body.classList.toggle('inked',!!map.ink)
+ $('hud').classList.toggle('walled',map.walls>1)
+ $('hud').style.setProperty('--wall',100/map.walls+'%')
  document.body.classList.toggle('clouded',!!map.sight)
  if(map.roads<2)setAim(0,true)
 }
@@ -2754,6 +2769,7 @@ function drawBattle(){
  soundtrack.update(battle)
  paintBattle(field,battle)
  if(battle.map.sight&&battle.winner===undefined)guardRoads(field,battle)
+ if(battle.map.walls>1)tellWall(field,battle)
 }
 // Clouds are made of round puffs, some for every step along a road. A puff shrinks
 // away where the player starts to see, and grows again behind the soldiers.
@@ -2782,7 +2798,7 @@ function mapPicture(map){
  const land=layer(),field=layer()
  scenery(land,true,map.roads)
  const units=[[0,2,4],[0,5,2.8],[0,4,1.6],[1,3,12],[1,1,13.2]].map(([side,kind,x],i)=>({id:i,side,kind,x,lane:2,road:map.roads>1?+(i===1||i===4):0,hp:stats[kind].hp,cool:0,walk:0,angle:0}))
- paintBattle(surface(field,w,h),{map,units,arrows:[],frame:0,hp:[1,1],formation:Array(2*map.roads).fill(0)})
+ paintBattle(surface(field,w,h),{map,units,arrows:[],frame:0,hp:[map.castle,map.castle],formation:Array(2*map.roads).fill(0)})
  const picture=document.createElement('canvas'),c=surface(picture,w,tall),dense=picture.width/w
  for(const sheet of [land,field])c.drawImage(sheet,0,from*dense,w*dense,tall*dense,0,0,w,tall)
  return picture
@@ -2812,12 +2828,40 @@ function guardRoads(c,b){
 }
 // The help paints its own small battles with this too. They are larger on their
 // canvas (zoom), and soldiers walk to a new place in the ranks (ease).
+// Which towers of a castle are down: 0 stands, 1 lies, between while it falls.
+function fallen(b,side){
+ if(!(b.map?.walls>1))return
+ const left=Math.max(1,wallsLeft(b.map,b.hp[side])),seen=b.wallsSeen??=[],now=performance.now()
+ if(left<seen[side]){
+  (b.wallFell??=[])[side]=now
+  if(b===battle)soundtrack.wall()
+ }
+ seen[side]=left
+ const t=reducedMotion.matches?1:Math.min(1,(now-(b.wallFell?.[side]??-9999))/650)**2
+ return [0,1].map(i=>{const down=b.map.walls-left-i;return down>1?1:down===1?t:0})
+}
+// Says for a moment that a wall fell, and how many are left.
+function tellWall(c,b){
+ for(const side of [1,0]){
+  const age=performance.now()-(b.wallFell?.[side]??-9999)
+  if(age>2600||!b.hp[side])continue
+  const w=c.canvas.clientWidth,h=c.canvas.clientHeight,left=wallsLeft(b.map,b.hp[side]),z=Math.max(15,Math.min(26,w*.045))
+  const text=side?'Wall down! '+left+' to go':'Your wall fell! '+left+' left'
+  c.save()
+  c.globalAlpha=Math.min(1,(2600-age)/400);c.font=z+'px Show';c.textAlign='center';c.textBaseline='middle'
+  const wide=c.measureText(text).width+z*1.4,x=w/2,y=h*.335
+  c.beginPath();c.roundRect(x-wide/2,y-z*.85,wide,z*1.7,z*.5);c.fillStyle=side?'#ffda54':'#ee5943';c.fill();c.lineWidth=2.5;c.strokeStyle=ink;c.stroke()
+  c.fillStyle=side?ink:'#fffefa';c.fillText(text,x,y+1)
+  c.restore()
+  return
+ }
+}
 function paintBattle(c,b){
  const w=c.canvas.clientWidth,h=c.canvas.clientHeight,zoom=b.zoom||1
  const roads=b.map?.roads??1,army=u=>b.formation[u.side+2*(u.road??0)]
  c.clearRect(0,0,w,h)
  for(let side=0;side<2;side++){
-  castle(c,w*(side?.915:.085),h*(w<h?.556:.63),Math.min(w/950,h/500),side,b.hp[side]===0?b.fall||0:0)
+  castle(c,w*(side?.915:.085),h*(w<h?.556:.63),Math.min(w/950,h/500),side,b.hp[side]===0?b.fall||0:0,fallen(b,side))
  }
  const size=Math.min(w/11,h*.089*zoom)
  const X=x=>w*(.132+.736*x/16)
@@ -2847,6 +2891,15 @@ function paintBattle(c,b){
   // Stagger soldiers sharing a lane without changing their combat distance.
   const elapsed=u.seenAt==null?0:Math.max(0,now-u.seenAt)
   u.displayX=u.seenAt==null?u.x:u.fromX+(u.x-u.fromX)*Math.min(1,elapsed/u.blendMs)
+  // Thrown back by a wall: it flies home in an arc.
+  let lift=0
+  if(b.map?.walls>1){
+   const key=u.id??u,flight=(b.flights??=new Map()).get(key)??{x:u.x,at:-9999}
+   if(Math.abs(u.x-flight.x)>4)Object.assign(flight,{from:flight.x,at:now})
+   flight.x=u.x;b.flights.set(key,flight)
+   const t=(now-flight.at)/750
+   if(t<1&&!reducedMotion.matches){u.displayX=flight.from+(u.x-flight.from)*t;lift=Math.sin(t*Math.PI)*h*.17}
+  }
   const form=army(u),road=u.road??0
   const slot=slots.get(u),lane=u.flanking?(u.lane%2?4.6:-.6):slot?.lane??u.lane
   const offset=slot?slot.depth:form===2?Math.abs(u.lane-2)*.47:form===3?u.lane*.48:form===4?(u.kind===3?0:.72):form===5?(u.lane===0||u.lane===4?0:1.05):0
@@ -2870,7 +2923,7 @@ function paintBattle(c,b){
   const motion=reducedMotion.matches?0:1
   // The lunge and knockback are visual only. Never move a unit's hitbox.
   x+=face*size*((ranged?.04:.18)*thrust-.21*recoil)*motion
-  const y=Y(b.ease?u.seenLane:lane,u.side,road,u.displayX)-size*.055*recoil*motion
+  const y=Y(b.ease?u.seenLane:lane,u.side,road,u.displayX)-size*.055*recoil*motion-lift
   positions.set(u,[x,y-size*.52])
   // The glow lies under all soldiers, so that it never covers one of them.
   if(form&&!u.side&&inFormation(form,u.kind)){
