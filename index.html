@@ -2451,7 +2451,7 @@ function sendNext(){
   const soldier=queue[0],{kind,rig,strokes,color,road}=soldier
   const joined=()=>{
    if(queue[0]===soldier)queue.shift()
-   window.recorder?.deployed(strokes,kind)
+   window.recorder?.deployed?.(strokes,kind)
    showQueue()
    $('event').textContent=stats[kind].name+' joined! Draw another.'
    if(preparing)showTroops()
