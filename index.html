@@ -269,11 +269,11 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
  body:not(.playing):not(.preparing) aside{gap:12px;margin-top:12px}
  body:not(.playing):not(.preparing) aside section{padding:10px 12px}
 }
-:is(#mapLevel,#level,#paceLevel){display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:15px;margin:0 0 13px}
-:is(#map,#difficulty,#pace){font:16px Text;color:var(--ink);background:#e6f1ff;border:2px solid;border-radius:10px;padding:6px 8px;cursor:pointer}
+:is(#level,#paceLevel){display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:15px;margin:0 0 13px}
+:is(#difficulty,#pace){font:16px Text;color:var(--ink);background:#e6f1ff;border:2px solid;border-radius:10px;padding:6px 8px;cursor:pointer}
 @media(max-width:500px),(max-height:650px){
- :is(#mapLevel,#level,#paceLevel){font-size:13px;margin-bottom:8px}
- :is(#map,#difficulty,#pace){font-size:14px;padding:4px}
+ :is(#level,#paceLevel){font-size:13px;margin-bottom:8px}
+ :is(#difficulty,#pace){font-size:14px;padding:4px}
 }
 /* Keep the menu duel outside the drawing surface. */
 #skirmish{position:fixed;bottom:0;left:0;width:100%;height:clamp(66px,14svh,142px);pointer-events:none;z-index:-1}
@@ -304,7 +304,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media(max-width:500px) and (orientation:portrait){
  body:not(.playing):not(.preparing) #area{min-height:clamp(154px,24svh,300px)}
  body:not(.playing):not(.preparing) #note{display:none}
- body:not(.playing):not(.preparing) :is(#mapLevel,#level,#paceLevel){margin-top:5px}
+ body:not(.playing):not(.preparing) :is(#level,#paceLevel){margin-top:5px}
 }
 
 /* What the enemy draws next and the army counts, on the grass below the ranks. */
@@ -404,11 +404,24 @@ header{position:relative}
 #lounge input{display:block;font:18px Text;width:100%;padding:9px;border-radius:10px;border:2px solid var(--ink);background:white}
 #lounge label{display:block;text-align:left;margin:12px auto}
 #lounge form{margin-top:16px}
-#lounge select{display:block;width:100%;margin-top:4px;min-height:42px;font:16px Text;color:var(--ink);background:#e6f1ff;border:2px solid;border-radius:10px;padding:6px 8px}
+#place{margin-left:8px;padding:2px 8px;border-radius:9px;background:#e6f1ff;color:#205adb;font:14px Show}
+#place:empty{display:none}
+#lounge .maps button{display:block;overflow:hidden;padding:0;background:#fffefa;color:var(--ink);text-align:left}
+.maps canvas{display:block;width:100%;height:auto;border-bottom:2px solid var(--ink)}
+.maps span{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:7px 12px 9px}
+.maps b{font:20px Show}
+.maps small{font:14px Text}
+.maps.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+#lounge .maps.pair button{margin:0}
+.maps.pair span{display:block;padding:4px 8px 6px}
+.maps.pair b{display:block;font-size:16px}
+.maps.pair small{font-size:12px}
+.maps [aria-pressed=true]{outline:4px solid var(--blue);outline-offset:1px}
+.maps.pair [aria-pressed=true] span{background:#dceaff}
 @media(max-width:500px) and (max-height:700px){
- .lobby #lounge:has(select){padding:12px 20px 16px}
- #lounge:has(select)>p{display:none}
- #lounge:has(select) :is(button,form,label){margin-top:9px}
+ .lobby #lounge:has(.pair){padding:12px 20px 16px}
+ #lounge:has(.pair)>p{display:none}
+ #lounge:has(.pair) :is(button,form,.maps){margin-top:9px}
 }
 #lounge input[name=code],#roomCode{text-align:center;font:30px Show;letter-spacing:.14em;text-transform:uppercase}
 #roomCode{color:#205adb;font-size:40px;margin-top:14px}
@@ -538,8 +551,8 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
  body:not(.lobby):not(.playing):not(.samples) #slots{margin:0}
  body:not(.lobby):not(.playing):not(.samples) #slots button{height:46px;aspect-ratio:auto}
  body:not(.lobby):not(.playing):not(.samples) #slots canvas{height:40px}
- body:not(.lobby):not(.playing):not(.samples) :is(#mapLevel,#level,#paceLevel){flex:1 1 0;min-width:0;margin:0;font-size:0}
- :is(#mapLevel,#level,#paceLevel) select{width:100%;min-height:36px}
+ body:not(.lobby):not(.playing):not(.samples) :is(#level,#paceLevel){flex:1 1 0;min-width:0;margin:0;font-size:0}
+ :is(#level,#paceLevel) select{width:100%;min-height:36px}
  body:not(.lobby):not(.playing):not(.samples) #start{margin:0;min-height:44px;font-size:20px}
  .preparing #reserves{display:flex;align-items:center;gap:10px;padding:4px 12px}
  body.preparing:not(.lobby):not(.playing):not(.samples) #reserves h2{font-size:15px}
@@ -567,7 +580,7 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
  .tools button,.playing .tools button,header button.icon,.playing header button.icon{width:40px;height:40px}
 }
 @media(max-width:380px){
- :is(#map,#difficulty,#pace){font-size:13px;padding:4px 2px}
+ :is(#difficulty,#pace){font-size:13px;padding:4px 2px}
  .preparing #event{font-size:10px}
 }
 @media(max-height:560px) and (orientation:landscape){
@@ -585,7 +598,7 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
  .preparing #troops canvas{flex:0 0 50%;height:38px}
 }
 @media(min-height:350px) and (max-height:560px) and (orientation:landscape){
- body:not(.lobby):not(.playing):not(.samples) :is(#mapLevel,#level,#paceLevel){flex-basis:100%}
+ body:not(.lobby):not(.playing):not(.samples) :is(#level,#paceLevel){flex-basis:100%}
 }
 </style>
 <link rel="icon" href="data:,">
@@ -623,10 +636,10 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 <div class="grid" id="guide"></div>
 </section>
 <section id="army">
-<div class="row"><h2><i data-i="flag"></i>Your army</h2><b id="count"></b></div>
+<div class="row"><h2><i data-i="flag"></i>Your army<small id="place"></small></h2><b id="count"></b></div>
 <div class="grid" id="slots"></div>
 <p id="note"></p>
-<label id="mapLevel" hidden>Map<select id="map"></select></label>
+<select id="map" aria-label="Map" hidden></select>
 <label id="level">AI strategy<select id="difficulty" aria-label="Difficulty"></select></label>
 <label id="paceLevel">AI speed<select id="pace"></select></label>
 <button id="start" class="gold" disabled><i data-i="swords"></i>Start 30s prep</button>
@@ -2059,7 +2072,6 @@ for(const [name,seconds] of Object.entries(aiPaces))$('pace').add(new Option(nam
 $('pace').value='Steady'
 // Nobody is asked while there is only one map.
 for(const m of maps)$('map').add(new Option(m.name+' · '+m.about,m.id))
-$('mapLevel').hidden=maps.length<2
 const chosenMap=()=>findMap($('map').value)
 const currentMap=()=>battle?.map??chosenMap()
 const icons={
@@ -2420,6 +2432,7 @@ function supply(){
 const noPlace=kind=>'No '+stats[kind].name+' on this map.'
 // Offers only the soldiers of the map, and shows its numbers.
 function showMap(map){
+ $('place').textContent=maps.length>1?map.name:''
  typeButtons.forEach((btn,i)=>btn.hidden=i>0&&!map.troops.includes(i-1));
  [...$('guide').children].forEach((btn,k)=>btn.hidden=!map.troops.includes(k))
  for(const badge of document.querySelectorAll('.hp small'))badge.textContent='+'+map.repair+' HP/sec'
@@ -2711,6 +2724,18 @@ function paintClouds(c,b,w,h,X){
  for(const [x,y,z] of all)oval(c,x,y,z+1.6,z*.86+1.6,'#6f9fb8')
  for(const [x,y,z] of all)oval(c,x,y,z,z*.86,'#fbfdf4')
  all.forEach(([x,y,z],i)=>{if(i%4===1)path(c,[[x-z*.5,y+z*.3],[x-z*.1,y+z*.42],[x+z*.35,y+z*.34]],null,'#b9d3de',1.5)})
+}
+// A small picture of a map: its battlefield before the first clash.
+function mapPicture(map){
+ const [w,h]=[640,400],from=h*.3,tall=h*.62
+ const layer=()=>{const canvas=document.createElement('canvas');Object.defineProperties(canvas,{clientWidth:{value:w},clientHeight:{value:h}});return canvas}
+ const land=layer(),field=layer()
+ scenery(land,true,map.roads)
+ const units=[[0,2,4],[0,5,2.8],[0,4,1.6],[1,3,12],[1,1,13.2]].map(([side,kind,x],i)=>({id:i,side,kind,x,lane:2,road:map.roads>1?+(i===1||i===4):0,hp:stats[kind].hp,cool:0,walk:0,angle:0}))
+ paintBattle(surface(field,w,h),{map,units,arrows:[],frame:0,hp:[1,1],formation:Array(2*map.roads).fill(0)})
+ const picture=document.createElement('canvas'),c=surface(picture,w,tall),dense=picture.width/w
+ for(const sheet of [land,field])c.drawImage(sheet,0,from*dense,w*dense,tall*dense,0,0,w,tall)
+ return picture
 }
 // Shows on the field which road is chosen, and raises the alarm at the castle.
 function guardRoads(c,b){
@@ -3288,7 +3313,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   window.practice?.close()
   screen('home','<h2>Choose your battle</h2>')
   nameField()
-  button('Single player',()=>{view='solo';enter()},'gold')
+  button('Single player',maps.length>1?chooseMap:solo,'gold')
   if(location.protocol==='file:'){
    button('Multiplayer',()=>location.assign('https://stickman.kapy.bar/'),'blue')
    const note=document.createElement('p')
@@ -3301,15 +3326,35 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   if(window.recorder)error(window.recorder.notice)
  }
  menu.onclick=home
+ function solo(){view='solo';enter()}
+ // A card with a picture for every map. In single player a tap goes on to the drawing.
+ function mapCards(picked){
+  const cards=document.createElement('div')
+  cards.className='maps'
+  for(const map of maps){
+   const card=document.createElement('button'),text=document.createElement('span')
+   card.type='button'
+   text.innerHTML='<b></b><small></small>'
+   text.firstChild.textContent=map.name;text.lastChild.textContent=map.about
+   card.append(mapPicture(map),text)
+   card.onclick=()=>{$('map').value=map.id;$('map').onchange();picked(map)}
+   cards.append(card)
+  }
+  panel.insertBefore(cards,$('notice'))
+  return cards
+ }
+ function chooseMap(){
+  screen('maps','<h2>Choose a map</h2>')
+  mapCards(solo)
+  button('Back',home,'quiet')
+ }
  function multiplayer(){
   screen('multi','<h2>Multiplayer</h2><p>Create a room or enter your friend’s code.</p>')
   if(maps.length>1){
-   // The same choice as in single player. Whoever joins plays on the map of the room.
-   const label=document.createElement('label'),select=$('map').cloneNode(true)
-   select.removeAttribute('id');select.value=$('map').value
-   select.onchange=()=>{$('map').value=select.value;$('map').onchange()}
-   label.append('Map for a new room',select)
-   panel.insertBefore(label,$('notice'))
+   // Whoever joins plays on the map of the room.
+   const mark=()=>[...cards.children].forEach((card,i)=>card.setAttribute('aria-pressed',maps[i].id===$('map').value))
+   const cards=mapCards(mark)
+   cards.classList.add('pair');mark()
   }
   button('Create room',create,'gold')
   const form=document.createElement('form')
@@ -3319,7 +3364,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   button('Back',home,'quiet')
  }
  window.addEventListener('hashchange',()=>{
-  if(view==='home'||view==='multi')joinInvite()
+  if(['home','maps','multi'].includes(view))joinInvite()
  })
  function clearInvite(){
   const url=new URL(location.href)
