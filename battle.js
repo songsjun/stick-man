@@ -129,7 +129,7 @@ function hammerMissing(units,side){
 // Everything else in this file holds on every map.
 const maps=[
  {id:'field',name:'Open Field',about:'One road',troops:[0,1,2,3,4,5,6],castle:500,repair:50,razing:{},roads:1,sight:null,ink:null},
- {id:'two-roads',name:'Two Roads',about:'Clouds and ink',troops:[0,1,2,3,4,5,6],castle:1000,repair:0,razing:{0:.6},roads:2,sight:5,ink:{start:5,every:6,most:4}}
+ {id:'two-roads',name:'Two Roads',about:'Clouds and ink',troops:[0,1,2,3,4,5,6],castle:1000,repair:0,razing:{0:.6},roads:2,sight:5,ink:{start:5,every:4,most:4}}
 ]
 // The map with this id, the first one for no id, undefined for one nobody knows.
 const findMap=id=>id==null?maps[0]:maps.find(m=>m.id===id)
