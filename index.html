@@ -411,6 +411,16 @@ header{position:relative}
 .maps span{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:7px 12px 9px}
 .maps b{font:20px Show}
 .maps small{font:14px Text}
+@media(max-width:500px) and (max-height:760px){
+ .lobby #lounge:has(.maps){padding:12px 20px 16px}
+ #lounge .maps:not(.pair) button{margin-top:10px}
+ .maps:not(.pair) canvas{height:min(24vw,15svh);object-fit:cover}
+ .maps:not(.pair) span{padding:3px 12px 5px}
+}
+@media(min-width:501px) and (max-height:560px){
+ .lobby #lounge:has(.maps:not(.pair)){width:min(620px,94vw)}
+ .maps:not(.pair){display:grid;grid-template-columns:1fr 1fr;gap:14px}
+}
 .maps.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 #lounge .maps.pair button{margin:0}
 .maps.pair span{display:block;padding:4px 8px 6px}
