@@ -83,8 +83,8 @@ test('ink pays for soldiers, comes back in battle and ends the preparation',()=>
  until(b,600);assert.equal(b.inkOf(0),0)
  for(let i=0;i<5;i++)assert.equal(b.recruit({kind:3,road:i%2},1),true)
  b.step();assert.equal(b.frame,1800-3*60)
- until(b,1800+6*60-1);assert.equal(b.affords(0),false)
- until(b,1800+6*60);assert.equal(b.affords(0),true)
+ until(b,1800+two.ink.every*60-1);assert.equal(b.affords(0),false)
+ until(b,1800+two.ink.every*60);assert.equal(b.affords(0),true)
  assert.equal(b.recruit({kind:3,road:0}),true);assert.equal(b.affords(0),false)
  const saver=duel(two);until(saver,1800+60*60)
  assert.equal(saver.inkOf(0),5,'the opening ink is kept, but nothing is added on top')
@@ -112,7 +112,7 @@ test('the AI on two roads pays with ink, uses both roads and never looks into th
    if(b.mind)for(const seen of b.mind.seen)for(const [u,s] of seen)if(s.frame===b.frame)assert.ok(inSight(b,1,u.road,u.x)||u.hp<=0)
    if(i%400===0)b.recruit({kind:i/400%7,road:i/400%2})
   }
-  assert.ok(b.count[1]<=5+(b.frame-1800)/360+1,level+' '+b.count[1])
+  assert.ok(b.count[1]<=5+(b.frame-1800)/60/two.ink.every+1,level+' '+b.count[1])
   assert.equal(roads.size,2,level)
  }
 })
