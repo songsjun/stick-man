@@ -44,6 +44,15 @@ export default {
           }
         })
       }
+      if (request.method === 'POST' && new URL(request.url).pathname === '/v1/matchmaking') {
+        // Polls share the school-friendly room limit, not the account limit.
+        await limit(env.ROOM_POLLS, request.headers.get('CF-Connecting-IP') || 'unknown')
+        const { key, cancel } = await readJson(request) ?? {}
+        if (typeof key !== 'string' || !UUID.test(key)) throw new Refusal(400, 'Invalid ticket')
+        const queue = env.ROOMS.getByName('matchmaking-v1')
+        const result = await queue.match(key, cancel === true, Array.from({ length: 5 }, roomCode))
+        return Response.json(result, { headers })
+      }
       const room = new URL(request.url).pathname.match(/^\/v1\/rooms\/([A-Z0-9]{6})$/)
       if (room && request.headers.get('Upgrade') === 'websocket') return await enterRoom(request, env, room[1])
       const [status, body] = room && request.method === 'POST' ? await visitRoom(request, env, room[1]) : await route(request, env)
@@ -72,6 +81,8 @@ async function route(request, env) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
   await limit(env.REQUESTS, ip)
 
+  const action = path.match(/^\/v1\/account\/(signup|login|logout)$/)
+  if (action && request.method === 'POST') return account(request, env, action[1], ip)
   if (call === 'GET /v1/health') {
     // Fails until the migrations have been applied.
     await env.DB.prepare('SELECT site FROM reports LIMIT 1').all()
@@ -130,13 +141,17 @@ async function route(request, env) {
 // Without letters and digits that look alike.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
+function roomCode() {
+  return [...crypto.getRandomValues(new Uint8Array(6))].map(n => ALPHABET[n % 32]).join('')
+}
+
 async function createRoom(env, data) {
   if (!UUID.test(data?.key)) throw new Refusal(400, 'Invalid key')
   const map = findMap(data.map)
   if (!map) throw new Refusal(400, 'Unknown map')
   for (let i = 0; i < 5; i++) {
-    const code = [...crypto.getRandomValues(new Uint8Array(6))].map(n => ALPHABET[n % 32]).join('')
-    if (await env.ROOMS.getByName(code).open(code, data.key, map.id)) return [201, { code }]
+    const code = roomCode()
+    if (await env.ROOMS.getByName(code).open(code, data.key, null, map.id)) return [201, { code }]
   }
   throw new Refusal(503, 'No free room code')
 }
@@ -205,7 +220,59 @@ async function createPlayer(db) {
   return [201, { token }]
 }
 
+// Guest tokens are separate from short-lived account sessions. The reusable
+// login code is shown once on signup and is never saved in the browser.
+async function account(request, env, action, ip) {
+  const db = env.DB
+  if (action === 'logout') {
+    const token = request.headers.get('Authorization')?.match(/^Bearer (s\.[\w-]{43})$/)?.[1]
+    if (token) await db.prepare('DELETE FROM login_sessions WHERE session_hash = ?').bind(await hash(token)).run()
+    return [200, { ok: true }]
+  }
+  await limit(env.SIGNUPS, ip)
+  const data = await readJson(request)
+  const signup = action === 'signup'
+  const nickname = signup && typeof data?.name === 'string' && cleanName(data.name)
+  if (signup && !nickname) throw new Refusal(422, 'Choose another nickname.')
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  const code = signup
+    ? Array.from(crypto.getRandomValues(new Uint8Array(24)), b => alphabet[b % 32]).join('')
+    : String(data?.code || '').toUpperCase().replace(/[\s-]/g, '')
+  if (!/^[A-HJ-NP-Z2-9]{24}$/.test(code)) throw new Refusal(401, 'Check your login code.')
+  const identity = await hash('ink-account:' + code)
+  const now = Date.now()
+  // This Worker is also deployed to databases provisioned before accounts.
+  await db.prepare(`CREATE TABLE IF NOT EXISTS login_sessions (
+    session_hash TEXT PRIMARY KEY, player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    expires INTEGER NOT NULL
+  ) STRICT`).run()
+  const token = 's.' + btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
+  const expires = now + 8 * 60 * 60 * 1000
+  const statements = [db.prepare('DELETE FROM login_sessions WHERE expires <= ?').bind(now)]
+  if (signup) statements.push(
+    db.prepare('INSERT INTO players (token_hash, created_at) VALUES (?, ?)').bind(identity, now),
+    db.prepare('INSERT INTO names (player_id, name, updated_at) SELECT id, ?, ? FROM players WHERE token_hash = ?').bind(nickname, now, identity)
+  )
+  statements.push(
+    db.prepare('INSERT INTO login_sessions (session_hash, player_id, expires) SELECT ?, id, ? FROM players WHERE token_hash = ?')
+      .bind(await hash(token), expires, identity),
+    db.prepare('SELECT name FROM names JOIN players ON players.id = names.player_id WHERE token_hash = ?').bind(identity)
+  )
+  const result = await db.batch(statements)
+  const player = result.at(-1).results[0]
+  if (!player) throw new Refusal(401, 'Check your login code.')
+  return [signup ? 201 : 200, { token, expires, name: player.name, ...(signup && { code }) }]
+}
+
 async function authenticate(request, db) {
+  const session = request.headers.get('Authorization')?.match(/^Bearer (s\.[\w-]{43})$/)?.[1]
+  if (session) {
+    const row = await db.prepare('SELECT player_id FROM login_sessions WHERE session_hash = ? AND expires > ?')
+      .bind(await hash(session), Date.now()).first()
+    if (!row) throw new Refusal(401, 'Session expired. Log in again.')
+    return row.player_id
+  }
   const token = request.headers.get('Authorization')?.match(/^Bearer ([\w-]{43})$/)?.[1]
   const player = token &&
     await db.prepare('SELECT id FROM players WHERE token_hash = ?').bind(await hash(token)).first()

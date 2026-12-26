@@ -76,10 +76,10 @@
  // sent is the name the Worker has, given the one made up here. chosen: the player
  // typed it. A draft has no city yet, because the Worker could not be asked.
  let me={name:'',given:'',sent:null,chosen:false,draft:true}
- try{me={...me,...JSON.parse(localStorage.getItem(key))}}catch{}
+ try{me={...me,...JSON.parse((window.inkAccount?.session?sessionStorage:localStorage).getItem(key))}}catch{}
  const keep=change=>{
   Object.assign(me,change)
-  try{localStorage.setItem(key,JSON.stringify(me))}catch{}
+  try{(window.inkAccount?.session?sessionStorage:localStorage).setItem(key,JSON.stringify(me))}catch{}
  }
  const pick=list=>list[Math.floor(Math.random()*list.length)]
  // 26 letters fit on the smallest phones and the Worker accepts 32, so a long city
