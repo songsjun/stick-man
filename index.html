@@ -534,7 +534,7 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 #roads button:last-child::before{transform:scaleY(-1)}
 #roads [aria-pressed=true]{background:var(--blue);color:white;border-color:var(--ink)}
 #supply{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:6px;pointer-events:none;font:15px/1.1 Show;color:#164cb8;max-width:calc(100% - 70px)}
-#supply span{display:flex;gap:6px;flex:none}
+#supply span{display:flex;flex-wrap:wrap;gap:6px;flex:none;width:78px}
 #supply i{width:15px;height:15px;border:2px solid var(--ink);border-radius:2px 50% 50%;transform:rotate(45deg);background:linear-gradient(-45deg,var(--blue) var(--full),#fffefa 0)}
 #supply small{font-size:14px;background:#fffefad9;border-radius:6px;padding:0 4px}
 #supply.dry small{color:#b3480f}
@@ -2473,7 +2473,7 @@ function supply(){
  const ink=battle?.ink?battle.inkOf(0):null,box=$('supply')
  box.hidden=ink===null||battle.winner!==undefined
  if(box.hidden)return
- const {start,every,most}=battle.map.ink,early=battle.frame<1800,drops=early?start:most
+ const {start,every,most}=battle.map.ink,early=battle.frame<1800,drops=early?start:Math.max(most,Math.ceil(ink))
  const [row,note]=box.children
  if(row.childElementCount!==drops)row.replaceChildren(...Array.from({length:drops},()=>document.createElement('i')))
  ;[...row.children].forEach((drop,i)=>{
