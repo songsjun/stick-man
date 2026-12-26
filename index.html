@@ -2088,12 +2088,19 @@ for(const [level,strategy] of Object.entries(difficulties)){
  $('difficulty').add(new Option(level+' · '+strategy,level))
 }
 $('difficulty').value='Normal'
-for(const [name,seconds] of Object.entries(aiPaces))$('pace').add(new Option(name+' · '+seconds+'s',name))
-$('pace').value='Steady'
 // Nobody is asked while there is only one map.
 for(const m of maps)$('map').add(new Option(m.name+' · '+m.about,m.id))
 const chosenMap=()=>findMap($('map').value)
 const currentMap=()=>battle?.map??chosenMap()
+// Where soldiers cost ink, the AI is never faster than the ink. The speeds above
+// Steady would all be the same there.
+function showPaces(){
+ const map=chosenMap(),names=Object.keys(aiPaces).filter(name=>!map.ink||aiPaces[name]>=aiPaces.Steady),old=$('pace').value
+ $('pace').replaceChildren(...names.map(name=>new Option(name+' · '+aiSeconds(name,map,$('difficulty').value)+'s',name)))
+ $('pace').value=names.includes(old)?old:'Steady'
+}
+showPaces()
+$('difficulty').addEventListener('change',showPaces)
 const icons={
  pen:'M4 16L16 4Q18 2 20 4Q22 6 20 8L8 20L3 21Z M14 6L18 10M4 16L8 20',
  flag:'M5 22V3Q9 1 13 4T22 4L21 15Q17 17 13 14T5 13Z',
@@ -2159,7 +2166,7 @@ function roadsHelp(){
  const m=maps.find(m=>m.roads>1),{start,every,most}=m.ink
  return '<h3>Map: '+m.name+'</h3><p>Two roads lead to each castle, and soldiers only fight on their own road. Draw a quick line up or down on the empty paper, or tap an arrow, to choose the road. It stays until you change it, so watch the other road too.</p>'+
  '<p>Clouds hide the roads. You only see what is near your soldiers and your castle.</p>'+
- '<p>Every soldier costs 1 ink. You begin with '+start+'. The battle starts early once both sides have used theirs, and then you get 1 more every '+every+' seconds, up to '+most+'. Finished soldiers line up below the paper and go out as soon as there is ink. Three can wait. Tap one to take it out.</p>'+
+ '<p>Every soldier costs 1 ink. You begin with '+start+'. The battle starts early once both sides have used theirs, and then you get 1 more every '+every+' seconds, up to '+most+'. The AI gets no more ink than you. Finished soldiers line up below the paper and go out as soon as there is ink. Three can wait. Tap one to take it out.</p>'+
  '<p>Castles have '+m.castle+' HP and never recover here. Stickmen are fast, but hit castles with only '+Math.round(m.razing[0]*100)+'% of their strength.</p>'
 }
 function instructions(page='Basics',leave){
@@ -2493,6 +2500,7 @@ function showMap(map){
  if(map.roads<2)setAim(0,true)
 }
 $('map').onchange=()=>{
+ showPaces()
  // The type that was picked may not fight here.
  typeButtons[0].click()
  showMap(chosenMap())
