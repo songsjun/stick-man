@@ -190,7 +190,7 @@ const worth=[.8,1,1,.9,1,1.1,1.2]
 const openings=[[2,5],[2,5,1],[2],[1],[6]]
 // How often the AI thinks before it picks a road and a kind. Otherwise it stays on its
 // road, and sends anybody. rest: seconds it takes for a soldier on top of its speed.
-const scouts={Easy:{road:.2,kind:.1,rest:3},Normal:{road:.35,kind:.3,rest:0},Hard:{road:.8,kind:.75,rest:0},Expert:{road:1,kind:.95,rest:0}}
+const scouts={Easy:{road:.2,kind:.1,rest:2},Normal:{road:.35,kind:.3,rest:0},Hard:{road:.8,kind:.75,rest:0},Expert:{road:1,kind:.95,rest:0}}
 // True where a side can see: near its castle and its soldiers, everywhere without
 // clouds and after the battle.
 function inSight(b,side,road,x){
@@ -210,10 +210,10 @@ function matchup(mix,form,foes,foeForm){
  return foes.length?Math.log(rate(mix,form,foes,foeForm)/rate(foes,foeForm,mix,form)):0
 }
 // Seconds between two soldiers of the AI. Where they cost ink, it has as much as a
-// player: Steady keeps up with the ink, and nothing is faster. Easy still takes a rest.
+// player, but nothing is faster than Steady. Easy takes a rest on top.
 function aiSeconds(pace,map,difficulty){
  const seconds=aiPaces[pace]||aiPaces.Steady
- return (map.ink&&seconds<=aiPaces.Steady?map.ink.every:seconds)+(map.roads>1?scouts[difficulty].rest:0)
+ return (map.ink?Math.max(aiPaces.Steady,seconds):seconds)+(map.roads>1?scouts[difficulty].rest:0)
 }
 class Battle {
  constructor(team,drawEnemy=kind=>({kind}),difficulty='Normal',pace='Steady',map=maps[0]){

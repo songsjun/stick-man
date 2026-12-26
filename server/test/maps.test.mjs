@@ -117,13 +117,13 @@ test('the AI on two roads pays with ink, uses both roads and never looks into th
  }
 })
 
-test('where soldiers cost ink the AI is as fast as the ink, elsewhere as fast as chosen',()=>{
+test('where soldiers cost ink the AI is never faster than Steady, elsewhere as fast as chosen',()=>{
  const count=(level,pace,seconds)=>{
   const b=new Battle(Array(5).fill({kind:2,road:0}),undefined,level,pace,two)
   while(b.frame<1800+seconds*60){b.step();b.hp=[1000,1000]}
   return b.count[1]
  }
- for(const level of ['Normal','Hard','Expert'])for(const pace of ['Steady','Quick','Blitz'])assert.equal(count(level,pace,60),5+60/two.ink.every,level+' '+pace)
+ for(const level of ['Normal','Hard','Expert'])for(const pace of ['Steady','Quick','Blitz'])assert.equal(count(level,pace,60),5+60/5,level+' '+pace)
  assert.ok(count('Normal','Relaxed',60)<=5+Math.ceil(60/7));assert.ok(count('Easy','Steady',60)<=5+Math.ceil(60/7))
  for(const level of levels)assert.equal(aiSeconds('Quick',findMap('field'),level),3)
 })
