@@ -2,8 +2,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import rules from '../../battle.js'
-import { realmOf } from '../src/scores.js'
-const {Battle,maps,findMap,stats,inSight}=rules
+import { countKills, realmOf } from '../src/scores.js'
+const {aiSeconds,Battle,maps,findMap,stats,inSight}=rules
 const small={id:'small',name:'Small',about:'For tests',troops:[1,2,3],castle:200,repair:7,razing:{},roads:1,sight:null,ink:null}
 const two=findMap('two-roads'),duel=map=>new Battle([],null,'Duel',undefined,map)
 const until=(b,frame)=>{while(b.frame<frame&&b.winner===undefined)b.step()}
@@ -115,4 +115,23 @@ test('the AI on two roads pays with ink, uses both roads and never looks into th
   assert.ok(b.count[1]<=5+(b.frame-1800)/60/two.ink.every+1,level+' '+b.count[1])
   assert.equal(roads.size,2,level)
  }
+})
+
+test('where soldiers cost ink the AI is as fast as the ink, elsewhere as fast as chosen',()=>{
+ const count=(level,pace,seconds)=>{
+  const b=new Battle(Array(5).fill({kind:2,road:0}),undefined,level,pace,two)
+  while(b.frame<1800+seconds*60){b.step();b.hp=[1000,1000]}
+  return b.count[1]
+ }
+ for(const level of ['Normal','Hard','Expert'])for(const pace of ['Steady','Quick','Blitz'])assert.equal(count(level,pace,60),5+60/two.ink.every,level+' '+pace)
+ assert.ok(count('Normal','Relaxed',60)<=5+Math.ceil(60/7));assert.ok(count('Easy','Steady',60)<=5+Math.ceil(60/7))
+ for(const level of levels)assert.equal(aiSeconds('Quick',findMap('field'),level),3)
+})
+
+test('the board believes an AI that sends a soldier for every ink, and no more',()=>{
+ const report=(foes,frames=12000)=>({mode:'solo',ended:'finished',seat:0,winner:0,pace:'Steady',hp:[10,0],frames,seconds:frames/60,recruits:[1,foes],drawings:[{used:0}],
+  timeline:[[1,'recruit',0,2,0],...Array.from({length:foes},(_,i)=>[2+i,'recruit',1,2,i+1])]})
+ const real=5+Math.floor((12000-1800)/60/two.ink.every)
+ assert.equal(countKills(report(real),two),0);assert.equal(countKills(report(5+12000/60/two.ink.every+1),two),null)
+ assert.equal(countKills(report(46)),null,'the first map keeps its limit')
 })

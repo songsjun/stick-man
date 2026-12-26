@@ -53,8 +53,10 @@ export function countKills(r, map = rules.maps[0]) {
   // A soldier that falls in the very step it arrives is in the count of recruits but
   // not in the timeline.
   if (seen.some((n, side) => n > r.recruits[side] || n + 8 < r.recruits[side])) return null
-  // The AI starts with as many soldiers as the player, then recruits on a clock.
-  if (!(r.recruits[foe] <= 5 + r.frames / 60 / paces[r.pace])) return null
+  // The AI starts with as many soldiers as the player, then recruits on a clock, or as
+  // fast as the ink allows.
+  const pace = map.ink ? Math.min(paces[r.pace], map.ink.every) : paces[r.pace]
+  if (!(r.recruits[foe] <= 5 + r.frames / 60 / pace)) return null
   return lost + r.recruits[foe] - seen[foe]
 }
 
