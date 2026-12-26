@@ -120,8 +120,6 @@ function hammerMissing(units,side){
 // so it never changes, and those from before there were maps count for the first one.
 // troops: who may fight there. castle: its health, at most. repair: health a castle
 // gets back each second. razing: what a soldier's hits on a castle count, if not all.
-// walls: a castle falls in so many parts. Each one that falls throws the attackers
-// back, so that the attack has to begin again. 1 for a castle that falls at once.
 // roads: soldiers only meet those on their own road, and each road has formations and
 // five at full strength of its own. The two castles stand at the ends of all roads.
 // sight: clouds hide every road, except this near to a side's castle and soldiers.
@@ -130,15 +128,11 @@ function hammerMissing(units,side){
 // over as soon as both have used theirs. null for sight or ink: no such thing.
 // Everything else in this file holds on every map.
 const maps=[
- {id:'field',name:'Open Field',about:'One road',troops:[0,1,2,3,4,5,6],castle:500,repair:50,walls:1,razing:{},roads:1,sight:null,ink:null},
- {id:'two-roads',name:'Two Roads',about:'Clouds and ink',troops:[0,1,2,3,4,5,6],castle:1000,repair:0,walls:3,razing:{0:.4},roads:2,sight:5,ink:{start:5,every:6,most:4}}
+ {id:'field',name:'Open Field',about:'One road',troops:[0,1,2,3,4,5,6],castle:500,repair:50,razing:{},roads:1,sight:null,ink:null},
+ {id:'two-roads',name:'Two Roads',about:'Clouds and ink',troops:[0,1,2,3,4,5,6],castle:1000,repair:0,razing:{0:.6},roads:2,sight:5,ink:{start:5,every:6,most:4}}
 ]
 // The map with this id, the first one for no id, undefined for one nobody knows.
 const findMap=id=>id==null?maps[0]:maps.find(m=>m.id===id)
-// How many walls stand at this health, and the health at which the last of them falls.
-const wallsLeft=({castle,walls},hp)=>Array.from({length:walls},(_,i)=>i).filter(i=>hp>wallEnd({castle,walls},i)).length
-const thrown=5
-const wallEnd=({castle,walls},left)=>Math.round(left*castle/walls)
 const tower={range:5,interval:90,flight:30,hit:12}
 const difficulties={Easy:'One plan',Normal:'Changes plans',Hard:'Counters you',Expert:'Adaptive tactics'}
 // Nobody commands an army by hand, so that a player only has to draw. It always
@@ -436,9 +430,7 @@ class Battle {
    else this.lineUp(1)
   }
   this.defend()
-  const stood=[...this.hp]
   for(let road=0;road<this.map.roads;road++)this.fight(this.on(road),this.formation.slice(2*road,2*road+2))
-  if(this.map.walls>1)this.holdWalls(stood)
   this.arrows=this.arrows.filter(({target,start})=>{
    if(target.hp<=0)return false
    if(this.frame-start<tower.flight)return true
@@ -460,16 +452,6 @@ class Battle {
    this.winner=this.hp[0]===this.hp[1]?2:Number(this.hp[1]>this.hp[0])
   }else if(this.frame%60===0){
    this.hp=this.hp.map(hp=>Math.min(this.map.castle,hp+this.map.repair))
-  }
- }
- // A wall that falls takes no more than its own health, and throws the attackers who
- // are near the castle, on every road, back to their own.
- holdWalls(stood){
-  for(const [side,hp] of stood.entries()){
-   const left=wallsLeft(this.map,hp)-1,end=wallEnd(this.map,left)
-   if(left<1||this.hp[side]>end)continue
-   this.hp[side]=end
-   for(const u of this.units)if(u.side!==side&&Math.abs(u.x-(side?16:0))<=thrown)u.x=u.side?16:0
   }
  }
  // One frame on one road: its soldiers, and the formations of both sides there.
@@ -568,4 +550,4 @@ class Battle {
   }
  }
 }
-if(typeof module!=='undefined')module.exports={Battle,stats,maps,findMap,inSight,wallsLeft}
+if(typeof module!=='undefined')module.exports={Battle,stats,maps,findMap,inSight}
