@@ -78,18 +78,19 @@ test('a Stickman hits castles with 60 percent on two roads, and castles never re
 
 test('ink pays for soldiers, comes back in battle and ends the preparation',()=>{
  const b=duel(two)
- for(let i=0;i<5;i++)assert.equal(b.recruit({kind:3,road:i%2}),true)
+ for(let i=0;i<two.ink.start;i++)assert.equal(b.recruit({kind:3,road:i%2}),true)
  assert.equal(b.recruit({kind:3}),false)
  until(b,600);assert.equal(b.inkOf(0),0)
- for(let i=0;i<5;i++)assert.equal(b.recruit({kind:3,road:i%2},1),true)
+ for(let i=0;i<two.ink.start;i++)assert.equal(b.recruit({kind:3,road:i%2},1),true)
  b.step();assert.equal(b.frame,1800-3*60)
  until(b,1800+two.ink.every*60-1);assert.equal(b.affords(0),false)
  until(b,1800+two.ink.every*60);assert.equal(b.affords(0),true)
  assert.equal(b.recruit({kind:3,road:0}),true);assert.equal(b.affords(0),false)
  const saver=duel(two);until(saver,1800+60*60)
- assert.equal(saver.inkOf(0),5,'the opening ink is kept, but nothing is added on top')
- saver.recruit({kind:3},0);saver.recruit({kind:3},0);until(saver,saver.frame+30*60)
- assert.equal(saver.inkOf(0),4)
+ assert.equal(saver.inkOf(0),two.ink.start,'the opening ink is kept, but nothing is added on top')
+ while(saver.inkOf(0)>=two.ink.most)saver.recruit({kind:3},0);
+ until(saver,saver.frame+30*60)
+ assert.equal(saver.inkOf(0),two.ink.most)
 })
 
 test('clouds hide what is far from the castle and the soldiers, until the end',()=>{
@@ -112,7 +113,7 @@ test('the AI on two roads pays with ink, uses both roads and never looks into th
    if(b.mind)for(const seen of b.mind.seen)for(const [u,s] of seen)if(s.frame===b.frame)assert.ok(inSight(b,1,u.road,u.x)||u.hp<=0)
    if(i%400===0)b.recruit({kind:i/400%7,road:i/400%2})
   }
-  assert.ok(b.count[1]<=5+(b.frame-1800)/60/two.ink.every+1,level+' '+b.count[1])
+  assert.ok(b.count[1]<=two.ink.start+(b.frame-1800)/60/two.ink.every+1,level+' '+b.count[1])
   assert.equal(roads.size,2,level)
  }
 })
@@ -123,15 +124,15 @@ test('where soldiers cost ink the AI is never faster than Steady, elsewhere as f
   while(b.frame<1800+seconds*60){b.step();b.hp=[1000,1000]}
   return b.count[1]
  }
- for(const level of ['Normal','Hard','Expert'])for(const pace of ['Steady','Quick','Blitz'])assert.equal(count(level,pace,60),5+60/5,level+' '+pace)
- assert.ok(count('Normal','Relaxed',60)<=5+Math.ceil(60/7));assert.ok(count('Easy','Steady',60)<=5+Math.ceil(60/7))
+ for(const level of ['Normal','Hard','Expert'])for(const pace of ['Steady','Quick','Blitz'])assert.equal(count(level,pace,60),two.ink.start+60/5,level+' '+pace)
+ assert.ok(count('Normal','Relaxed',60)<=two.ink.start+Math.ceil(60/7));assert.ok(count('Easy','Steady',60)<=two.ink.start+Math.ceil(60/7))
  for(const level of levels)assert.equal(aiSeconds('Quick',findMap('field'),level),3)
 })
 
 test('the board believes an AI that sends a soldier for every ink, and no more',()=>{
  const report=(foes,frames=12000)=>({mode:'solo',ended:'finished',seat:0,winner:0,pace:'Steady',hp:[10,0],frames,seconds:frames/60,recruits:[1,foes],drawings:[{used:0}],
   timeline:[[1,'recruit',0,2,0],...Array.from({length:foes},(_,i)=>[2+i,'recruit',1,2,i+1])]})
- const real=5+Math.floor((12000-1800)/60/two.ink.every)
+ const real=two.ink.start+Math.floor((12000-1800)/60/two.ink.every)
  assert.equal(countKills(report(real),two),0);assert.equal(countKills(report(5+12000/60/two.ink.every+1),two),null)
  assert.equal(countKills(report(46)),null,'the first map keeps its limit')
 })
