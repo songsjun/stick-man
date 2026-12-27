@@ -219,7 +219,7 @@ export class Room extends DurableObject {
     if (!Number.isInteger(road) || road < 0 || road >= battle.map.roads) return
     if (number > own.taken) {
       // The leaderboard believes the same number, see scores.js.
-      if (battle.count[side] >= 5 + battle.frame / 60) return answer({ refused: 'That was too fast. Try again.', number })
+      if (battle.count[side] >= 5 + battle.map.prep + (battle.frame - 1800) / 60) return answer({ refused: 'That was too fast. Try again.', number })
       // The page counts the ink too, but a message can be faster than its clock.
       if (!battle.affords(side)) return answer({ refused: 'Waiting for ink…', number, ink: true })
       battle.spawn(side, { kind, road })

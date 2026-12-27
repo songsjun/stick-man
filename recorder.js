@@ -244,10 +244,10 @@
   loose=[]
   const picked=id=>document.getElementById(id)?.selectedOptions?.[0]?.value||null
   live={
-   battle:b,seat,start:performance.now(),events:[],units:new Map(),serial:0,nextSample:0,
+   battle:b,seat,start:performance.now(),events:[],units:new Map(),serial:0,nextSample:b.frame,
    formation:[...b.formation].fill(0),mode:[null,null],hammer:[0,0],level:[0,0],
    // The same entries, because a sketch may be finished after the battle begins.
-   drawings:[...before].map(d=>Object.assign(d,{frame:0})),
+   drawings:[...before].map(d=>Object.assign(d,{frame:b.frame})),
    report:{
     // After a reload, a player goes on with the report of the same round.
     id:link?.report??crypto.randomUUID(),proof:link?.proof,mode:link?'duel':economy?'economy':'solo',seat,

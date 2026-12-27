@@ -686,7 +686,7 @@ html:has(.playing){overflow:hidden;overscroll-behavior:none}
 <select id="map" aria-label="Map" hidden></select>
 <label id="level">AI strategy<select id="difficulty" aria-label="Difficulty"></select></label>
 <label id="paceLevel">AI speed<select id="pace"></select></label>
-<button id="start" class="gold" disabled><i data-i="swords"></i>Start 30s prep</button>
+<button id="start" class="gold" disabled><i data-i="swords"></i><span>Start 30s prep</span></button>
 </section>
 <section id="reserves" hidden>
 <h2><i data-i="flag"></i>Ready to fight</h2>
@@ -2199,7 +2199,7 @@ function instructions(page='Basics',leave,welcome=false){
  if(duel&&leave)actions.push(['Leave room',leave])
  else if(battle&&!duel)actions.push(['End battle & edit army',editArmy])
  const basics='<div id="intro"></div>'+(currentMap().roads>1?roadsHelp():'')+'<h3>Draw and deploy</h3><p>'+lineRule+' Open Soldiers to watch each one being drawn. Several lines work too.</p><p>A finished soldier deploys when you pause. If the game can’t recognize a drawing, the pad clears. Tap Undo to bring it back. Teach saves examples without deploying them.</p>'+
- '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during 30 seconds of preparation and throughout combat. Multiplayer starts with empty armies. Create or join a private room with a code, or search online to start automatically with another waiting player.</p>'+
+ '<h3>Build your army</h3><p>In solo games, draw up to five starting soldiers. The AI matches that count, then recruits at your chosen speed. Both sides can reinforce during '+currentMap().prep+' seconds of preparation and throughout combat. Multiplayer starts with empty armies. Create or join a private room with a code, or search online to start automatically with another waiting player.</p>'+
  '<h3>Win the battle</h3><p>Destroy the red castle or have more castle health after three minutes. '+(currentMap().repair?'Both castles recover '+currentMap().repair+' HP each second up to '+currentMap().castle+' and fire at nearby enemies. Attack together to overcome repairs.':'Both castles have '+currentMap().castle+' HP, fire at nearby enemies and never recover.')+'</p>'+
  '<h3>Choose your opponent</h3><p>AI speed sets seconds per recruit. The AI builds towards a combination or another plan, one soldier at a time, and starts each match with a different one. It sees only the soldiers on the field, not your drawing. Easy keeps its plan for the whole match. Normal looks at your army every five recruits, may change its plan, and still sends a random soldier now and then. Hard knows more plans and judges better. Expert checks every two recruits, never strays, and also answers your formation.</p>'+
  (maps.some(m=>m.roads>1)&&currentMap().roads<2?roadsHelp():'')+
@@ -2529,6 +2529,7 @@ const noPlace=kind=>'No '+stats[kind].name+' on this map.'
 // Offers only the soldiers of the map, and shows its numbers.
 function showMap(map){
  $('place').textContent=maps.length>1?map.name:''
+ $('start').querySelector('span').textContent='Start '+map.prep+'s prep'
  typeButtons.forEach((btn,i)=>btn.hidden=i>0&&!map.troops.includes(i-1));
  [...$('guide').children].forEach((btn,k)=>btn.hidden=!map.troops.includes(k))
  for(const badge of document.querySelectorAll('.hp small'))badge.textContent='+'+map.repair+' HP/sec'
@@ -3600,7 +3601,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   screen('waiting','<h2>'+(joined?'Two players joined':'Invite a friend')+'</h2><div id="roomCode">'+room+'</div><p id="instructions"></p>')
   nameField()
   const map=findMap(m.map)
-  $('instructions').textContent=(maps.length>1?'Map: '+map.name+', '+map.about.toLowerCase()+'. ':'')+(joined?'Both start with a blank page. Draw during 30s prep and keep recruiting in battle. '+(map.sight?'Your opponent only sees soldiers outside the clouds. ':'Your opponent sees soldier types. ')+(window.recorder?.notice??'Your sketches stay on this device.'):'Send your friend a link to join, or share the room code.')
+  $('instructions').textContent=(maps.length>1?'Map: '+map.name+', '+map.about.toLowerCase()+'. ':'')+(joined?'Both start with a blank page. Draw during '+map.prep+'s prep and keep recruiting in battle. '+(map.sight?'Your opponent only sees soldiers outside the clouds. ':'Your opponent sees soldier types. ')+(window.recorder?.notice??'Your sketches stay on this device.'):'Send your friend a link to join, or share the room code.')
   if(joined){
    const ready=button(m.ready[side]?'Waiting for friend…':'Ready',askReady,'gold')
    ready.disabled=m.ready[side]
