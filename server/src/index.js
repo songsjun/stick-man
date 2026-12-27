@@ -217,6 +217,9 @@ const whole = (n, min, max) => Number.isInteger(n) && n >= min && n <= max
 const pair = (v, max) => Array.isArray(v) && v.length === 2 && v.every(n => whole(n, 0, max))
 const label = v => v === null || typeof v === 'string' && /^[\w -]{1,20}$/.test(v)
 
+// A battle begins at frame 1800, and a long preparation before frame 0.
+const EARLIEST = -10_000
+
 // Checks shape and size only. The game's own limits change with every tuning,
 // so they are not repeated here. Unusual values are for the analysis to judge.
 function parseReport(data) {
@@ -228,13 +231,13 @@ function parseReport(data) {
   need(mode === 'duel' ? typeof room === 'string' && /^[A-Z0-9]{6}:\d{1,9}$/.test(room) : room === null && seat === 0)
   need(label(difficulty) && label(pace) && label(pen))
   need(ended === 'finished' ? whole(winner, 0, 2) : ended === 'abandoned' && winner === null)
-  need(pair(hp, 1e6) && pair(recruits, 1e4) && whole(frames, 0, 1e6) && whole(seconds, 0, 1e6))
+  need(pair(hp, 1e6) && pair(recruits, 1e4) && whole(frames, EARLIEST, 1e6) && whole(seconds, 0, 1e6))
   need(whole(endedAgo, 0, Number.MAX_SAFE_INTEGER) && pair(view, 1e5))
   need(rules && typeof rules === 'object' && !Array.isArray(rules))
   need(Array.isArray(timeline) && timeline.length <= 5000 &&
-    timeline.every(e => Array.isArray(e) && e.length <= 8 && whole(e[0], 0, 1e6) && typeof e[1] === 'string'))
+    timeline.every(e => Array.isArray(e) && e.length <= 8 && whole(e[0], EARLIEST, 1e6) && typeof e[1] === 'string'))
   need(Array.isArray(drawings) && drawings.length <= 500 &&
-    drawings.every(d => d && typeof d === 'object' && whole(d.frame, 0, 1e6) && (d.lines === null || Array.isArray(d.lines))))
+    drawings.every(d => d && typeof d === 'object' && whole(d.frame, EARLIEST, 1e6) && (d.lines === null || Array.isArray(d.lines))))
   const params = JSON.stringify(rules)
   need(params.length <= 20_000)
   return { ...data, params }

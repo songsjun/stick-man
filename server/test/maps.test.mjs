@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import rules from '../../battle.js'
 import { countKills, realmOf } from '../src/scores.js'
 const {aiSeconds,Battle,maps,findMap,stats,inSight}=rules
-const small={id:'small',name:'Small',about:'For tests',troops:[1,2,3],castle:200,repair:7,razing:{},roads:1,sight:null,ink:null}
+const small={id:'small',name:'Small',about:'For tests',troops:[1,2,3],castle:200,repair:7,razing:{},prep:30,roads:1,sight:null,ink:null}
 const two=findMap('two-roads'),duel=map=>new Battle([],null,'Duel',undefined,map)
 const until=(b,frame)=>{while(b.frame<frame&&b.winner===undefined)b.step()}
 const levels=['Easy','Normal','Hard','Expert']
@@ -135,4 +135,12 @@ test('the board believes an AI that sends a soldier for every ink, and no more',
  const real=two.ink.start+Math.floor((12000-1800)/60/two.ink.every)
  assert.equal(countKills(report(real),two),0);assert.equal(countKills(report(5+12000/60/two.ink.every+1),two),null)
  assert.equal(countKills(report(46)),null,'the first map keeps its limit')
+})
+
+test('a longer preparation begins earlier, and the battle at frame 1800 all the same',()=>{
+ const count=map=>{const b=new Battle([],undefined,'Normal','Steady',map);const from=b.frame;while(b.frame<1800)b.step();return [from,b.count[1]]}
+ assert.deepEqual(count({...two,prep:30}),[0,6]);assert.deepEqual(count({...two,prep:45}),[-900,8]);assert.deepEqual(count(findMap('field')),[0,6])
+ const report=t=>({mode:'solo',ended:'finished',seat:0,winner:0,pace:'Steady',hp:[10,0],frames:3000,seconds:60,recruits:[1,1],drawings:[{used:0}],
+  timeline:[[t,'recruit',0,2,0],[t+1,'recruit',1,2,1]]})
+ assert.equal(countKills(report(-900),{...two,prep:45}),0);assert.equal(countKills(report(-900)),null);assert.equal(countKills(report(0)),0)
 })

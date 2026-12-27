@@ -126,10 +126,12 @@ function hammerMissing(units,side){
 // ink: every soldier costs one. A side has start before the battle, and in battle gets
 // one more every so many seconds as long as it has fewer than most. The preparation is
 // over as soon as both have used theirs. null for sight or ink: no such thing.
+// prep: seconds to prepare, at most. The battle begins at frame 1800 on every map, so a
+// longer preparation begins before frame 0.
 // Everything else in this file holds on every map.
 const maps=[
- {id:'field',name:'Open Field',about:'One road',troops:[0,1,2,3,4,5,6],castle:500,repair:50,razing:{},roads:1,sight:null,ink:null},
- {id:'two-roads',name:'Two Roads',about:'Clouds and ink',troops:[0,1,2,3,4,5,6],castle:1000,repair:0,razing:{0:.6},roads:2,sight:5,ink:{start:8,every:4,most:4}}
+ {id:'field',name:'Open Field',about:'One road',troops:[0,1,2,3,4,5,6],castle:500,repair:50,razing:{},prep:30,roads:1,sight:null,ink:null},
+ {id:'two-roads',name:'Two Roads',about:'Clouds and ink',troops:[0,1,2,3,4,5,6],castle:1000,repair:0,razing:{0:.6},prep:45,roads:2,sight:5,ink:{start:8,every:4,most:4}}
 ]
 // The map with this id, the first one for no id, undefined for one nobody knows.
 const findMap=id=>id==null?maps[0]:maps.find(m=>m.id===id)
@@ -227,7 +229,7 @@ class Battle {
   this.units=[]
   this.arrows=[]
   this.ready=[0,0]
-  this.frame=0
+  this.frame=1800-60*map.prep
   this.mode='hold'
   this.otherMode=drawEnemy?'charge':'hold'
   this.count=[0,0]
@@ -239,7 +241,7 @@ class Battle {
   this.hammerReady=[0,0]
   if(drawEnemy){
    this.enemyInterval=60*aiSeconds(pace,map,difficulty)
-   this.enemyDue=this.enemyInterval
+   this.enemyDue=this.frame+this.enemyInterval
   }
   for(const drawing of team)this.spawn(0,drawing)
   if(drawEnemy){
