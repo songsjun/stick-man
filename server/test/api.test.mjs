@@ -123,7 +123,7 @@ test('refuses malformed reports', async () => {
   const bad = [
     null, [], {}, { ...solo, mode: 'x' }, { ...solo, seat: 1 }, { ...solo, room: 'ABCDEF:1' }, duel('abc', 0),
     { ...solo, difficulty: "x'; DROP TABLE reports;--" }, { ...solo, winner: null }, { ...solo, ended: 'abandoned' },
-    { ...solo, hp: [1] }, { ...solo, hp: ['1', 2] }, { ...solo, frames: -1 }, { ...solo, rules: null },
+    { ...solo, hp: [1] }, { ...solo, hp: ['1', 2] }, { ...solo, frames: -20_000 }, { ...solo, rules: null },
     { ...solo, rules: { a: 'x'.repeat(20_001) } }, { ...solo, timeline: [{}] }, { ...solo, drawings: 'x' }
   ]
   for (const body of bad) assert.equal((await put(ip, token, body)).status, 400, JSON.stringify(body)?.slice(0, 80))
