@@ -3285,6 +3285,7 @@ if(typeof module!=='undefined')module.exports=strokeMatch
 <script src="practice.js"></script>
 <script src="film.js"></script>
 <script src="scores.js"></script>
+<script src="fresh.js"></script>
 <script>if(new URLSearchParams(location.search).get("samples")==="1"){// Opt-in drawing notebook. No room connection, account or automatic upload.
 ;(()=>{
  const key='ink-siege-examples-v1'
@@ -3449,7 +3450,12 @@ if(typeof module!=='undefined')module.exports=strokeMatch
   button('Instructions',()=>instructions(),'quiet')
   if(window.scores?.ranked)button(window.scores.title,window.scores.open,'quiet')
   if(window.recorder)error(window.recorder.notice)
+  refresh()
  }
+ // Only at the main menu, while nobody is reading or typing.
+ const idle=()=>view==='home'&&!document.hidden&&!dialog.open&&!room&&invited()===null&&document.activeElement?.tagName!=='INPUT'
+ const refresh=()=>window.fresh?.check(idle)
+ document.addEventListener('visibilitychange',refresh)
  menu.onclick=home
  function solo(){view='solo';enter()}
  // A card with a picture for every map. In single player a tap goes on to the drawing.
